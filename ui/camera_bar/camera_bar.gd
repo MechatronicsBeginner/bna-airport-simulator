@@ -43,8 +43,9 @@ var ui_scale: float = 1.0:
 		queue_redraw()
 var current: StringName = &"chase":
 	set(value):
-		current = value
-		queue_redraw()
+		if current != value:
+			current = value
+			queue_redraw()
 
 ## The button under the finger since it went down, or one of the two above.
 var _pressed: int = NOTHING
