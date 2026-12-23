@@ -2,9 +2,12 @@ class_name CameraControls
 extends Node
 ## The player's hands on a camera rig: the gestures, the camera bar, and picking an aircraft.
 ##
-## Put it as a child into a scene whose root has the signal
-## `built(rig: CameraRig, aircraft: Array[Node3D], length: float, playing: bool)` and emits it when both exist.
+## Put it as a child into a scene and call take_over(), or give the scene's root the signal
+## `built(rig: CameraRig, aircraft: Array[Node3D], length: float, playing: bool)` and emit it when both exist.
 ## It moves the camera after its parent has moved the aircraft. An argument scale=1.25 sets the display scaling.
+
+## The player follows another aircraft now.
+signal selected(aircraft: Node3D)
 
 var _rig: CameraRig = null
 var _gestures: Gestures = Gestures.new()
@@ -12,7 +15,7 @@ var _bar: CameraBar = CameraBar.new()
 var _aircraft: Array[Node3D] = []
 var _length: float = 0.0
 var _playing: bool = false
-var _selected: int = 0
+var _selected: Node3D = null
 
 
 func _ready() -> void:
@@ -28,11 +31,18 @@ func _ready() -> void:
 	var layer: CanvasLayer = CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(_bar)
-	get_parent().connect(&"built", _take_over)
+	if get_parent().has_signal(&"built"):
+		get_parent().connect(&"built", take_over)
 
 
+## The display scaling in use, for other panels.
+func ui_scale() -> float:
+	return _bar.ui_scale
+
+
+## The list of aircraft may change later; it is read again each time.
 ## `playing` is false when the scene moves the camera itself, for pictures: then only the bar is shown.
-func _take_over(rig: CameraRig, aircraft: Array[Node3D], length: float, playing: bool) -> void:
+func take_over(rig: CameraRig, aircraft: Array[Node3D], length: float, playing: bool) -> void:
 	_rig = rig
 	_aircraft = aircraft
 	_length = length
@@ -40,7 +50,7 @@ func _take_over(rig: CameraRig, aircraft: Array[Node3D], length: float, playing:
 	_bar.chosen.connect(_rig.choose)
 	_gestures.camera_asked.connect(_rig.choose)
 	_gestures.tapped.connect(_tapped)
-	_gestures.next_asked.connect(func() -> void: _select((_selected + 1) % _aircraft.size()))
+	_gestures.next_asked.connect(_select_next)
 
 
 func _process(delta: float) -> void:
@@ -66,9 +76,21 @@ func _notification(what: int) -> void:
 func _tapped(at: Vector2) -> void:
 	var index: int = Picking.pick(_rig, get_viewport().get_visible_rect().size, at, _bar.ui_scale, _aircraft, _length)
 	if index >= 0:
-		_select(index)
+		select(_aircraft[index])
 
 
-func _select(index: int) -> void:
-	_selected = index
-	_rig.follow(_aircraft[index], _length)
+## The aircraft the camera follows, or null.
+func followed() -> Node3D:
+	return _selected if is_instance_valid(_selected) else null
+
+
+func select(aircraft: Node3D) -> void:
+	_selected = aircraft
+	_rig.follow(aircraft, _length)
+	selected.emit(aircraft)
+
+
+func _select_next() -> void:
+	if not _aircraft.is_empty():
+		# an aircraft that is gone is not found, which leads to the first one
+		select(_aircraft[(_aircraft.find(_selected) + 1) % _aircraft.size()])

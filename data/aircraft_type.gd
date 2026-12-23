@@ -184,13 +184,18 @@ func strut_under(load: float, breakaway: float, air_length: float) -> float:
 	return air_length * (1.0 - pow(breakaway / load, 1.0 / air_exponent))
 
 
-## From the centre of gravity down to the bottom of a tyre while the leg hangs free.
+## How far a leg and its tyres are pressed in, in this order, when the aircraft stands still at its landing weight.
+func parked_leg(nose: bool) -> PackedFloat64Array:
+	var load: float = mass_landing * GRAVITY * (nose_share if nose else (1.0 - nose_share) / 2.0)
+	var strut: float = strut_under(load, nose_preload if nose else main_preload, nose_air_length if nose else main_air_length)
+	return [strut, load / (nose_tyre_stiffness if nose else main_tyre_stiffness)]
+
+
+## From the centre of gravity down to the bottom of a tyre while the leg hangs free. Parked, the legs are pressed
+## in just enough to put the centre of gravity at its height.
 func leg_hang(nose: bool) -> float:
-	var stiffness: float = nose_tyre_stiffness if nose else main_tyre_stiffness
-	var parked: float = mass_landing * GRAVITY * (nose_share if nose else (1.0 - nose_share) / 2.0)
-	# Parked, the legs are pressed in just enough to put the centre of gravity at its height.
-	var pressed: float = strut_under(parked, nose_preload if nose else main_preload, nose_air_length if nose else main_air_length)
-	return cg_height + (wheelbase - main_back() if nose else -main_back()) * tan(parked_pitch) + pressed + parked / stiffness
+	var pressed: PackedFloat64Array = parked_leg(nose)
+	return cg_height + (wheelbase - main_back() if nose else -main_back()) * tan(parked_pitch) + pressed[0] + pressed[1]
 
 
 func _flap_index(setting: float) -> int:

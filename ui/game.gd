@@ -1,0 +1,229 @@
+class_name Game
+extends Node3D
+## The playable game: the simulation, the airport around it, the cameras and the player's panels.
+##
+## Arguments after -- help tests: runway=20R, wind="25 kt across", weight=Heavy, surface=Wet, light=Afternoon, grass=0, scale=1.25.
+## Pictures without a player: see PictureRun.
+
+const TYPE: String = "b738"
+const TYPE_NAME: String = "737-800"
+## Metres from the threshold at which a landing begins, about three nautical miles.
+const START_DISTANCE: float = 5500.0
+## Where crews aim, metres past the threshold. The runway camera stands beside it.
+const AIM_POINT: float = 420.0
+## Eyes of the tower camera: east, height above the ground and north. The building model has no cab to stand in yet,
+## so they are just high enough to see over everything on its roof.
+const TOWER: Vector3 = Vector3(925.0, 73.0, 750.0)
+const PARKED: PackedStringArray = ["A1", "A3", "A5", "B1", "B3", "B5", "B7", "B9", "B11"]
+
+var sim: Sim
+var flights: FlightModule
+var clock: PlayClock
+var airport: AirportView
+var aircraft: FlightsView
+var rig: CameraRig
+var controls: CameraControls
+var setup: LandingSetup
+## The aircraft of the present landing.
+var number: int = 0
+
+# a Callable does not keep its object alive, so the map of roofs is held here
+var _roofs: RoofMap
+var _options: Dictionary[String, String] = {}
+var _time_bar: TimeBar
+var _strip: FlightStrip
+var _setup_button: Button
+var _around_button: Button
+var _panels: Control
+var _ready_to_play: bool = false
+
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	for argument: String in OS.get_cmdline_user_args():
+		_options[argument.get_slice("=", 0)] = argument.substr(argument.find("=") + 1)
+	controls = CameraControls.new()
+	add_child(controls)
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	var loading: LoadingScreen = LoadingScreen.new(controls.ui_scale())
+	loading.theme = UiStyle.theme(controls.ui_scale())
+	layer.add_child(loading)
+	for _i: int in 2:
+		await get_tree().process_frame
+	_start_simulation()
+	await _build_world(loading)
+	_build_panels(layer)
+	_read_choices()
+	start_landing()
+	_ready_to_play = true
+	loading.queue_free()
+	if _options.has("out"):
+		add_child(PictureRun.new(self))
+
+
+func _process(delta: float) -> void:
+	if not _ready_to_play:
+		return
+	show_now(clock.advance(delta), delta)
+
+
+## Draws the present moment. `passed` is the game time since the last picture, `delta` the real time.
+func show_now(passed: float, delta: float) -> void:
+	aircraft.show_moment(_picture(clock.before), _picture(clock.after), clock.share(), passed)
+	_time_bar.show_clock(clock.paused, clock.speed)
+	var state: AircraftState = aircraft.state_of(aircraft.number_of(controls.followed()))
+	if state == null:
+		_strip.show_parked()
+	else:
+		var runway: RunwayFrame = flights.runways[state.runway]
+		var wheels: float = state.height - flights.ground.height_at(state.east, state.north) - flights.types[state.type_id].leg_hang(false)
+		_strip.show_flight(state, TYPE_NAME, wheels, -runway.along(state.east, state.north), delta)
+	_around_button.disabled = state == null or state.phase not in ["approach", "flare"]
+
+
+## Clears the runway and begins an approach with the choices on the panel.
+func start_landing() -> void:
+	for one: AircraftState in _picture(clock.after).aircraft:
+		sim.submit(FlightModule.REMOVE, {"number": one.number})
+	var runway: RunwayFrame = flights.runways[setup.runway()]
+	sim.submit(FlightModule.WEATHER, setup.weather(runway.heading))
+	var order: Dictionary = {
+		"type": TYPE, "runway": runway.name, "distance": START_DISTANCE, "callsign": "Delta %d" % (1000 + sim.now / PlayClock.TICK % 1900),
+	}
+	var mass: float = setup.mass(flights.types[TYPE])
+	if mass > 0.0:
+		order["mass"] = mass
+	var refusal: String = sim.submit(FlightModule.LAND, order)
+	assert(refusal == "", refusal)
+	clock.refresh()
+	clock.jump(0.0)
+	number = _picture(clock.after).aircraft[-1].number
+	var light: Array = setup.light()
+	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float)
+	aircraft.show_moment(_picture(clock.before), _picture(clock.after), 1.0, 0.0)
+	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading)
+	controls.select(aircraft.view_of(number))
+	_strip.start_over()
+
+
+func toggle_pause() -> void:
+	clock.paused = not clock.paused
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if not _ready_to_play or not key.pressed or key.echo:
+		return
+	match key.keycode:
+		KEY_SPACE:
+			toggle_pause()
+		KEY_N:
+			start_landing()
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		# Godot 4.8 hangs for ever if it quits while shaders still compile in the background, so the program is ended from outside.
+		get_window().hide()
+		OS.kill(OS.get_process_id())
+
+
+func _start_simulation() -> void:
+	var errors: PackedStringArray = []
+	sim = Sim.new(int(Time.get_unix_time_from_system()) if not _options.has("out") else 7)
+	flights = FlightModule.at_airport(errors)
+	sim.add_module(flights)
+	sim.start()
+	clock = PlayClock.new(sim)
+	for error: String in errors:
+		push_error(error)
+
+
+func _build_world(loading: LoadingScreen) -> void:
+	airport = AirportView.new(flights.ground.height_at)
+	add_child(airport)
+	airport.progressed.connect(loading.show_progress)
+	await airport.build(_options.get("grass", "1") == "1")
+	RenderingServer.frame_pre_draw.connect(func() -> void: airport.follow(rig))
+	aircraft = FlightsView.new()
+	add_child(aircraft)
+	aircraft.park(TYPE, PARKED, flights.ground.height_at)
+	_roofs = RoofMap.new()
+	rig = CameraRig.new(flights.ground.height_at, _roofs.height_at)
+	rig.near = 1.0
+	add_child(rig)
+	rig.current = true
+	rig.set_tower(_on_ground(TOWER.x, TOWER.z) + Vector3.UP * TOWER.y)
+	# the controls move the camera after the aircraft have moved
+	move_child(controls, -1)
+	controls.take_over(rig, aircraft.nodes, flights.types[TYPE].length, not _options.has("out"))
+
+
+func _build_panels(layer: CanvasLayer) -> void:
+	var k: float = controls.ui_scale()
+	_panels = Control.new()
+	_panels.name = "Panels"
+	_panels.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panels.theme = UiStyle.theme(k)
+	layer.add_child(_panels)
+	layer.move_child(_panels, 0)
+	var left: VBoxContainer = VBoxContainer.new()
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panels.add_child(left)
+	left.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT, Control.PRESET_MODE_MINSIZE, roundi(UiStyle.EDGE * k))
+	var tops: PanelContainer = PanelContainer.new()
+	tops.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(tops)
+	var row: HBoxContainer = HBoxContainer.new()
+	tops.add_child(row)
+	_setup_button = UiStyle.button("Choose landing", k, true)
+	row.add_child(_setup_button)
+	_around_button = UiStyle.button("Go around", k)
+	_around_button.pressed.connect(func() -> void: sim.submit(FlightModule.GO_AROUND, {"number": number}))
+	row.add_child(_around_button)
+	setup = LandingSetup.new(k)
+	setup.visible = false
+	left.add_child(setup)
+	_setup_button.toggled.connect(func(on: bool) -> void: setup.visible = on)
+	setup.start_asked.connect(func() -> void: _setup_button.button_pressed = false; start_landing())
+	_time_bar = TimeBar.new(k)
+	_panels.add_child(_time_bar)
+	_time_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, roundi(UiStyle.EDGE * k))
+	_time_bar.pause_asked.connect(toggle_pause)
+	_time_bar.speed_asked.connect(func(speed: int) -> void: clock.speed = speed; clock.paused = false)
+	_time_bar.next_asked.connect(start_landing)
+	_strip = FlightStrip.new(k)
+	_panels.add_child(_strip)
+	for each: Control in [_panels, _strip, tops, _time_bar]:
+		each.resized.connect(_arrange.bind(tops))
+	_arrange(tops)
+
+
+## The strip sits in the middle of the top edge, or one row lower on a narrow screen.
+func _arrange(tops: Control) -> void:
+	var edge: float = UiStyle.EDGE * controls.ui_scale()
+	var room: float = _panels.size.x - 2.0 * maxf(tops.size.x, _time_bar.size.x) - 4.0 * edge
+	var row: float = 0.0 if _strip.size.x < room else _time_bar.size.y + edge * 0.6
+	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
+
+
+func _read_choices() -> void:
+	var rows: Dictionary[String, String] = {"runway": "Runway", "wind": "Wind", "weight": "Weight", "surface": "Runway surface", "light": "Light"}
+	for option: String in rows:
+		if _options.has(option):
+			setup.choose(rows[option], _options[option])
+	_setup_button.button_pressed = _options.get("choices", "0") == "1"
+
+
+func _picture(snapshot: Snapshot) -> FlightPicture:
+	return snapshot.parts[&"flight"] as FlightPicture
+
+
+func _on_ground(east: float, north: float) -> Vector3:
+	return Vector3(east, flights.ground.height_at(east, north), -north)

@@ -62,6 +62,14 @@ var skid_power: PackedFloat64Array = [0.0, 0.0, 0.0]
 var steering: float
 
 
+## Turns it to a compass heading with its nose this far up and its wings level. Radians.
+func face(heading: float, pitch: float) -> void:
+	turn_w = cos(heading / 2.0) * cos(pitch / 2.0)
+	turn_x = -sin(heading / 2.0) * sin(pitch / 2.0)
+	turn_y = cos(heading / 2.0) * sin(pitch / 2.0)
+	turn_z = sin(heading / 2.0) * cos(pitch / 2.0)
+
+
 ## The moment between two states of one aircraft, for pictures that are drawn between two ticks.
 ## The share runs from 0 (the earlier state) to 1 (the later one).
 static func between(earlier: AircraftState, later: AircraftState, share: float) -> AircraftState:

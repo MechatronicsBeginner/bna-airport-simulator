@@ -1,0 +1,100 @@
+class_name FlightsView
+extends Node3D
+## Every aircraft on screen: those that fly, and those that stand at their gates.
+
+## An aircraft came or went. Lists of `nodes` stay valid.
+signal changed()
+
+const FOLDER: String = "res://assets/aircraft/"
+const STANDS: String = "res://assets/buildings/stands.tsv"
+## From the point on the wall that a stand is named for back to the middle of a parked 737, metres.
+const STAND_DEPTH: float = 29.0
+const PARKED_LIGHTS_OFF: Array[String] = ["landing", "taxi", "position", "strobe", "beacon"]
+
+## Every aircraft that can be selected, flying ones first.
+var nodes: Array[Node3D] = []
+
+var _flying: Dictionary[int, AircraftView] = {}
+## The state each flying aircraft was drawn in last.
+var _shown: Dictionary[int, AircraftState] = {}
+
+
+func _init() -> void:
+	name = "Flights"
+
+
+## Draws the moment between two pictures of the simulation. `delta` is the game time since the last call.
+func show_moment(earlier: FlightPicture, later: FlightPicture, share: float, delta: float) -> void:
+	var news: bool = false
+	for state: AircraftState in later.aircraft:
+		var view: AircraftView = _flying.get(state.number)
+		if view == null:
+			view = AircraftView.create(FOLDER + state.type_id)
+			add_child(view)
+			_flying[state.number] = view
+			nodes.insert(0, view)
+			news = true
+		var last: AircraftState = earlier.find(state.number)
+		var now: AircraftState = state if last == null else AircraftState.between(last, state, share)
+		view.show_state(now, delta)
+		_shown[state.number] = now
+	for number: int in _flying.keys():
+		if later.find(number) == null:
+			nodes.erase(_flying[number])
+			_flying[number].queue_free()
+			_flying.erase(number)
+			_shown.erase(number)
+			news = true
+	if news:
+		changed.emit()
+
+
+func view_of(number: int) -> AircraftView:
+	return _flying.get(number)
+
+
+## What is on screen right now for this aircraft, or null.
+func state_of(number: int) -> AircraftState:
+	return _shown.get(number)
+
+
+## The number of the aircraft drawn by this node, 0 for a parked one.
+func number_of(node: Node3D) -> int:
+	for number: int in _flying:
+		if _flying[number] == node:
+			return number
+	return 0
+
+
+## Puts an aircraft at each of these gates. `ground` gives the height for east and north.
+func park(type_id: String, gates: PackedStringArray, ground: Callable) -> void:
+	var errors: PackedStringArray = []
+	var type: AircraftType = AircraftType.load_type(type_id, errors)
+	var columns: Array[Tables.Column] = [
+		Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0),
+		Tables.number("heading", "deg", 0.0, 360.0),
+	]
+	for row: Dictionary in Tables.load_table(STANDS, columns, errors):
+		if not gates.has(str(row["gate"])):
+			continue
+		var heading: float = deg_to_rad(float(row["heading"]))
+		var state: AircraftState = AircraftState.new()
+		state.type_id = type_id
+		state.east = float(row["east"]) - sin(heading) * STAND_DEPTH
+		state.north = float(row["north"]) - cos(heading) * STAND_DEPTH
+		state.height = float(ground.call(state.east, state.north)) + type.cg_height
+		state.face(heading, type.parked_pitch)
+		state.gear = 1.0
+		for i: int in 3:
+			var pressed: PackedFloat64Array = type.parked_leg(i == 2)
+			state.leg_strut[i] = pressed[0]
+			state.leg_tyre[i] = pressed[1]
+		var view: AircraftView = AircraftView.create(FOLDER + type_id)
+		add_child(view)
+		view.show_state(state, 0.0)
+		for circuit: String in PARKED_LIGHTS_OFF:
+			view.lights.switch(circuit, false)
+		nodes.append(view)
+	for error: String in errors:
+		push_error(error)
+	changed.emit()
