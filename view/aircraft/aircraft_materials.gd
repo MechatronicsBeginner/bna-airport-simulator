@@ -55,4 +55,25 @@ static func make(folder: String) -> Dictionary[String, Material]:
 	spinner.albedo_texture = load(folder + "/spinner_color.png")
 	spinner.roughness = 0.35
 	out["spinner"] = spinner
+	out["blur"] = _blurred([0.30, 0.45, 0.80, 0.97, 1.0], [Color(0.10, 0.10, 0.11, 0.97), Color(0.15, 0.15, 0.16, 0.95),
+			Color(0.19, 0.19, 0.20, 0.92), Color(0.16, 0.16, 0.17, 0.90), Color(0.05, 0.05, 0.05, 0.80)], 0.45, 0.6)
+	# the white swirl smears into a grey ring
+	out["spinner_blur"] = _blurred([0.0, 0.15, 0.45, 0.80, 1.0], [Color(0.06, 0.06, 0.065), Color(0.16, 0.16, 0.17),
+			Color(0.30, 0.30, 0.31), Color(0.20, 0.20, 0.21), Color(0.08, 0.08, 0.085)], 0.4, 0.0)
+	return out
+
+
+## Colours by the distance from the hub, as a turning fan shows them.
+static func _blurred(places: Array[float], colours: Array[Color], roughness: float, metal: float) -> StandardMaterial3D:
+	var gradient: Gradient = Gradient.new()
+	gradient.offsets = PackedFloat32Array(places)
+	gradient.colors = PackedColorArray(colours)
+	var picture: GradientTexture1D = GradientTexture1D.new()
+	picture.gradient = gradient
+	var out: StandardMaterial3D = StandardMaterial3D.new()
+	out.albedo_texture = picture
+	out.roughness = roughness
+	out.metallic = metal
+	if colours[0].a < 1.0:
+		out.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return out

@@ -2,7 +2,12 @@ class_name AircraftLights
 extends Node3D
 ## The lamps of one aircraft, switched in circuits: landing, taxi, position, strobe and beacon.
 
+## Seconds from one flash to the next, and how long each lasts. The lamps' short glow after a flash is part of it.
+const FLASHES: Dictionary[String, Vector2] = {"strobe": Vector2(1.15, 0.07), "beacon": Vector2(1.35, 0.16)}
+
 var _circuits: Dictionary[String, Array] = {}
+var _on: Dictionary[String, bool] = {}
+var _time: float = 0.0
 
 
 func _init(type: String) -> void:
@@ -33,11 +38,24 @@ func _init(type: String) -> void:
 		var circuit: String = str(row["circuit"])
 		if not _circuits.has(circuit):
 			_circuits[circuit] = []
+			_on[circuit] = true
 		_circuits[circuit].append(lamp)
 	for error: String in errors:
 		push_error(error)
 
 
+## Lets the flashing lamps flash. Call it for every picture.
+func run(delta: float) -> void:
+	_time += delta
+	for circuit: String in FLASHES:
+		_show(circuit, _on.get(circuit, false) and fmod(_time, FLASHES[circuit].x) < FLASHES[circuit].y)
+
+
 func switch(circuit: String, on: bool) -> void:
+	_on[circuit] = on
+	_show(circuit, on)
+
+
+func _show(circuit: String, on: bool) -> void:
 	for lamp: MeshInstance3D in _circuits.get(circuit, []):
 		lamp.visible = on

@@ -441,7 +441,6 @@ func _add_scrapes() -> void:
 
 
 func _add_legs() -> void:
-	var weight: float = type.mass_landing * GRAVITY
 	for i: int in 3:
 		var leg := LandingLeg.new()
 		var nose: bool = i == 2
@@ -458,7 +457,5 @@ func _add_legs() -> void:
 		leg.cornering = type.tyre_cornering
 		leg.x = type.wheelbase - type.main_back() if nose else -type.main_back()
 		leg.y = 0.0 if nose else (-0.5 if i == 0 else 0.5) * type.track
-		var parked: float = weight * (type.nose_share if nose else (1.0 - type.nose_share) / 2.0)
-		# Parked, the legs are pressed in just enough to put the centre of gravity at its height.
-		leg.z = type.cg_height + type.strut_under(parked, leg.breakaway, leg.air_length) + parked / leg.tyre_stiffness
+		leg.z = type.leg_hang(nose)
 		legs.append(leg)

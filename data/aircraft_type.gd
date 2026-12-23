@@ -34,6 +34,8 @@ var wheelbase: float
 var track: float
 var nose_share: float
 var cg_height: float
+## Which way the nose points when parked. Negative looks down.
+var parked_pitch: float
 var wing_height: float
 var engine_side: float
 var engine_drop: float
@@ -88,6 +90,8 @@ var thrust_exponent: float
 var thrust_loss_mach: float
 var thrust_loss_mach2: float
 var fan_idle_air: float
+## Turns a second at full speed.
+var fan_turns: float
 var fan_idle_ground: float
 var fan_takeoff: float
 var fan_up_base: float
@@ -178,6 +182,15 @@ func strut_under(load: float, breakaway: float, air_length: float) -> float:
 	if load <= breakaway:
 		return 0.0
 	return air_length * (1.0 - pow(breakaway / load, 1.0 / air_exponent))
+
+
+## From the centre of gravity down to the bottom of a tyre while the leg hangs free.
+func leg_hang(nose: bool) -> float:
+	var stiffness: float = nose_tyre_stiffness if nose else main_tyre_stiffness
+	var parked: float = mass_landing * GRAVITY * (nose_share if nose else (1.0 - nose_share) / 2.0)
+	# Parked, the legs are pressed in just enough to put the centre of gravity at its height.
+	var pressed: float = strut_under(parked, nose_preload if nose else main_preload, nose_air_length if nose else main_air_length)
+	return cg_height + (wheelbase - main_back() if nose else -main_back()) * tan(parked_pitch) + pressed + parked / stiffness
 
 
 func _flap_index(setting: float) -> int:

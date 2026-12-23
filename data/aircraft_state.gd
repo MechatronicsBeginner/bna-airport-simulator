@@ -60,3 +60,50 @@ var wheel_speed: PackedFloat64Array = [0.0, 0.0, 0.0]
 var skid_power: PackedFloat64Array = [0.0, 0.0, 0.0]
 ## Radians the nose wheels are turned.
 var steering: float
+
+
+## The moment between two states of one aircraft, for pictures that are drawn between two ticks.
+## The share runs from 0 (the earlier state) to 1 (the later one).
+static func between(earlier: AircraftState, later: AircraftState, share: float) -> AircraftState:
+	var out := AircraftState.new()
+	for name: StringName in _names(TYPE_FLOAT):
+		out.set(name, lerpf(earlier.get(name), later.get(name), share))
+	for name: StringName in _names(TYPE_PACKED_FLOAT64_ARRAY):
+		var from: PackedFloat64Array = earlier.get(name)
+		var to: PackedFloat64Array = later.get(name)
+		var mixed: PackedFloat64Array = []
+		for i: int in from.size():
+			mixed.append(lerpf(from[i], to[i], share))
+		out.set(name, mixed)
+	out.number = later.number
+	out.callsign = later.callsign
+	out.type_id = later.type_id
+	out.paint = later.paint
+	out.phase = later.phase
+	out.runway = later.runway
+	# Two ticks are so close together that a straight line between the two attitudes is exact enough. One attitude
+	# has two spellings with opposite signs, and the line must join those that are near each other.
+	var side: float = signf(earlier.turn_w * later.turn_w + earlier.turn_x * later.turn_x + earlier.turn_y * later.turn_y
+			+ earlier.turn_z * later.turn_z)
+	out.turn_w = lerpf(earlier.turn_w * side, later.turn_w, share)
+	out.turn_x = lerpf(earlier.turn_x * side, later.turn_x, share)
+	out.turn_y = lerpf(earlier.turn_y * side, later.turn_y, share)
+	out.turn_z = lerpf(earlier.turn_z * side, later.turn_z, share)
+	var size: float = sqrt(out.turn_w * out.turn_w + out.turn_x * out.turn_x + out.turn_y * out.turn_y + out.turn_z * out.turn_z)
+	out.turn_w /= size
+	out.turn_x /= size
+	out.turn_y /= size
+	out.turn_z /= size
+	return out
+
+
+static var _by_type: Dictionary[int, Array] = {}
+
+
+## The variables of one kind, so that a new one is never forgotten.
+static func _names(kind: int) -> Array:
+	if _by_type.is_empty():
+		for property: Dictionary in (AircraftState as Script).get_script_property_list():
+			if property["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+				_by_type.get_or_add(int(property["type"]), []).append(StringName(property["name"]))
+	return _by_type.get(kind, [])

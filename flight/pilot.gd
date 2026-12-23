@@ -183,7 +183,7 @@ func begin_takeoff(air: Air) -> void:
 	phase = Phase.LINED_UP
 	time_in_phase = 0.0
 	var type: AircraftType = airframe.type
-	airframe.set_attitude(0.0, 0.0, runway.heading)
+	airframe.set_attitude(0.0, type.parked_pitch, runway.heading)
 	airframe.east = runway.east_at(60.0 - runway.displaced, 0.0)
 	airframe.north = runway.north_at(60.0 - runway.displaced, 0.0)
 	airframe.velocity_north = 0.0

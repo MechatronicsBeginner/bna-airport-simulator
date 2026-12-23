@@ -541,6 +541,8 @@ def build_stab():
 
 # ---------------------------------------------------------------- engine
 FAN_Y, FAN_Z, LIP = -1.20, 5.16, -5.345
+# where the thrust reverser's sliding sleeve begins, and how far it slides back
+SLEEVE, SLEEVE_TRAVEL = -3.28, 0.52
 _pt = SHAPES["pod_t"]
 _pod = RectBivariateSpline(SHAPES["pod_x"], np.r_[_pt[-7:-1] - 2 * np.pi, _pt, _pt[1:7] + 2 * np.pi], np.c_[SHAPES["pod_r"][:, -7:-1], SHAPES["pod_r"], SHAPES["pod_r"][:, 1:7]])
 
@@ -558,6 +560,7 @@ def turned(part, material, profile, n=64, flip=False, uv=None):
 
 def build_engine():
     pod = Part("engine_l", (-3.4, FAN_Y, FAN_Z), "wing_l")
+    sleeve = Part("sleeve_l", (SLEEVE, FAN_Y, FAN_Z), "engine_l")
     t = np.linspace(-np.pi, np.pi, 97)
     join = -5.06
     outer_join = _pod.ev(join, t)
@@ -568,10 +571,34 @@ def build_engine():
     lip_x = LIP + k * a ** 2
     reach = outer_join - crest
     lip_r = crest + reach * (a * (2 - a))
-    x = np.linspace(join, -1.61, 40)[:, None]
-    body = ring(x, _pod.ev(np.broadcast_to(x, (40, 97)), np.broadcast_to(t, (40, 97))), t[None])
-    uv = np.stack(np.broadcast_arrays((x - LIP) / 3.75, (t + np.pi) / (2 * np.pi)), -1)
-    pod.grid("pod", body, uv, flip=True)
+    def cowl(part, x0, x1, n):
+        x = np.linspace(x0, x1, n)[:, None]
+        p = ring(x, _pod.ev(np.broadcast_to(x, (n, 97)), np.broadcast_to(t, (n, 97))), t[None])
+        part.grid("pod", p, np.stack(np.broadcast_arrays((x - LIP) / 3.75, (t + np.pi) / (2 * np.pi)), -1), flip=True)
+    cowl(pod, join, SLEEVE, 21)
+    cowl(sleeve, SLEEVE, -1.61, 20)
+    # what the sleeve uncovers: rings of vanes that turn the fan's air forward, over a dark wall
+    def inside(x, gap):
+        return ring(np.full((1, 97), x), _pod.ev(np.full(97, SLEEVE), t)[None] - gap, t[None])
+    pod.grid("primer", np.concatenate([inside(SLEEVE, 0.0), inside(SLEEVE, 0.05), inside(SLEEVE + 0.02, 0.11)]), flip=True)
+    # its rear end flares out until it meets the sleeve, which has to pass over it when it closes
+    last = SLEEVE + SLEEVE_TRAVEL + 0.10
+    flare = ring(np.full((1, 97), last), _pod.ev(np.full(97, last), t)[None] - 0.036, t[None])
+    pod.grid("soot", np.concatenate([inside(SLEEVE + 0.02, 0.11), inside(last - 0.12, 0.11), flare]), flip=True)
+    for k in range(11):
+        front = SLEEVE + 0.035 + k * (SLEEVE_TRAVEL - 0.03) / 11
+        vane = np.concatenate([inside(front, 0.035), inside(front + 0.022, 0.108)])
+        pod.grid("steel", vane, flip=True)
+        pod.grid("steel", vane)
+    for q in np.linspace(-np.pi, np.pi, 14, endpoint=False):
+        across = np.array([q - 0.012, q + 0.012])
+        outer = _pod.ev(np.full(2, SLEEVE), across)
+        beam = np.stack([ring(np.full(2, SLEEVE + 0.02), outer - 0.032, across), ring(np.full(2, SLEEVE + SLEEVE_TRAVEL + 0.06), outer - 0.032, across)])
+        pod.grid("steel", beam, flip=True)
+    sleeve.grid("primer", np.concatenate([inside(SLEEVE, 0.0), inside(SLEEVE + 0.01, 0.028)]))
+    sleeve.grid("soot", np.concatenate([inside(SLEEVE + 0.01, 0.028), inside(-2.6, 0.03)]))
+    for turned_round in (False, True):  # a wall across the gap, so that no daylight shows behind the last vane
+        sleeve.grid("soot", np.concatenate([inside(SLEEVE + 0.03, 0.026), inside(SLEEVE + 0.04, 0.17)]), flip=turned_round)
     pod.grid("lip", ring(lip_x, lip_r, t[None]), flip=True)
     throat = np.interp(np.abs(t), [0, np.pi / 2, np.pi], [0.700, 0.728, 0.700])
     inside_x = LIP + 0.30 * a ** 2
@@ -590,9 +617,9 @@ def build_engine():
     # exhaust: thin edge of the cowl, dark channel, hot core and its plug
     edge = ring(np.full((1, 97), -1.61), _pod.ev(np.full(97, -1.61), t)[None], t[None])
     lip_in = ring(np.full((1, 97), -1.625), _pod.ev(np.full(97, -1.61), t)[None] - 0.016, t[None])
-    pod.grid("lip", np.concatenate([edge, lip_in]), flip=True)
+    sleeve.grid("lip", np.concatenate([edge, lip_in]), flip=True)
     deep = ring(np.full((1, 97), -2.7), _pod.ev(np.full(97, -2.0), t)[None] - 0.05, t[None])
-    pod.grid("soot", np.concatenate([lip_in, deep]), flip=True)
+    sleeve.grid("soot", np.concatenate([lip_in, deep]), flip=True)
     turned(pod, "steel", [(-2.75, 0.62), (-2.2, 0.625), (-1.85, 0.605), (-1.55, 0.565), (-1.25, 0.505), (-0.95, 0.445), (-0.72, 0.395)])
     turned(pod, "soot", [(-0.72, 0.395), (-0.73, 0.38), (-1.35, 0.40), (-1.5, 0.25)])
     turned(pod, "steel", [(-1.5, 0.27), (-1.1, 0.262), (-0.8, 0.22), (-0.55, 0.155), (-0.32, 0.085), (-0.17, 0.035), (-0.13, 0.0)])
@@ -602,7 +629,12 @@ def build_engine():
     cone = np.array([(-5.03, 0.0), (-5.022, 0.03), (-5.00, 0.066), (-4.95, 0.115), (-4.88, 0.168), (-4.79, 0.215), (-4.70, 0.243), (-4.60, 0.255), (-4.45, 0.26)])
     t = np.linspace(-np.pi, np.pi, 49)
     turned(fan, "spinner", cone, 48, uv=np.stack(np.broadcast_arrays(0.5 + 0.49 * cone[:, 1:] / 0.26 * np.cos(t)[None], 0.5 + 0.49 * cone[:, 1:] / 0.26 * np.sin(t)[None]), -1))
-    return pod, fan
+    # what the eye sees instead of the fan once it turns fast
+    blur = Part("blur_l", (-4.62, FAN_Y, FAN_Z), "engine_l")
+    r = np.linspace(0.24, 0.778, 12)[:, None]
+    turned(blur, "blur", np.c_[np.interp(r[:, 0], [0.24, 0.5, 0.778], [-4.76, -4.72, -4.66]), r[:, 0]], 64, uv=np.stack(np.broadcast_arrays(r / 0.785, 0 * r + t[None, :1] * 0 + np.linspace(0, 1, 65)[None]), -1))
+    turned(blur, "spinner_blur", cone, 48, uv=np.stack(np.broadcast_arrays(cone[:, 1:] / 0.26, np.linspace(0, 1, 49)[None]), -1))
+    return pod, sleeve, fan, blur
 
 
 # ---------------------------------------------------------------- landing gear
@@ -668,23 +700,22 @@ def wheel(part, z, radius, half, rim, outward, main=True):
 def build_main_gear():
     ax, ay, az = 0.29, -2.50, 2.86
     gear = Part("gear_main_l", (0.28, -0.62, 2.88))
+    slide = Part("slide_main_l", (0.285, -1.90, az), "gear_main_l")
     tube(gear, "strut", (0.28, -0.58, az), (0.285, -1.90, az), 0.125, 0.115, 28)
     tube(gear, "strut", (0.285, -1.84, az), (0.285, -1.93, az), 0.135, 0.135, 28)
-    tube(gear, "chrome", (0.285, -1.90, az), (0.29, -2.38, az), 0.088, 0.088, 28)
-    tube(gear, "strut", (0.29, -2.36, az), (0.29, -2.60, az), 0.112, 0.100, 28)
-    tube(gear, "strut", (ax, ay, az - 0.62), (ax, ay, az + 0.62), 0.058, 0.058, 18)
-    for side in (-1, 1):  # torque links ahead of the leg
-        tube(gear, "strut", (0.17, -1.92, az + 0.075 * side), (-0.07, -2.20, az + 0.03 * side), 0.026, 0.022, 10)
-        tube(gear, "strut", (-0.07, -2.20, az + 0.03 * side), (0.18, -2.47, az + 0.075 * side), 0.022, 0.026, 10)
-    tube(gear, "steel", (-0.07, -2.20, az - 0.07), (-0.07, -2.20, az + 0.07), 0.024, 0.024, 10)
+    tube(slide, "chrome", (0.285, -1.45, az), (0.29, -2.38, az), 0.088, 0.088, 28)
+    tube(slide, "strut", (0.29, -2.36, az), (0.29, -2.60, az), 0.112, 0.100, 28)
+    tube(slide, "strut", (ax, ay, az - 0.62), (ax, ay, az + 0.62), 0.058, 0.058, 18)
+    links = torque_links("main_l", (0.17, -1.92, az), (0.17, -2.47, az), -0.24, 0.075, 0.03, 0.026, "gear_main_l", "slide_main_l")
     tube(gear, "strut", (0.43, -1.62, az - 0.02), (0.43, -1.12, 2.34), 0.050, 0.050, 14)
     tube(gear, "strut", (0.43, -1.12, 2.34), (0.43, -0.60, 1.84), 0.055, 0.055, 14)
     tube(gear, "steel", (0.43, -1.12, 2.28), (0.43, -1.12, 2.42), 0.070, 0.070, 14)
     tube(gear, "strut", (0.18, -1.78, az), (-0.06, -0.80, az), 0.045, 0.045, 14)
     for k, (dx, dz) in enumerate(((0.13, 0.06), (0.14, 0.0), (0.12, -0.07))):  # brake lines
         tube(gear, "soot", (0.285 + dx, -0.75, az + dz), (0.285 + dx, -1.86, az + dz * 0.9), 0.009, 0.009, 6, False)
-        tube(gear, "soot", (0.285 + dx, -1.86, az + dz * 0.9), (0.29 + 0.16, -2.18, az + dz * 1.6), 0.009, 0.009, 6, False)
-        tube(gear, "soot", (0.29 + 0.16, -2.18, az + dz * 1.6), (0.29 + 0.05, -2.46, az + dz * 3.2), 0.009, 0.009, 6, False)
+        # the loop below the leg hangs from the sliding half
+        tube(slide, "soot", (0.285 + dx, -1.84, az + dz * 0.9), (0.29 + 0.16, -2.18, az + dz * 1.6), 0.009, 0.009, 6, False)
+        tube(slide, "soot", (0.29 + 0.16, -2.18, az + dz * 1.6), (0.29 + 0.05, -2.46, az + dz * 3.2), 0.009, 0.009, 6, False)
     # the door that rides on the leg, slightly bowed
     y = np.linspace(-0.66, -1.80, 10)
     for sheet, material, flip in ((0.0, "white", False), (-0.018, "primer", True)):
@@ -693,18 +724,35 @@ def build_main_gear():
         taper = np.interp(y, [-1.80, -1.55, -0.66], [0.55, 1, 1])
         points = np.stack([0.2 + (x[None] - 0.2) * taper[:, None], np.repeat(y[:, None], 7, 1), az + 0.195 + bow[None] + sheet + 0 * y[:, None]], -1)
         gear.grid(material, points, flip=flip)
-    axle = Part("wheel_main_l", (ax, ay, az), "gear_main_l")
+    axle = Part("wheel_main_l", (ax, ay, az), "slide_main_l")
     wheel(axle, az + 0.43, 0.565, 0.21, 0.275, 1)
     wheel(axle, az - 0.43, 0.565, 0.21, 0.275, -1)
     for side in (-1, 1):  # brake packs, still
-        tube(gear, "steel", (ax, ay, az + side * 0.16), (ax, ay, az + side * 0.30), 0.19, 0.19, 28)
-    return gear, axle
+        tube(slide, "steel", (ax, ay, az + side * 0.16), (ax, ay, az + side * 0.30), 0.19, 0.19, 28)
+    return [gear, slide, axle] + links
+
+
+# how the torque links fold: the gap between their two hinges with the leg hanging free, and the length of one link
+LINKS = {}
+
+
+def torque_links(name, top, bottom, reach, wide, narrow, thick, above, below):
+    """Two hinged links that keep the wheels straight while the leg slides. They fold as the leg is pressed in."""
+    knee = ((top[0] + reach), (top[1] + bottom[1]) / 2)
+    upper, lower = Part(f"link_{name}_up".replace("_l_up", "_up_l"), top, above), Part(f"link_{name}_low".replace("_l_low", "_low_l"), bottom, below)
+    for part, end in ((upper, top), (lower, bottom)):
+        for side in (-1, 1):
+            tube(part, "strut", (end[0], end[1], end[2] + wide * side), (knee[0], knee[1], end[2] + narrow * side), thick, thick * 0.85, 10)
+    tube(lower, "steel", (knee[0], knee[1], top[2] - narrow * 2.3), (knee[0], knee[1], top[2] + narrow * 2.3), thick * 0.9, thick * 0.9, 10)
+    LINKS[name.split("_")[0]] = {"gap": top[1] - bottom[1], "arm": float(np.hypot(reach, (top[1] - bottom[1]) / 2)), "ahead": reach < 0}
+    return [upper, lower]
 
 
 def build_nose_gear():
     ax, ay = -15.50, -2.48
     gear = Part("gear_nose", (-15.50, -1.20, 0))
     turn = Part("gear_nose_turn", (-15.50, -1.95, 0), "gear_nose")
+    slide = Part("slide_nose", (-15.50, -1.95, 0), "gear_nose_turn")
     tube(gear, "strut", (-15.50, -1.00, 0), (-15.50, -1.92, 0), 0.095, 0.090, 24)
     tube(gear, "strut", (-15.50, -1.20, -0.34), (-15.50, -1.20, 0.34), 0.05, 0.05, 14)
     tube(gear, "strut", (-15.50, -1.72, 0), (-16.45, -1.08, 0), 0.040, 0.040, 14)
@@ -712,15 +760,14 @@ def build_nose_gear():
     for side in (-1, 1):  # steering cylinders
         tube(gear, "strut", (-15.95, -1.80, 0.13 * side), (-15.60, -1.80, 0.13 * side), 0.040, 0.040, 12)
         tube(gear, "chrome", (-15.62, -1.80, 0.13 * side), (-15.50, -1.80, 0.13 * side), 0.020, 0.020, 10)
-        tube(turn, "strut", (-15.42, -1.92, 0.055 * side), (-15.17, -2.16, 0.022 * side), 0.020, 0.017, 10)
-        tube(turn, "strut", (-15.17, -2.16, 0.022 * side), (-15.42, -2.44, 0.055 * side), 0.017, 0.020, 10)
     tube(turn, "strut", (-15.50, -1.88, 0), (-15.50, -1.98, 0), 0.105, 0.105, 24)
-    tube(turn, "chrome", (-15.50, -1.95, 0), (-15.50, -2.36, 0), 0.062, 0.062, 24)
-    tube(turn, "strut", (-15.50, -2.34, 0), (-15.50, -2.56, 0), 0.080, 0.070, 20)
-    tube(turn, "strut", (ax, ay, -0.27), (ax, ay, 0.27), 0.036, 0.036, 14)
+    tube(slide, "chrome", (-15.50, -1.50, 0), (-15.50, -2.36, 0), 0.062, 0.062, 24)
+    tube(slide, "strut", (-15.50, -2.34, 0), (-15.50, -2.56, 0), 0.080, 0.070, 20)
+    tube(slide, "strut", (ax, ay, -0.27), (ax, ay, 0.27), 0.036, 0.036, 14)
+    links = torque_links("nose", (-15.42, -1.92, 0), (-15.42, -2.44, 0), 0.25, 0.055, 0.022, 0.020, "gear_nose_turn", "slide_nose")
     tube(gear, "strut", (-15.60, -1.60, 0), (-15.68, -1.60, 0), 0.085, 0.10, 20)
     tube(gear, "lamp", (-15.68, -1.60, 0), (-15.685, -1.60, 0), 0.090, 0.088, 20)
-    axle = Part("wheel_nose", (ax, ay, 0), "gear_nose_turn")
+    axle = Part("wheel_nose", (ax, ay, 0), "slide_nose")
     wheel(axle, 0.205, 0.343, 0.098, 0.19, 1, False)
     wheel(axle, -0.205, 0.343, 0.098, 0.19, -1, False)
     doors = []
@@ -733,7 +780,7 @@ def build_nose_gear():
             points = np.stack([np.repeat(x[:, None], 7, 1), np.repeat(y[None], 12, 0), side * (0.345 + sheet + 0.045 * np.sin(h * np.pi / 1.6))[None] + 0 * x[:, None]], -1)
             door.grid(material, points, flip=(side < 0) == (sheet < 0))
         doors.append(door)
-    return [gear, turn, axle] + doors
+    return [gear, turn, slide, axle] + links + doors
 
 
 def other_side(name):
@@ -790,6 +837,11 @@ def joints():
     out["gear_main_l"] = (np.array([1.0, 0, 0]), 88, (0, 0, 0))
     out["wheel_main_l"] = (np.array([0, 0, 1.0]), 360, (0, 0, 0))
     out["fan_l"] = (np.array([1.0, 0, 0]), 360, (0, 0, 0))
+    out["sleeve_l"] = (np.array([1.0, 0, 0]), 0, (SLEEVE_TRAVEL, 0, 0))
+    # legs slide in metres and torque links fold in degrees, so their full way counts as one
+    out["slide_main_l"] = (np.array([0, 0, 1.0]), 0, (0, 1.0, 0))
+    out["link_main_up_l"] = (np.array([0, 0, 1.0]), 1, (0, 0, 0))
+    out["link_main_low_l"] = (np.array([0, 0, 1.0]), 1, (0, 0, 0))
     both = dict(out)
     for name, (a, turn, slide) in out.items():
         # a mirrored turn keeps its angle when the axis is mirrored as a turning axis
@@ -798,6 +850,9 @@ def joints():
     both["gear_nose"] = (np.array([0, 0, 1.0]), -95, (0, 0, 0))
     both["gear_nose_turn"] = (np.array([0, 1.0, 0]), 78, (0, 0, 0))
     both["wheel_nose"] = (np.array([0, 0, 1.0]), 360, (0, 0, 0))
+    both["slide_nose"] = (np.array([0, 0, 1.0]), 0, (0, 1.0, 0))
+    both["link_nose_up"] = (np.array([0, 0, 1.0]), 1, (0, 0, 0))
+    both["link_nose_low"] = (np.array([0, 0, 1.0]), 1, (0, 0, 0))
     both["gear_nose_door_l"] = (np.array([1.0, 0, 0]), 90, (0, 0, 0))
     both["gear_nose_door_r"] = (np.array([-1.0, 0, 0]), 90, (0, 0, 0))
     return both
@@ -809,6 +864,9 @@ if __name__ == "__main__":
     count = write_glb(out, built, {})
     with open(out.replace(".glb", "_joints.json"), "w") as file:
         rows = {n: {"axis": to_godot(np.array([a]))[0].round(5).tolist(), "turn": t, "slide": to_godot(np.array([d], float))[0].round(4).tolist()} for n, (a, t, d) in joints().items()}
+        # the lowest points of the tyres with the legs hanging free, to line the model up with the flight model
+        rows["_wheels"] = {"main": to_godot(np.array([[0.29, -2.50 - 0.565, 2.86]]))[0].round(4).tolist(), "nose": to_godot(np.array([[-15.50, -2.48 - 0.343, 0.0]]))[0].round(4).tolist()}
+        rows["_links"] = LINKS
         json.dump(rows, file, indent="\t")
     print("parts", len(built), "triangles", count)
     biggest = sorted(((sum(len(f) for s in p.surfaces.values() for *_, f in s), p.name) for p in built), reverse=True)[:8]

@@ -10,6 +10,7 @@ wheelbase	15.6	m	14	17	Boeing 737 airport planning manual
 track	5.72	m	5	7	Boeing 737 airport planning manual
 nose_share	0.09	1	0.05	0.15	estimate: share of the weight on the nose wheels, middle of the usual 8 to 10%
 cg_height	3.1	m	2	4	estimate: centre of gravity above the ground when parked
+parked_pitch	-0.73	deg	-2	2	from the model's wheels, near the 0.9 deg that the door heights in the Boeing 737 airport planning manual give
 wing_height	2.6	m	1.5	4	estimate: middle of the wing above the ground when parked
 engine_side	4.83	m	4	6	Boeing 737 airport planning manual
 engine_drop	1.6	m	0.5	2.5	engine centre 1.5 m above the ground, from the same manual, below cg_height
@@ -59,6 +60,7 @@ thrust_exponent	2.6	1	2	3.5	fits a fan speed near 56% on a three degree approach
 thrust_loss_mach	0.96	1	0.5	1.3	Bartel and Young's formula for bypass ratio 5.1
 thrust_loss_mach2	0.66	1	0.2	1	Bartel and Young's formula for bypass ratio 5.1
 fan_idle_air	0.31	1	0.2	0.45	estimate: higher idle kept until touchdown
+fan_turns	86.25	1/s	30	200	CFM56-7B: a fan speed of 100% is 5175 turns a minute
 fan_idle_ground	0.21	1	0.15	0.3	estimate
 fan_takeoff	0.98	1	0.9	1.05	estimate: full rated thrust
 fan_up_base	0.04	1/s	0.01	0.1	idle to takeoff thrust in about 5 s, near the certification limit
