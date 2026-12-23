@@ -6,7 +6,7 @@ const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and
 const RUNWAY_HEADING: float = 197.6515
 
 var _options: Dictionary[String, String] = {
-	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1",
+	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1", "strobe": "0", "parked": "A1,A3,A5,B1,B3,B5,B7,B9,B11", "mirror": "1",
 }
 var _ground: GroundPoints
 
@@ -18,12 +18,14 @@ func _ready() -> void:
 		if pair.size() == 2:
 			_options[pair[0]] = pair[1]
 	_ground = GroundPoints.new()
-	add_child(Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"])))
+	var daylight: Daylight = Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), _options["mirror"] == "1")
+	add_child(daylight)
 	var terrain: TerrainView = TerrainView.new()
 	add_child(terrain)
 	add_child(PavementView.new())
 	add_child(TreeView.new())
 	add_child(BuildingView.new())
+	add_child(FixtureView.new(_ground.height_at))
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -36,6 +38,8 @@ func _ready() -> void:
 	aircraft.position = spot + Vector3.UP * (3.07 + float(_options["height"]))
 	aircraft.rotation = Vector3(deg_to_rad(float(_options["pitch"])), -deg_to_rad(RUNWAY_HEADING), 0.0)
 	aircraft.set_flaps(float(_options["flaps"]))
+	aircraft.lights.switch("strobe", _options["strobe"] == "1")
+	_park(_options["parked"].split(",", false))
 	var camera: Camera3D = Camera3D.new()
 	camera.near = 0.5
 	camera.far = 30000.0
@@ -44,7 +48,8 @@ func _ready() -> void:
 	print("loaded in %d ms" % (Time.get_ticks_msec() - began))
 	# from: metres along the runway ahead of the aircraft, to the right of the middle, above the ground; to: the same; lens in degrees
 	var views: Dictionary[String, Array] = {
-		"spotter": [Vector3(46, 71, 3.0), Vector3(3, 0, 5.5), 21.0],
+		"spotter": [Vector3(46, 74, 6.5), Vector3(8.5, 0, 5.6), 24.0],
+		"flare": [Vector3(75, 52, 4.5), Vector3(4, 0, 4.4), 24.0],
 		"close": [Vector3(38, 34, 2.2), Vector3(4, 0, 5.0), 34.0],
 		"approach": [Vector3(-900, 0, 60.0), Vector3(200, 0, 0.0), 30.0],
 		"over": [Vector3(500, 700, 260.0), Vector3(0, -200, 0.0), 40.0],
@@ -74,8 +79,43 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [_options["out"], view_name], 0.93)
+		for grade: String in _options.get("grades", "").split(";", false):
+			var set: PackedStringArray = grade.split(",")
+			var picture: Environment = daylight.environment
+			picture.tonemap_mode = {"agx": Environment.TONE_MAPPER_AGX, "aces": Environment.TONE_MAPPER_ACES, "filmic": Environment.TONE_MAPPER_FILMIC}[set[0]]
+			picture.tonemap_exposure = float(set[1])
+			picture.tonemap_agx_contrast = float(set[2])
+			picture.tonemap_agx_white = float(set[3])
+			picture.tonemap_white = float(set[3])
+			picture.adjustment_contrast = float(set[4])
+			picture.adjustment_saturation = float(set[5])
+			for frame: int in 2:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [_options["out"], view_name, grade.replace(",", "_")], 0.93)
 		print("%s after %d ms, %d triangles" % [view_name, Time.get_ticks_msec() - began, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	# one more frame would cost half a minute without a graphics chip
+	RenderingServer.render_loop_enabled = false
+	# Godot 4.8 hangs for ever if it quits while shaders still compile in the background
+	await get_tree().create_timer(8.0).timeout
 	get_tree().quit()
+
+
+## Aircraft at their gates, nose-in, as far from the wall as a 737 stops.
+func _park(gates: PackedStringArray) -> void:
+	var columns: Array[Tables.Column] = [Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0), Tables.number("heading", "deg", 0.0, 360.0)]
+	var errors: PackedStringArray = PackedStringArray()
+	for row: Dictionary in Tables.load_table("res://assets/buildings/stands.tsv", columns, errors):
+		if not gates.has(str(row["gate"])):
+			continue
+		var heading: float = deg_to_rad(float(row["heading"]))
+		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 29.0
+		var parked: AircraftView = AircraftView.create("res://assets/aircraft/b738")
+		parked.position = Vector3(middle.x, _ground.height_at(middle.x, middle.y) + 3.07, -middle.y)
+		parked.rotation.y = -heading
+		for circuit: String in ["landing", "taxi", "strobe", "beacon"]:
+			parked.lights.switch(circuit, false)
+		add_child(parked)
 
 
 ## A point on the ground: metres from the 20R end along the runway, and to the right of its middle.

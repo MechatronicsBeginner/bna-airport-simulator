@@ -2,10 +2,6 @@ extends Node3D
 ## A small studio for judging how things look: one aircraft, one sky, fixed cameras, pictures to files.
 ## Arguments after --: out=FOLDER cams=side,nose flaps=30 height=1.2 pitch=4.5
 
-const SKY_SUN_COLUMN: float = 214.23
-const SKY_SUN_HEIGHT: float = 47.86
-const SKY_SUN: Color = Color(4.467, 4.507, 4.11)
-
 var _options: Dictionary[String, String] = {"out": "/tmp/work/look_out", "cams": "side", "flaps": "30", "height": "1.2", "pitch": "4.5", "sun": "235", "strength": "0.8"}
 
 
@@ -14,46 +10,7 @@ func _ready() -> void:
 		var pair: PackedStringArray = argument.split("=")
 		if pair.size() == 2:
 			_options[pair[0]] = pair[1]
-	var strength: float = float(_options["strength"])
-	var sun_heading: float = float(_options["sun"])
-	var environment: Environment = Environment.new()
-	var sky_material: ShaderMaterial = ShaderMaterial.new()
-	sky_material.shader = preload("res://view/sky/photo_sky.gdshader")
-	sky_material.set_shader_parameter("photo", load("res://assets/sky/clouds_noon.hdr"))
-	sky_material.set_shader_parameter("turn", (SKY_SUN_COLUMN - sun_heading) / 360.0 - 0.5)
-	sky_material.set_shader_parameter("strength", strength)
-	var sky: Sky = Sky.new()
-	sky.sky_material = sky_material
-	sky.radiance_size = Sky.RADIANCE_SIZE_512
-	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.tonemap_exposure = 1.15
-	environment.ssao_enabled = true
-	environment.ssao_radius = 1.6
-	environment.ssao_intensity = 2.2
-	environment.glow_enabled = true
-	environment.glow_intensity = 0.35
-	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 1.12
-	var world: WorldEnvironment = WorldEnvironment.new()
-	world.environment = environment
-	add_child(world)
-	var sun: DirectionalLight3D = DirectionalLight3D.new()
-	var peak: float = maxf(SKY_SUN.r, maxf(SKY_SUN.g, SKY_SUN.b))
-	sun.light_color = Color(SKY_SUN.r / peak, SKY_SUN.g / peak, SKY_SUN.b / peak).linear_to_srgb()
-	sun.light_energy = peak / PI * strength
-	sun.light_angular_distance = 0.53
-	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 160.0
-	sun.directional_shadow_blend_splits = true
-	var h: float = deg_to_rad(sun_heading)
-	var e: float = deg_to_rad(SKY_SUN_HEIGHT)
-	add_child(sun)
-	sun.look_at_from_position(Vector3(sin(h) * cos(e), sin(e), -cos(h) * cos(e)) * 100.0, Vector3.ZERO)
+	add_child(Daylight.new("clouds_noon", deg_to_rad(float(_options["sun"])), float(_options["strength"])))
 	var ground: MeshInstance3D = MeshInstance3D.new()
 	var plane: PlaneMesh = PlaneMesh.new()
 	plane.size = Vector2(3000, 3000)
