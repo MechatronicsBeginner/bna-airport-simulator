@@ -1,0 +1,36 @@
+// The aerial photos and the close-up detail that every ground surface shares.
+// `place` is east and north in metres from the airport reference point.
+
+const vec3 NEAR_BOX = vec3(-3040.0, 2740.0, 6080.0); // west edge, north edge, size in metres
+const vec3 FAR_BOX = vec3(-11900.0, 11900.0, 23800.0);
+
+global uniform float ground_photo_gain;
+
+uniform sampler2D photo_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D photo_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+
+vec2 box_uv(vec3 box, vec2 place) {
+	return vec2(place.x - box.x, box.y - place.y) / box.z;
+}
+
+// 1 well inside the detailed map, 0 at its edge
+float near_share(vec2 place) {
+	vec2 uv = box_uv(NEAR_BOX, place);
+	vec2 edge = min(uv, 1.0 - uv);
+	return smoothstep(0.0, 0.02, min(edge.x, edge.y));
+}
+
+vec3 ground_photo(vec2 place) {
+	vec3 far_color = texture(photo_far, box_uv(FAR_BOX, place)).rgb;
+	vec3 near_color = texture(photo_near, box_uv(NEAR_BOX, place)).rgb;
+	return mix(far_color, near_color, near_share(place)) * ground_photo_gain;
+}
+
+// a photographed surface as a multiplier around 1, mixed from two sizes so that the tiles do not show
+vec3 detail(sampler2D picture, vec2 place, float size) {
+	vec2 turned = vec2(place.x * 0.8 - place.y * 0.6, place.x * 0.6 + place.y * 0.8);
+	vec3 middle = textureLod(picture, vec2(0.5), 20.0).rgb;
+	vec3 close = texture(picture, place / size).rgb / middle;
+	vec3 wide = texture(picture, turned / (size * 5.3)).rgb / middle;
+	return close * mix(vec3(1.0), wide, 0.55);
+}

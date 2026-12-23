@@ -6,3 +6,6 @@ __pycache__/
 
 # Baked for the one-time laptop check from the FlightGear models. The game makes its own copies.
 /tools/laptop_check/assets/
+
+# Written by tools/ground, only needed to cut the painted lines
+pavement_triangles.npy

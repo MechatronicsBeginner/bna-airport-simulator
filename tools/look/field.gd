@@ -1,0 +1,104 @@
+extends Node3D
+## The airfield as the player will see it, from fixed cameras, one picture a file.
+## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0
+
+const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
+const RUNWAY_HEADING: float = 197.6515
+
+var _options: Dictionary[String, String] = {
+	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1",
+}
+var _ground: GroundPoints
+
+
+func _ready() -> void:
+	var began: int = Time.get_ticks_msec()
+	for argument: String in OS.get_cmdline_user_args():
+		var pair: PackedStringArray = argument.split("=")
+		if pair.size() == 2:
+			_options[pair[0]] = pair[1]
+	_ground = GroundPoints.new()
+	add_child(Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"])))
+	var terrain: TerrainView = TerrainView.new()
+	add_child(terrain)
+	add_child(PavementView.new())
+	var grass: GrassView = null
+	if _options["grass"] == "1":
+		grass = GrassView.new(terrain.near_heights, terrain.near_box)
+		add_child(grass)
+	var aircraft: AircraftView = AircraftView.create("res://assets/aircraft/b738")
+	add_child(aircraft)
+	var along: float = float(_options["along"])
+	var spot: Vector3 = _on_runway(along, 0.0)
+	# the wheels hang 3.07 m below the model's zero line
+	aircraft.position = spot + Vector3.UP * (3.07 + float(_options["height"]))
+	aircraft.rotation = Vector3(deg_to_rad(float(_options["pitch"])), -deg_to_rad(RUNWAY_HEADING), 0.0)
+	aircraft.set_flaps(float(_options["flaps"]))
+	var camera: Camera3D = Camera3D.new()
+	camera.near = 0.5
+	camera.far = 30000.0
+	add_child(camera)
+	camera.current = true
+	print("loaded in %d ms" % (Time.get_ticks_msec() - began))
+	# from: metres along the runway ahead of the aircraft, to the right of the middle, above the ground; to: the same; lens in degrees
+	var views: Dictionary[String, Array] = {
+		"spotter": [Vector3(46, 71, 3.0), Vector3(3, 0, 5.5), 21.0],
+		"close": [Vector3(38, 34, 2.2), Vector3(4, 0, 5.0), 34.0],
+		"approach": [Vector3(-900, 0, 60.0), Vector3(200, 0, 0.0), 30.0],
+		"over": [Vector3(500, 700, 260.0), Vector3(0, -200, 0.0), 40.0],
+		"grass": [Vector3(20, 60, 1.6), Vector3(-20, 10, 0.5), 40.0],
+	}
+	# these stand still, whatever the aircraft does: east, height above the ground, north
+	var places: Dictionary[String, Array] = {
+		"terminal": [Vector3(330, 14, 760), Vector3(700, 6, 860), 40.0],
+		"concourse": [Vector3(455, 5, 1010), Vector3(600, 5, 905), 45.0],
+		"tower": [Vector3(955, 66, 740), Vector3(300, 0, 800), 55.0],
+		"woods": [Vector3(-60, 6, 1420), Vector3(100, 8, 2600), 40.0],
+	}
+	DirAccess.make_dir_recursive_absolute(_options["out"])
+	for view_name: String in _options["cams"].split(","):
+		var view: Array = views.get(view_name, places.get(view_name))
+		var from: Vector3 = view[0] as Vector3
+		var to: Vector3 = view[1] as Vector3
+		camera.fov = float(view[2])
+		if views.has(view_name):
+			camera.look_at_from_position(_on_runway(along + from.x, from.y) + Vector3.UP * from.z, _on_runway(along + to.x, to.y) + Vector3.UP * to.z)
+		else:
+			camera.look_at_from_position(_on_ground(from), _on_ground(to))
+		terrain.follow(camera)
+		if grass != null:
+			grass.follow(camera, _ground.height_at(camera.position.x, -camera.position.z))
+		for frame: int in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [_options["out"], view_name], 0.93)
+		print("%s after %d ms, %d triangles" % [view_name, Time.get_ticks_msec() - began, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
+	get_tree().quit()
+
+
+## A point on the ground: metres from the 20R end along the runway, and to the right of its middle.
+func _on_runway(along: float, right: float) -> Vector3:
+	var heading: float = deg_to_rad(RUNWAY_HEADING)
+	var place: Vector2 = RUNWAY_START + Vector2(sin(heading), cos(heading)) * along + Vector2(cos(heading), -sin(heading)) * right
+	return Vector3(place.x, _ground.height_at(place.x, place.y), -place.y)
+
+
+## From east, height above the ground and north to the engine's axes.
+func _on_ground(point: Vector3) -> Vector3:
+	return Vector3(point.x, _ground.height_at(point.x, point.z) + point.y, -point.z)
+
+
+## Reads single heights from the map. The simulation gets its own reader when the ground job is done.
+class GroundPoints:
+	var _bytes: PackedByteArray = FileAccess.get_file_as_bytes("res://assets/ground/height_near.r16")
+
+	func height_at(east: float, north: float) -> float:
+		var x: float = (east + 3040.0) / 2.0
+		var y: float = (2740.0 - north) / 2.0
+		var column: int = int(x)
+		var row: int = int(y)
+		var top: float = lerpf(_at(row, column), _at(row, column + 1), x - column)
+		return lerpf(top, lerpf(_at(row + 1, column), _at(row + 1, column + 1), x - column), y - row)
+
+	func _at(row: int, column: int) -> float:
+		return _bytes.decode_u16((clampi(row, 0, 3040) * 3041 + clampi(column, 0, 3040)) * 2) * 0.01 - 100.0

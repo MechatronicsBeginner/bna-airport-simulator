@@ -1,0 +1,30 @@
+shader_type spatial;
+// Runways, taxiways and aprons: the aerial photo gives stains, rubber and patches, the detail pictures give the grain.
+
+#include "ground_photo.gdshaderinc"
+
+uniform sampler2D asphalt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D asphalt_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+
+varying vec3 spot;
+
+void vertex() {
+	spot = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 place = vec2(spot.x, -spot.z);
+	vec3 photo = ground_photo(UV);
+	float bare = smoothstep(0.012, 0.045, photo.r - photo.b); // concrete is warmer than asphalt
+	vec3 grain = mix(detail(asphalt, place, 3.1), detail(concrete, place, 4.3), bare);
+	ALBEDO = photo * mix(vec3(1.0), grain, 0.8);
+	vec3 bump = mix(texture(asphalt_relief, place / 3.1).rgb, texture(concrete_relief, place / 4.3).rgb, bare) * 2.0 - 1.0;
+	vec3 lean = (VIEW_MATRIX * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz;
+	NORMAL = normalize(NORMAL + lean * 0.35 * exp(-length(VERTEX) / 60.0));
+	float light = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+	// rubber is smoother than the bare surface
+	ROUGHNESS = mix(0.62, 0.88, smoothstep(0.03, 0.15, light));
+	SPECULAR = 0.35;
+}

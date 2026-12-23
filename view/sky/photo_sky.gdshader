@@ -13,5 +13,7 @@ void sky() {
 	vec2 uv = vec2(atan(EYEDIR.x, -EYEDIR.z) / TAU + 0.5 + turn, acos(clamp(EYEDIR.y, 0.002, 1.0)) / PI);
 	vec3 above = textureLod(photo, uv, 0.0).rgb * strength;
 	above = mix(above, haze, 0.55 * exp(-max(EYEDIR.y, 0.0) / haze_height));
-	COLOR = mix(ground, above, smoothstep(-0.012, 0.0, EYEDIR.y));
+	// seen directly, the far edge of the ground map must fade into haze; only reflections and ambient light see the grass
+	vec3 below = AT_CUBEMAP_PASS ? ground : above;
+	COLOR = mix(below, above, smoothstep(-0.012, 0.0, EYEDIR.y));
 }

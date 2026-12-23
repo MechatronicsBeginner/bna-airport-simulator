@@ -1,0 +1,76 @@
+class_name Daylight
+extends Node3D
+## Sky, sun and haze. The sky is a photograph, the sun a lamp with the strength and colour measured in that photograph.
+
+const TABLE: String = "res://data/skies.tsv"
+const FOLDER: String = "res://assets/sky/"
+
+## The settings that the camera's picture depends on, open for scenes that need something else.
+var environment: Environment = Environment.new()
+var sun: DirectionalLight3D = DirectionalLight3D.new()
+
+
+## `heading` is where the sun stands, in radians from north. `strength` is the exposure of the photograph.
+func _init(sky_name: String, heading: float, strength: float) -> void:
+	name = "Daylight"
+	var row: Dictionary = _find(sky_name)
+	var column: float = float(row["sun_column"])
+	var height: float = deg_to_rad(float(row["sun_height"]))
+	var light: Vector3 = Vector3(float(row["sun_red"]), float(row["sun_green"]), float(row["sun_blue"]))
+	var haze: Vector3 = Vector3(float(row["haze_red"]), float(row["haze_green"]), float(row["haze_blue"])) * strength
+	var material: ShaderMaterial = ShaderMaterial.new()
+	material.shader = preload("res://view/sky/photo_sky.gdshader")
+	material.set_shader_parameter("photo", load(FOLDER + str(row["file"])))
+	material.set_shader_parameter("turn", (column - rad_to_deg(heading)) / 360.0 - 0.5)
+	material.set_shader_parameter("strength", strength)
+	material.set_shader_parameter("haze", haze)
+	var sky: Sky = Sky.new()
+	sky.sky_material = material
+	sky.radiance_size = Sky.RADIANCE_SIZE_512
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_exposure = 1.15
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.6
+	environment.ssao_intensity = 2.2
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.35
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.12
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_light_color = Color(haze.x, haze.y, haze.z).linear_to_srgb()
+	environment.fog_light_energy = 1.0
+	environment.fog_sun_scatter = 0.05
+	environment.fog_density = 0.00011
+	environment.fog_sky_affect = 0.0
+	var world: WorldEnvironment = WorldEnvironment.new()
+	world.environment = environment
+	add_child(world)
+	var peak: float = maxf(light.x, maxf(light.y, light.z))
+	sun.light_color = Color(light.x / peak, light.y / peak, light.z / peak).linear_to_srgb()
+	sun.light_energy = peak / PI * strength
+	# the sun is half a degree wide, which softens shadows with distance
+	sun.light_angular_distance = 0.53
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 260.0
+	sun.directional_shadow_blend_splits = true
+	add_child(sun)
+	var towards: Vector3 = Vector3(sin(heading) * cos(height), sin(height), -cos(heading) * cos(height))
+	sun.look_at_from_position(towards * 100.0, Vector3.ZERO)
+
+
+static func _find(sky_name: String) -> Dictionary:
+	var columns: Array[Tables.Column] = [Tables.text("name"), Tables.text("file"), Tables.number("sun_column", "deg", 0.0, 360.0), Tables.number("sun_height", "deg", -5.0, 90.0)]
+	for column: String in ["sun_red", "sun_green", "sun_blue", "haze_red", "haze_green", "haze_blue"]:
+		columns.append(Tables.number(column, "", 0.0, 100.0))
+	var errors: PackedStringArray = PackedStringArray()
+	for row: Dictionary in Tables.load_table(TABLE, columns, errors):
+		if row["name"] == sky_name:
+			return row
+	push_error("No sky called %s. %s" % [sky_name, " ".join(errors)])
+	return {}

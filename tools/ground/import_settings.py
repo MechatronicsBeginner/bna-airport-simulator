@@ -1,0 +1,45 @@
+"""Writes Godot's import settings for the large pictures, so that every machine imports them the same way.
+
+Run: python import_settings.py REPOSITORY, then let Godot import. Existing settings files are replaced.
+"""
+import sys
+from pathlib import Path
+
+ASSETS = Path(sys.argv[1]) / "assets"
+# kind: compression (0 lossless, 2 for the graphics chip), high quality, normal map (1 yes, 2 no)
+KINDS = {"color": (2, False, 2), "relief": (2, False, 1), "map": (0, False, 2), "paint": (2, True, 2)}
+
+
+def kind_of(path):
+    if path.name == "ground.png":
+        return "map"
+    if "relief" in path.stem:
+        return "relief"
+    return "paint" if "aircraft" in path.parts else "color"
+
+
+for picture in sorted(p for p in ASSETS.rglob("*") if p.suffix in (".png", ".jpg")):
+    mode, fine, normal = KINDS[kind_of(picture)]
+    place = "res://" + picture.relative_to(sys.argv[1]).as_posix()
+    Path(str(picture) + ".import").write_text(f"""[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+
+[deps]
+
+source_file="{place}"
+
+[params]
+
+compress/mode={mode}
+compress/high_quality={str(fine).lower()}
+compress/normal_map={normal}
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=1
+process/size_limit=0
+detect_3d/compress_to=0
+""")
+    print(kind_of(picture), place)
