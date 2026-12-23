@@ -27,6 +27,7 @@ func build(with_grass: bool) -> void:
 		["roads", func() -> void: add_child(RoadView.new())],
 		["trees", func() -> void: add_child(TreeView.new())],
 		["buildings", func() -> void: add_child(BuildingView.new())],
+		["the city around", func() -> void: add_child(CityView.new())],
 		["lights and signs", func() -> void: _add_airfield()],
 		["cars and trucks", func() -> void: _add_vehicles()],
 	]
