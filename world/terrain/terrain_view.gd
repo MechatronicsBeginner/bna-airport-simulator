@@ -34,6 +34,7 @@ func _init() -> void:
 	_material.set_shader_parameter("dry_grass", load(FOLDER + "withered_grass_color.jpg"))
 	_material.set_shader_parameter("dry_grass_relief", load(FOLDER + "withered_grass_relief.jpg"))
 	_material.set_shader_parameter("green_grass", load(FOLDER + "grass_ground_color.jpg"))
+	_material.set_shader_parameter("asphalt", load(FOLDER + "asphalt_04_color.jpg"))
 	_material.set_shader_parameter("rock", load(FOLDER + "marble_cliff_03_color.jpg"))
 	_material.set_shader_parameter("reach", REACH)
 	for grid: String in ["near", "mid", "far"]:

@@ -1,9 +1,11 @@
 """Stands the vehicles in the car parks and on the ramp, and lays the lanes that traffic drives along.
 
-Run after build_vehicles.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY [SCAN] [MAP_DATA]
-SCAN is the grid of heights above the ground from the 2022 laser scan, MAP_DATA the folder with infra.parquet.
+Run after build_vehicles.py and build_roads.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER
+SCAN_FOLDER holds hag.npy, the heights above the ground from the 2022 laser scan (scan.py). The car parks come from the map.
 Writes:
   assets/vehicles/places.tsv   one standing vehicle a line
+  assets/roads/stalls.tsv      the painted lines between the stalls of the car parks
+  assets/roads/lamps.tsv       the light masts that the scan shows in the car parks
   assets/vehicles/lanes.tsv    the lanes of I-40, Murfreesboro Pike and Donelson Pike as points
 """
 import json
@@ -11,7 +13,6 @@ import struct
 import sys
 
 import numpy as np
-import pyarrow.parquet as pq
 import shapely
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
@@ -20,15 +21,12 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 HERE = __file__.rsplit("/", 2)[0]
-GROUND, REPO = sys.argv[1], sys.argv[2]
-SCAN = sys.argv[3] if len(sys.argv) > 3 else "/tmp/work/hag.npy"
-MAP_DATA = sys.argv[4] if len(sys.argv) > 4 else "/mnt/project-files/plan/map-data"
+GROUND, REPO, SCAN = sys.argv[1], sys.argv[2], sys.argv[3] + "/hag.npy"
 sys.path.insert(0, HERE + "/hangar")
 sys.path.insert(0, HERE + "/map")
 sys.path.insert(0, HERE + "/ground")
 sys.argv = [sys.argv[0], GROUND, REPO]
 import build_roads  # noqa: E402  (reads its folders from the arguments)
-from build_tables import project  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -287,14 +285,102 @@ def buildings():
 
 def road_cover():
     """True where a road is drawn, one cell a metre."""
-    return np.asarray(Image.open(f"{REPO}/assets/roads/road_map.png")) > 128
+    return np.asarray(Image.open(f"{GROUND}/road_cover.png")) > 128
 
 
-def car_parks(all_buildings):
+def on_lots(first, surfaces):
+    """Sets the vehicles from number `first` on onto the drawn car parks."""
+    heights = surfaces.heights(np.array([p[1:3] for p in places[first:]]).reshape(-1, 2), "road")
+    for k, height in enumerate(heights, first):
+        if not np.isnan(height):
+            places[k] = (*places[k][:3], float(height), *places[k][4:])
+
+
+STALL, STALL_LONG = 2.65, 5.2
+
+
+def stall_lines(cars):
+    """The painted lines of one car park: each row of parked cars gets one between any two stalls, the empty ones included.
+    Returns the middle and the direction of every line."""
+    out = []
+    left = [(p[1], p[2], np.radians(p[4]) % np.pi) for p in cars]
+    while len(left) >= 3:
+        turns = np.array([q[2] for q in left])
+        near = np.abs((turns[:, None] - turns[None, :] + np.pi / 2) % np.pi - np.pi / 2) < np.radians(6)
+        pick = near[np.argmax(near.sum(1))]
+        heading = float(np.angle(np.exp(2j * turns[pick]).sum()) / 2)
+        spots = np.array([q[:2] for q, own in zip(left, pick) if own])
+        left = [q for q, own in zip(left, pick) if not own]
+        ahead = np.array([np.sin(heading), np.cos(heading)])
+        right = np.array([ahead[1], -ahead[0]])
+        along, across = spots @ ahead, spots @ right
+        order = np.argsort(along)
+        for row in np.split(order, np.nonzero(np.diff(along[order]) > 0.9)[0] + 1):
+            row = row[np.argsort(across[row])]
+            x, y = across[row], along[row]
+            lines, run = [], []
+            for k in range(len(row)):
+                gap = x[k] - x[k - 1] if k else 1e9
+                many = max(1, int(round(gap / STALL)))
+                if many > 7 or abs(y[k] - y[k - 1]) > 1.2 or not 0.87 < gap / many / STALL < 1.16:
+                    if len(run) > 2:
+                        lines += run + [(x[k - 1] + STALL / 2, y[k - 1])]
+                    run = [(x[k] - STALL / 2, y[k])]
+                    continue
+                run += [(x[k - 1] + gap * (m + 0.5) / many, y[k - 1] + (y[k] - y[k - 1]) * (m + 0.5) / many) for m in range(many)]
+            if len(run) > 2:
+                lines += run + [(x[-1] + STALL / 2, y[-1])]
+            out += [(right * a + ahead * b, heading) for a, b in lines]
+    return out
+
+
+def lamp_masts(shape, scan):
+    """Thin things of 7 to 16 m in a car park: its lights."""
+    e0, n0, e1, n1 = shape.bounds
+    r0, r1 = int((SCAN_NORTH - n1) / CELL), int((SCAN_NORTH - n0) / CELL)
+    c0, c1 = int((e0 - SCAN_WEST) / CELL), int((e1 - SCAN_WEST) / CELL)
+    if r0 < 0 or c0 < 0 or r1 > scan.shape[0] or c1 > scan.shape[1]:
+        return []
+    heights = np.nan_to_num(np.asarray(scan[r0:r1, c0:c1]))
+    labels, _ = nd.label(heights > 5.5, np.ones((3, 3)))
+    out = []
+    for k, part in enumerate(nd.find_objects(labels), 1):
+        own = labels[part] == k
+        high = float(heights[part][own].max())
+        if own.sum() <= 28 and max(own.shape) <= 9 and 7 < high < 16:
+            rows, columns = np.nonzero(own)
+            spot = np.array([e0 + (part[1].start + columns.mean() + 0.5) * CELL, n1 - (part[0].start + rows.mean() + 0.5) * CELL])
+            if shape.contains(Point(spot)):
+                out.append((spot, high))
+    return out
+
+
+def write_marks(lines, lamps, surfaces):
+    """Stall lines and lamps with the height of the ground they are on."""
+    middles, turns = np.array([m for m, _ in lines]), np.array([h for _, h in lines])
+    half = np.c_[np.sin(turns), np.cos(turns)] * STALL_LONG / 2
+    behind, before = surfaces.heights(middles - half, "road"), surfaces.heights(middles + half, "road")
+    with open(f"{REPO}/assets/roads/stalls.tsv", "w") as file:
+        file.write("# Painted lines between parking stalls, 5.2 m long. Made by tools/vehicles/place_vehicles.py; do not edit.\n")
+        file.write("east [m]\tnorth [m]\theading [deg]\theight behind [m]\theight before [m]\n")
+        count = 0
+        for (e, n), turn, a, b in zip(middles, turns, behind, before):
+            if not np.isnan(a + b):
+                file.write(f"{e:.2f}\t{n:.2f}\t{np.degrees(turn) % 180:.1f}\t{a:.3f}\t{b:.3f}\n")
+                count += 1
+    spots = np.array([spot for spot, _ in lamps])
+    with open(f"{REPO}/assets/roads/lamps.tsv", "w") as file:
+        file.write("# Light masts of the car parks as the laser scan of 2022 shows them. Made by tools/vehicles/place_vehicles.py; do not edit.\n")
+        file.write("east [m]\tnorth [m]\tfoot [m]\theight [m]\n")
+        for (e, n), foot, high in zip(spots, ground(spots), [high for _, high in lamps]):
+            file.write(f"{e:.1f}\t{n:.1f}\t{foot:.2f}\t{high:.1f}\n")
+    say("stall lines", count, "light masts", len(lamps))
+
+
+def car_parks(all_buildings, surfaces):
     scan = np.load(SCAN, mmap_mode="r")
-    rows = pq.read_table(f"{MAP_DATA}/infra.parquet").to_pylist()
-    lots = [project(r["geometry"]) for r in sorted(rows, key=lambda r: r["id"]) if r["class"] == "parking"]
-    lots = [g.buffer(0) for g in lots if g.geom_type in ("Polygon", "MultiPolygon")]
+    lots = build_roads.car_parks()
+    lines, lamps = [], []
     houses = unary_union([shape for shape, _ in all_buildings.values()]).buffer(1.0)
     road = road_cover()
 
@@ -325,6 +411,10 @@ def car_parks(all_buildings):
 
             if reached.mean() < 0.97:
                 ruled += rule_cars(part, rng, skip=seen)
+            on_lots(start, surfaces)
+            lines += stall_lines(places[start:])
+            lamps += lamp_masts(part, scan)
+    write_marks(lines, lamps, surfaces)
     for name in GARAGES:
         shape, height = all_buildings[name]
         outline = np.array(shape.exterior.coords)
@@ -792,9 +882,9 @@ def curbside(surfaces):
 
 def main():
     all_buildings = buildings()
-    car_parks(all_buildings)
-    ramp_vehicles(all_buildings)
     surfaces = Surfaces()
+    car_parks(all_buildings, surfaces)
+    ramp_vehicles(all_buildings)
     curbside(surfaces)
     with open(f"{REPO}/assets/vehicles/places.tsv", "w") as file:
         file.write("# Vehicles that stand still. Made by tools/vehicles/place_vehicles.py; do not edit.\n")

@@ -33,6 +33,7 @@ func _ready() -> void:
 	add_child(PapiView.new(_ground.height_at))
 	add_child(WindConeView.new(_ground.height_at))
 	add_child(AidView.new(_ground.height_at))
+	add_child(CarParkView.new())
 	add_child(VehicleView.new())
 	add_child(TrafficView.new())
 	var grass: GrassView = null
@@ -111,6 +112,11 @@ func _ready() -> void:
 		"ramp": [Vector3(560, 1.8, 760), Vector3(660, 2.0, 800), 60.0],
 		"taxiway": [Vector3(-262, 4.5, 620), Vector3(-200, 0.0, 860), 60.0],
 		"garage": [Vector3(700, 60, 1000), Vector3(980, 8, 850), 50.0],
+		# car parks: the full one east of the garages, the half empty one near I-40, and from between the cars
+		"parking": [Vector3(1050, 38, 1090), Vector3(1170, 0, 1205), 50.0],
+		"parking_north": [Vector3(690, 34, 1590), Vector3(780, 0, 1690), 50.0],
+		"parking_close": [Vector3(1100, 1.7, 1175), Vector3(1130, 1.0, 1195), 60.0],
+		"aviation": [Vector3(330, 60, -960), Vector3(150, 0, -700), 55.0],
 	}
 	# from and to as east, metres above the airport's 599 ft and north: these look out beyond the near height map
 	var aloft: Dictionary[String, Array] = {

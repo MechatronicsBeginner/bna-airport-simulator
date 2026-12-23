@@ -76,6 +76,7 @@ func _add_airfield() -> void:
 
 
 func _add_vehicles() -> void:
+	add_child(CarParkView.new())
 	add_child(VehicleView.new())
 	_traffic = TrafficView.new()
 	_traffic.set_process(false)

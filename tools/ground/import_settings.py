@@ -11,7 +11,7 @@ KINDS = {"color": (2, False, 2), "relief": (2, False, 1), "map": (0, False, 2), 
 
 
 def kind_of(path):
-    if path.name == "ground.png":
+    if path.name in ("ground.png", "road_map.png"):
         return "map"
     # the trees keep three directions and shade in one picture, which a normal map has no room for
     if "relief" in path.stem and "trees" not in path.parts:
@@ -40,6 +40,7 @@ compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=1
+process/fix_alpha_border=false
 process/size_limit=0
 detect_3d/compress_to=0
 """)

@@ -27,8 +27,8 @@ void fragment() {
 	// seams show darker on pale membrane and paler on black
 	colour += (light > 0.45 ? -0.07 : 0.05) * seam;
 	float fine = clamp(1.6 - dx * 1.6, 0.0, 1.0);
-	colour *= 1.0 + (soft_noise(place * 2.0) - 0.5) * 0.14 * fine;
-	colour *= 0.90 + 0.2 * soft_noise(place * 0.09 + UV2.y);
+	colour *= 1.0 + (soft_noise(place * 2.0) - 0.5) * 0.05 * fine;
+	colour *= 0.94 + 0.12 * soft_noise(place * 0.09 + UV2.y);
 	ALBEDO = linear_colour(clamp(colour * 0.93, 0.0, 1.0));
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.25;

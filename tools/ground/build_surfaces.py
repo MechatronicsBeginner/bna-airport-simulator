@@ -5,9 +5,9 @@ python build_surfaces.py GROUND_FOLDER REPOSITORY [outline grade photo map mesh 
 Needs shade.npz from build_shade.py, and stands.tsv that build_buildings.py wrote on its last run. "outline" must run first, "grade" before "mesh", "photo" before "map", and "mesh" before "markings". The rest can run at the same time.
 What the photo of 2021 does not show yet comes from the FAA's chart (chart.json, made by read_chart.py) and from paving.json.
 Writes into GROUND_FOLDER:
-  photo_near.jpg   the photo without painted lines, parked aircraft, roofs and their shadows on the pavement, with drips on the stands
+  photo_paved.jpg  the photo without painted lines, parked aircraft, roofs and their shadows on the pavement, with drips on the stands
   ground.png       one pixel a metre. Red: distance to the pavement edge, 0.1 m a step, over 128 is inside. Green: height of trees, 0.2 m a step.
-                   Blue: share of concrete, the rest is asphalt
+                   Blue: share of concrete, the rest is asphalt. clean_land.py adds alpha: share of yards and car parks
   pavement.json    outlines of all pavement, and which parts are newer than the photo
   pavement.glb     the pavement as a mesh on the measured heights. UV: place in the photo, UV2: lanes and slabs of the concrete
   height_drive.r16 and assets/ground/height_near.r16  levelled where new pavement was built
@@ -351,7 +351,7 @@ def clean_photo():
             spots = np.nonzero(patterned & where & side)
             replacement[spots] += stains(view, full, spots, kind, heading)
     view[:] = np.clip(view * (1 - blend) + replacement * blend - (drips() * mask)[..., None], 0, 255).astype(np.uint8)
-    Image.fromarray(photo).save(f"{GROUND}/photo_near.jpg", quality=92)
+    Image.fromarray(photo).save(f"{GROUND}/photo_paved.jpg", quality=95)
     say("clean photo", f"{blend.mean():.1%} repainted")
 
 
@@ -379,7 +379,7 @@ def make_map():
 def concrete_map(paved):
     """Where the pavement is concrete, 0 to 255 for each metre. In the photo concrete is warm grey and asphalt bluish."""
     n = int(SIZE)
-    photo = np.asarray(Image.open(f"{GROUND}/photo_near.jpg").resize((n, n), Image.BOX)).astype(np.float32)
+    photo = np.asarray(Image.open(f"{GROUND}/photo_paved.jpg").resize((n, n), Image.BOX)).astype(np.float32)
     known = nd.binary_erosion(paved, iterations=2).astype(np.float32)
     # over a few metres, and red minus blue weighed by the brightness, as rubber on concrete is darker but no less warm
     mean = [nd.gaussian_filter(photo[..., k] * known, 2.5) / np.maximum(nd.gaussian_filter(known, 2.5), 1e-3) for k in range(3)]

@@ -82,3 +82,12 @@ float clumps(sampler2D picture, vec2 place) {
 	float large = dot(texture(picture, turned / 29.0).rgb, even) / middle;
 	return pow(small, 1.6) * pow(large, 1.4);
 }
+
+// Worn asphalt of yards, car parks and small roads. The photo gives its broad colour, but shows it paler than the runways'
+// asphalt beside it, because these places are full of light gravel and glitter. `away` is the distance from the eye.
+vec3 worn_asphalt(sampler2D picture, vec3 photo, vec2 place, float away) {
+	float light = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+	vec3 close = mix(vec3(1.0), detail(picture, place, 3.1), 0.75 * exp(-away / 140.0));
+	vec3 wide = mix(vec3(1.0), detail(picture, place, 41.0), 0.2);
+	return mix(photo, vec3(light), 0.35) * 0.74 * close * wide;
+}

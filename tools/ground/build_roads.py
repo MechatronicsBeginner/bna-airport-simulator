@@ -1,11 +1,12 @@
-"""Draws the roads around BNA as asphalt and concrete with lanes, paint and bridges.
+"""Draws the roads around BNA as asphalt and concrete with lanes, paint and bridges, and the car parks with their kerbs.
 
-Run after build_surfaces.py: python -I build_roads.py GROUND_FOLDER REPOSITORY [EXTRACT]
-EXTRACT is Overture's segment.parquet, by default the copy in GROUND_FOLDER.
+Run after build_surfaces.py and clean_land.py: python -I build_roads.py GROUND_FOLDER REPOSITORY [EXTRACT]
+EXTRACT is Overture's segment.parquet, by default the copy in GROUND_FOLDER, where infra.parquet with the car parks lies too.
 Writes:
   data/airport/road_lanes.tsv   one line a stretch: lanes, edges and where the numbers come from
   assets/roads/roads.glb        surfaces, paint and bridges, one part a 500 m tile and material
-  assets/roads/road_map.png     one pixel a metre: distance to the road edge, 0.1 m a step, over 128 is inside, no bridges
+  assets/roads/road_map.png     one pixel a metre: distance to the edge of roads and car parks, 0.1 m a step, over 128 is inside, no bridges
+  GROUND_FOLDER/road_cover.png  one pixel a metre: where roads run, without the car parks
   assets/roads/road_colour.jpg  the photo's broad colour along the roads, without their cars
 """
 import json
@@ -378,6 +379,51 @@ def ground_shapes(stretches, nodes, cut_away):
     return shapes, unary_union([everything] + fillets).difference(cut_away)
 
 
+def car_parks():
+    """The car parks of the map, in metres."""
+    found = [r for r in pq.read_table(f"{GROUND}/infra.parquet").to_pylist() if r["class"] == "parking"]
+    shapes = [project(r["geometry"]).buffer(0) for r in sorted(found, key=lambda r: r["id"])]
+    return [s for s in shapes if s.geom_type in ("Polygon", "MultiPolygon")]
+
+
+def car_park_ground(roads, cut_away):
+    """The pavement of the car parks beside roads, airfield and buildings."""
+    items = json.load(open(f"{REPO}/data/airport/buildings.json"))["items"]
+    houses = unary_union([Polygon(np.array(b["points"]).reshape(-1, 2)).buffer(0) for b in items]).buffer(0.8, join_style="mitre")
+    lots = unary_union(car_parks()).intersection(NEAR)
+    # slits between a car park and the road beside it belong to it
+    joined = unary_union([lots, roads.intersection(lots.buffer(12))])
+    lots = unary_union([lots, joined.buffer(1.5, join_style="mitre").buffer(-1.5, join_style="mitre")]).difference(unary_union([roads, cut_away, houses]))
+    lots = lots.buffer(-0.7).buffer(0.7, join_style="mitre").simplify(0.25)
+    return shapely.set_precision(unary_union([p for p in polygons(lots) if p.area > 120]), 0.01)
+
+
+def kerbs(model, lots, beside, heights):
+    """Concrete kerbs, 15 cm wide and high, where a car park meets grass."""
+    edge = lots.boundary.difference(beside.buffer(1.2))
+    shapely.prepare(lots)
+    edge = shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge
+    total = 0.0
+    for line in lines_of(edge):
+        if line.length < 3:
+            continue
+        p = shapely.get_coordinates(shapely.segmentize(line.simplify(0.05), 7.0))
+        way = np.gradient(p, axis=0)
+        way /= np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
+        out = np.c_[way[:, 1], -way[:, 0]]
+        middle = len(p) // 2
+        if lots.contains(Point((p[middle - 1] + p[middle]) / 2 + out[middle] * 0.4)):
+            out = -out
+        level = sample(heights, p) + RAISE
+        rows = [np.c_[p + out * a, level + b] for a, b in ((0.0, -0.02), (0.02, 0.14), (0.16, 0.14), (0.17, -0.3))]
+        n = len(p)
+        k = np.arange(n - 1)
+        faces = np.vstack([np.vstack([np.c_[k, k + n, k + 1], np.c_[k + 1, k + n, k + n + 1]]) + r * n for r in range(3)])
+        model.add("kerb", "structure", np.vstack(rows), faces)
+        total += line.length
+    say("kerbs", f"{total / 1000:.1f} km")
+
+
 def rasterize(shape, scale):
     canvas = Image.new("L", (int(SIZE * scale), int(SIZE * scale)))
     pen = ImageDraw.Draw(canvas)
@@ -542,7 +588,7 @@ class Model:
             seen = body(points[:, :2], points[:, 2])
             part = meshes.Part(f"{name}_{material}_{i}_{j}", (-(j + 0.5) * 500, 0, -(i + 0.5) * 500))
             # upright faces keep their own corners, so that the surfaces on top stay smooth
-            crease = 50 if name == "bridge" or material == "skirt" else None
+            crease = 50 if name in ("bridge", "kerb") or material == "skirt" else None
             # the mesh kit turns faces the other way round than east, north, up
             part.add(material, seen, faces, uv=points[:, :2], crease=crease)
             parts.append(part)
@@ -842,9 +888,15 @@ def main():
     openings = unary_union([Polygon(p) for p in json.load(open(f"{GROUND}/openings.json"))])
     first, last, half = TUNNEL.FIRST - TUNNEL.OUTSIDE, TUNNEL.LAST + TUNNEL.OUTSIDE, TUNNEL.HALF
     tunnel = Polygon(TUNNEL.place(np.array([first, first, last, last]), np.array([-half, half, half, -half])))
+    clean = np.asarray(Image.open(f"{GROUND}/photo_near.jpg"))
     cut_away = shapely.set_precision(unary_union(pavement).difference(openings).union(crossing.inside()).union(tunnel).intersection(NEAR), 0.01)
     shapes, area = ground_shapes(stretches, nodes, cut_away)
-    inside = road_maps(area, photo)
+    rasterize(area, 1).save(f"{GROUND}/road_cover.png")
+    lots = car_park_ground(area, cut_away)
+    say("car parks", f"{lots.area / 1e6:.2f} square km")
+    roads, area = area, shapely.union(area, lots, grid_size=0.01)
+    shapes["lot"] = shapely.union(shapes["lot"], lots, grid_size=0.01)
+    inside = road_maps(area, clean)
     heights = road_heights(survey, inside, crossing, TUNNEL)
     bridges = [Bridge(chain, heights, area) for chain in chains(stretches)]
     heights = raise_approaches(bridges, heights)
@@ -853,6 +905,7 @@ def main():
     triangles = surface(model, shapes, heights)
     say("surface", len(triangles), "triangles")
     skirts(model, area, heights, read_grid("height_near.r16"))
+    kerbs(model, lots, shapely.union(roads, cut_away), heights)
     extra = {"white": [], "yellow": []}
     paint = paint_shapes(stretches, nodes, extra)
     lay_paint(model, "paint", {k: paint[k] + extra[k] for k in paint}, triangles)

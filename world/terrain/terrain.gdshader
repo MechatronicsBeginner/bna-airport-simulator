@@ -7,7 +7,7 @@ render_mode world_vertex_coords;
 uniform sampler2D heights_near : filter_linear, repeat_disable;
 uniform sampler2D heights_mid : filter_linear, repeat_disable;
 uniform sampler2D heights_far : filter_linear, repeat_disable;
-uniform sampler2D ground_map : filter_linear, repeat_disable; // red: distance to pavement, green: tree height
+uniform sampler2D ground_map : filter_linear, repeat_disable; // red: distance to pavement, green: tree height, alpha: share of yards
 uniform sampler2D road_map : filter_linear, repeat_disable; // distance to the road edge
 uniform vec4 height_near_box; // west, north, metres a step, steps along a side
 uniform vec4 height_mid_box;
@@ -17,6 +17,7 @@ uniform float reach = 128.0; // cells from the eye to where a level ends
 uniform sampler2D dry_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D dry_grass_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D green_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D asphalt : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
 uniform vec4 mouth_place[2]; // tunnel mouths: east and north, and the way in
 uniform vec4 mouth_size[2]; // half width, level of the road, level of the ground above, its slope to the right
@@ -105,7 +106,10 @@ void fragment() {
 	float near_view = exp(-away / 900.0);
 	ALBEDO = photo * mix(vec3(1.0), close, 0.75 * near_view * mix(0.35, 1.0, grass));
 	ALBEDO *= mix(1.0, clumps(dry_grass, place), exp(-away / 2500.0) * mix(0.25, 1.0, grass));
-	float steep = smoothstep(0.76, 0.58, normal.y);
+	// yards and car parks outside the fence, but not the banks beside them
+	float yard = smoothstep(0.35, 0.65, texture(ground_map, box_uv(NEAR_BOX, place)).a) * near_share(place) * smoothstep(0.93, 0.975, normal.y);
+	ALBEDO = mix(ALBEDO, worn_asphalt(asphalt, photo, place, away), yard);
+	float steep = 1.0 - smoothstep(0.58, 0.76, normal.y);
 	vec2 flat_x = dFdx(place);
 	vec2 flat_y = dFdy(place);
 	vec2 rise = vec2(dFdx(ground_level), dFdy(ground_level));
@@ -113,7 +117,7 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, rock_face(normal, flat_x, flat_y, rise), steep);
 	}
 	vec3 bump = texture(dry_grass_relief, place / 2.6).rgb * 2.0 - 1.0;
-	normal = normalize(normal + vec3(bump.x, 0.0, -bump.y) * 0.55 * near_view);
+	normal = normalize(normal + vec3(bump.x, 0.0, -bump.y) * 0.55 * near_view * (1.0 - yard));
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
