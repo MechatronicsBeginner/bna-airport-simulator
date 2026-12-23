@@ -22,7 +22,7 @@ class Desk:
 		# heading 30 degrees, 60 m up
 		aircraft.transform = Transform3D(Basis(Vector3.UP, -deg_to_rad(30.0)), Vector3(100.0, 60.0, -200.0))
 		rig.follow(aircraft, 39.5)
-		rig.set_touchdown(Vector3(0.0, 0.0, 0.0), deg_to_rad(30.0))
+		rig.set_touchdown(Vector3(0.0, 0.0, 0.0), deg_to_rad(30.0), 2000.0)
 		rig.set_tower(Vector3(400.0, 66.0, -300.0))
 
 	func send(event: InputEvent) -> void:
@@ -220,7 +220,7 @@ func test_no_camera_gets_into_the_ground_a_building_or_the_aircraft() -> void:
 	var chance: RandomNumberGenerator = RandomNumberGenerator.new()
 	chance.seed = 5
 	var desk: Desk = Desk.new(_hills, _town)
-	var lowest: Dictionary[StringName, float] = {&"chase": 1.5, &"orbit": 1.5, &"gear": 0.3, &"runway": 1.8, &"tower": 0.0, &"free": 2.0}
+	var lowest: Dictionary[StringName, float] = {&"chase": 1.5, &"orbit": 1.5, &"gear": 0.3, &"runway": 2.5, &"tower": 0.0, &"free": 2.0}
 	var worst: int = 0
 	for index: int in 2000:
 		if index % 25 == 0:
@@ -252,9 +252,39 @@ func test_no_camera_gets_into_the_ground_a_building_or_the_aircraft() -> void:
 	desk.free_nodes()
 
 
+## The real runways have humps that hid the wheels of a far aircraft in version 1.
+func test_the_runway_camera_sees_the_wheels_on_every_runway() -> void:
+	var errors: PackedStringArray = []
+	var ends: Array[AirportMap.RunwayEnd] = AirportMap.load_runway_ends(errors)
+	var ground: GroundMap = GroundMap.at_airport(ends, errors)
+	for end: AirportMap.RunwayEnd in ends:
+		var runway: RunwayFrame = RunwayFrame.from_end(end, ground)
+		var desk: Desk = Desk.new(ground.height_at, _flat)
+		var aim: Vector3 = Vector3(runway.east_at(420.0, 0.0), 0.0, -runway.north_at(420.0, 0.0))
+		aim.y = ground.height_at(aim.x, -aim.z)
+		desk.rig.set_touchdown(aim, runway.heading, runway.length - 420.0)
+		desk.rig.choose(&"runway")
+		var hidden: float = 0.0
+		var farthest: float = 0.0
+		# rolling at 35 m/s, slowly enough for the eyes to rise in time
+		for metre: int in range(420, int(runway.length) - 40, 3):
+			var wheels: Vector3 = Vector3(runway.east_at(metre, 0.0), 0.0, -runway.north_at(metre, 0.0))
+			wheels.y = ground.height_at(wheels.x, -wheels.z)
+			desk.aircraft.transform = Transform3D(Basis(Vector3.UP, -runway.heading), wheels + Vector3.UP * 3.08)
+			desk.rig.advance(3.0 / 35.0, CameraWishes.new())
+			farthest = maxf(farthest, desk.rig.position.distance_to(wheels))
+			for step: int in range(1, 40):
+				var over: Vector3 = desk.rig.position.lerp(wheels, step / 40.0)
+				hidden = maxf(hidden, (ground.height_at(over.x, -over.z) - over.y) / (step / 40.0))
+		check(hidden < 0.2, "%s hides %.2f m of the wheels" % [end.name, hidden])
+		check(farthest < 700.0, "%s is seen from %.0f m away" % [end.name, farthest])
+		desk.free_nodes()
+	check(errors.is_empty(), "\n".join(errors))
+
+
 func test_roofs_are_where_the_buildings_are() -> void:
 	var roofs: RoofMap = RoofMap.new()
-	within(roofs.height_at(935.0, 744.0), 60.0, 75.0, "the control tower")
+	within(roofs.height_at(935.0, 744.0), 60.0, 75.0, "the hotel at the terminal")
 	equal(roofs.height_at(-200.0, 960.0), 0.0, "open ground beside runway 20R")
 
 

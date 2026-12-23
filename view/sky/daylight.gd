@@ -4,6 +4,8 @@ extends Node3D
 
 const TABLE: String = "res://data/skies.tsv"
 const FOLDER: String = "res://assets/sky/"
+## The share of the light that the airfield throws back up: the mean of its concrete and its winter grass, as the ground is drawn.
+const GROUND: Vector3 = Vector3(0.205, 0.20, 0.17)
 
 ## The settings that the camera's picture depends on, open for scenes that need something else.
 var environment: Environment = Environment.new()
@@ -27,6 +29,8 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 	material.set_shader_parameter("side", -1.0 if mirrored else 1.0)
 	material.set_shader_parameter("strength", strength)
 	material.set_shader_parameter("haze", haze)
+	var above: Vector3 = Vector3(float(row["sky_red"]), float(row["sky_green"]), float(row["sky_blue"]))
+	material.set_shader_parameter("ground", GROUND * (light / PI * sin(height) + above) * strength)
 	var sky: Sky = Sky.new()
 	sky.sky_material = material
 	sky.radiance_size = Sky.RADIANCE_SIZE_512
@@ -70,7 +74,7 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 
 static func _find(sky_name: String) -> Dictionary:
 	var columns: Array[Tables.Column] = [Tables.text("name"), Tables.text("file"), Tables.number("sun_column", "deg", 0.0, 360.0), Tables.number("sun_height", "deg", -5.0, 90.0)]
-	for column: String in ["sun_red", "sun_green", "sun_blue", "haze_red", "haze_green", "haze_blue"]:
+	for column: String in ["sun_red", "sun_green", "sun_blue", "haze_red", "haze_green", "haze_blue", "sky_red", "sky_green", "sky_blue"]:
 		columns.append(Tables.number(column, "", 0.0, 100.0))
 	var errors: PackedStringArray = PackedStringArray()
 	for row: Dictionary in Tables.load_table(TABLE, columns, errors):

@@ -3,6 +3,8 @@ extends RefCounted
 ## The surfaces every aircraft shares, by the names used in the model files.
 
 const PAINT: Shader = preload("res://view/aircraft/aircraft_paint.gdshader")
+const TYRE: Shader = preload("res://view/aircraft/tyre.gdshader")
+const PAINTED: Array[String] = ["body", "tail", "pod", "wing"]
 ## name: colour, roughness, metal
 const PLAIN: Dictionary[String, Array] = {
 	"body_plain": [Color(0.79, 0.80, 0.81), 0.25, 0.0],
@@ -11,11 +13,14 @@ const PLAIN: Dictionary[String, Array] = {
 	"bare": [Color(0.76, 0.77, 0.78), 0.30, 0.95],
 	"lip": [Color(0.88, 0.88, 0.89), 0.13, 1.0],
 	"primer": [Color(0.27, 0.29, 0.27), 0.65, 0.0],
-	"strut": [Color(0.70, 0.71, 0.72), 0.34, 0.1],
+	"panel": [Color(0.60, 0.61, 0.62), 0.45, 0.0],
+	"recess": [Color(0.40, 0.41, 0.42), 0.55, 0.0],
+	"well": [Color(0.40, 0.42, 0.38), 0.70, 0.0],
+	"strut": [Color(0.74, 0.75, 0.76), 0.32, 0.0],
 	"chrome": [Color(0.90, 0.90, 0.91), 0.06, 1.0],
 	"steel": [Color(0.42, 0.40, 0.38), 0.38, 0.9],
 	"soot": [Color(0.035, 0.034, 0.033), 0.75, 0.0],
-	"tyre": [Color(0.045, 0.045, 0.047), 0.80, 0.0],
+	"rubber": [Color(0.045, 0.045, 0.047), 0.80, 0.0],
 	"hub": [Color(0.72, 0.73, 0.74), 0.36, 0.5],
 	"blade": [Color(0.34, 0.34, 0.36), 0.28, 0.95],
 	"liner": [Color(0.52, 0.53, 0.55), 0.50, 0.5],
@@ -23,7 +28,8 @@ const PLAIN: Dictionary[String, Array] = {
 }
 
 
-static func make(folder: String) -> Dictionary[String, Material]:
+## `well` holds the outline of the wheel wells from the joints file, empty for an aircraft without them.
+static func make(folder: String, well: Dictionary) -> Dictionary[String, Material]:
 	var out: Dictionary[String, Material] = {}
 	var ripple: NoiseTexture2D = NoiseTexture2D.new()
 	var noise: FastNoiseLite = FastNoiseLite.new()
@@ -37,14 +43,26 @@ static func make(folder: String) -> Dictionary[String, Material]:
 	ripple.generate_mipmaps = true
 	ripple.width = 512
 	ripple.height = 512
-	for name: String in ["body", "tail", "pod", "wing"]:
+	for name: String in PAINTED:
 		var paint: ShaderMaterial = ShaderMaterial.new()
 		paint.shader = PAINT
 		for map: String in ["color", "surface", "relief"]:
 			paint.set_shader_parameter(map + "_map", load("%s/%s_%s.png" % [folder, name, map]))
 		paint.set_shader_parameter("ripple_map", ripple)
 		paint.set_shader_parameter("ripple_tiles", AircraftView.RIPPLE_TILES[name])
+		if not well.is_empty():
+			for shape: String in ["pit", "slot"]:
+				var three: Array = well[shape] as Array
+				paint.set_shader_parameter(shape, Vector3(float(three[0]), float(three[1]), float(three[2])))
+			for line: String in ["slot_wide", "whole_above"]:
+				# inside the wing the body's own skin may be cut higher up than the skin of the wing
+				var own: String = "%s_%s" % [name, line]
+				var two: Array = well[own if well.has(own) else line] as Array
+				paint.set_shader_parameter(line, Vector2(float(two[0]), float(two[1])))
 		out[name] = paint
+	var tyre: ShaderMaterial = ShaderMaterial.new()
+	tyre.shader = TYRE
+	out["tyre"] = tyre
 	for name: String in PLAIN:
 		var plain: StandardMaterial3D = StandardMaterial3D.new()
 		plain.albedo_color = PLAIN[name][0]

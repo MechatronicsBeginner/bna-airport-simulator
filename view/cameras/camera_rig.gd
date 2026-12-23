@@ -62,9 +62,11 @@ func follow(target: Node3D, length: float) -> void:
 	_change = true
 
 
-func set_touchdown(place: Vector3, heading: float) -> void:
+## The runway in use: where crews aim, its heading, and how many metres of it lie beyond that point.
+func set_touchdown(place: Vector3, heading: float, beyond: float) -> void:
 	_context.touchdown = place
 	_context.runway_heading = heading
+	_context.runway_beyond = beyond
 
 
 func set_tower(place: Vector3) -> void:

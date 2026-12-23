@@ -9,6 +9,9 @@ const BLUR_FROM: float = 2.5
 const GROUND_PANELS: Array[int] = [1, 6]
 const ALL_PANELS: int = 6
 const GROUND_PANEL_WAY: float = 1.4
+## The share of the light from the ground that reaches the belly of a standing aircraft, and the metres of height in which the rest comes.
+const LIGHT_BELOW: float = 0.55
+const LIGHT_HEIGHT: float = 10.0
 
 var lights: AircraftLights
 
@@ -19,6 +22,7 @@ var _joints: Dictionary = {}
 ## The centre of gravity in the model's own axes.
 var _centre: Vector3
 var _fan_turns: float = 0.0
+var _painted: Array[ShaderMaterial] = []
 
 
 ## `folder` holds the model and its pictures, for example "res://assets/aircraft/b738".
@@ -28,7 +32,9 @@ static func create(folder: String) -> AircraftView:
 	var model: Node3D = (load(folder.path_join(type + ".glb")) as PackedScene).instantiate() as Node3D
 	view.add_child(model)
 	view._joints = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(type + "_joints.json"))) as Dictionary
-	var materials: Dictionary[String, Material] = AircraftMaterials.make(folder)
+	var materials: Dictionary[String, Material] = AircraftMaterials.make(folder, view._joints.get("_well", {}) as Dictionary)
+	for painted: String in AircraftMaterials.PAINTED:
+		view._painted.append(materials[painted] as ShaderMaterial)
 	for node: Node in model.find_children("*", "Node3D", true, false):
 		view._parts[StringName(node.name)] = node as Node3D
 		view._rest[StringName(node.name)] = (node as Node3D).transform
@@ -44,6 +50,11 @@ static func create(folder: String) -> AircraftView:
 	var wheels: Dictionary = view._joints["_wheels"] as Dictionary
 	var main: Array = wheels["main"] as Array
 	view._centre = Vector3(0.0, float(main[1]) + view._type.leg_hang(false), float(main[2]) - view._type.main_back())
+	for wheel: String in wheels:
+		var size: Dictionary = (view._joints["_tyres"] as Dictionary)[wheel] as Dictionary
+		for node_name: String in ["wheel_nose"] if wheel == "nose" else ["wheel_main_l", "wheel_main_r"]:
+			for value: String in size:
+				(view._parts[StringName(node_name)] as MeshInstance3D).set_instance_shader_parameter(StringName(value), float(size[value]))
 	view.lights = AircraftLights.new(type)
 	view.add_child(view.lights)
 	view.spin_fans(0.0, 0.0)
@@ -51,8 +62,8 @@ static func create(folder: String) -> AircraftView:
 
 
 ## Puts the aircraft and every part of it where the flight model says. `delta` is the time since the last picture, for what
-## the flight model does not follow turn by turn: the fans and the flashing lamps.
-func show_state(state: AircraftState, delta: float) -> void:
+## the flight model does not follow turn by turn: the fans and the flashing lamps. `ground` is the height of the ground below.
+func show_state(state: AircraftState, delta: float, ground: float = -INF) -> void:
 	transform = _place(state)
 	set_flaps(state.flaps)
 	set_gear(state.gear)
@@ -60,8 +71,13 @@ func show_state(state: AircraftState, delta: float) -> void:
 		var side: String = "l" if i == 0 else "r"
 		_press_leg("main", "_" + side, state.leg_strut[i])
 		move(StringName("wheel_main_" + side), fposmod(state.wheel_angle[i] / TAU, 1.0))
+		_press_tyre(StringName("wheel_main_" + side), state.leg_tyre[i])
 	_press_leg("nose", "", state.leg_strut[2])
 	move(&"wheel_nose", fposmod(state.wheel_angle[2] / TAU, 1.0))
+	_press_tyre(&"wheel_nose", state.leg_tyre[2])
+	var clearance: float = maxf(state.height - ground - _type.leg_hang(false), 0.0)
+	for paint: ShaderMaterial in _painted:
+		paint.set_shader_parameter("below", 1.0 - (1.0 - LIGHT_BELOW) * exp(-clearance / LIGHT_HEIGHT))
 	_turn_by(&"gear_nose_turn", -state.steering)
 	var grounded: bool = state.leg_load[0] + state.leg_load[1] > 0.0
 	set_spoilers("l", state.spoiler_left, grounded)
@@ -160,6 +176,11 @@ func _press_leg(leg: String, side: String, pressed: float) -> void:
 	var fold: float = rad_to_deg(asin(gap / arm) - asin((gap - pressed) / arm)) * (1.0 if links["ahead"] else -1.0)
 	move(StringName("link_" + leg + "_up" + side), -fold)
 	move(StringName("link_" + leg + "_low" + side), fold)
+
+
+## Metres a tyre is pressed in. The model draws it flat there.
+func _press_tyre(wheel: StringName, pressed: float) -> void:
+	(_parts[wheel] as MeshInstance3D).set_instance_shader_parameter(&"pressed", pressed)
 
 
 ## Turns a part to an angle in radians, whatever its full way is.

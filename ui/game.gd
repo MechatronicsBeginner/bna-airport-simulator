@@ -11,11 +11,11 @@ const TYPE: String = "b738"
 const TYPE_NAME: String = "737-800"
 ## Metres from the threshold at which a landing begins, about three nautical miles.
 const START_DISTANCE: float = 5500.0
-## Where crews aim, metres past the threshold. The runway camera stands beside it.
+## Where crews aim, metres past the threshold. The first spot of the runway camera is beside it.
 const AIM_POINT: float = 420.0
-## Eyes of the tower camera: east, height above the ground and north. The building model has no cab to stand in yet,
-## so they are just high enough to see over everything on its roof.
-const TOWER: Vector3 = Vector3(925.0, 73.0, 750.0)
+## Eyes of the tower camera in the cab of BNA's control tower: east, height above the ground and north. Place and height come from the
+## laser scan of 2022.
+const TOWER: Vector3 = Vector3(265.5, 48.8, -889.7)
 ## Seconds the list of controls stays open after the start.
 const HELP_TIME: float = 25.0
 ## The loudspeakers never get more than this, in dB below full scale.
@@ -144,7 +144,7 @@ func start_landing() -> void:
 	var light: Array = setup.light()
 	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float, _picture(clock.after).weather.surface != "dry")
 	aircraft.show_moment(_picture(clock.before), _picture(clock.after), 1.0, 0.0)
-	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading)
+	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading, runway.length - AIM_POINT)
 	controls.select(aircraft.view_of(number))
 	_strip.start_over()
 
@@ -226,9 +226,9 @@ func _build_world(loading: LoadingScreen) -> void:
 	airport.progressed.connect(loading.show_progress)
 	await airport.build(_options.get("grass", "1") == "1")
 	RenderingServer.frame_pre_draw.connect(func() -> void: airport.follow(rig))
-	aircraft = FlightsView.new()
+	aircraft = FlightsView.new(flights.ground.height_at)
 	add_child(aircraft)
-	aircraft.park(TYPE, PARKED, flights.ground.height_at)
+	aircraft.park(TYPE, PARKED)
 	puffs = PuffView.new(flights.types, flights.ground.height_at)
 	add_child(puffs)
 	clock.ticked.connect(puffs.record)

@@ -18,6 +18,8 @@ var length: float = 39.5
 var heading: float = 0.0
 var touchdown: Vector3 = Vector3.ZERO
 var runway_heading: float = 0.0
+## Metres from the touchdown point to the far end of the runway.
+var runway_beyond: float = 0.0
 var tower: Vector3 = Vector3(0.0, 60.0, 0.0)
 
 

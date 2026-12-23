@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy.ndimage import gaussian_filter, zoom
 
 import b738 as ac
+import b738_wing as wing
 
 Image.MAX_IMAGE_PIXELS = None
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -222,9 +223,9 @@ def body_pictures():
     layer = {k: np.concatenate([p[k] for p in parts], 1) for k in parts[0]}
     del parts, sheets
     paint, cut, glass, raised, metal = layer["paint"], layer["cut"][..., 0] / 255, layer["glass"][..., 0] / 255, layer["raise"][..., 0] / 255, layer["metal"][..., 0] / 255
-    # things that follow the skin: joints between body sections, long lap joints, cockpit windows, wheel wells
+    # things that follow the skin: joints between body sections, long lap joints, cockpit windows
     k = 2
-    flat = {n: Image.new("L", (W * k, H * k), 0) for n in ("cut", "glass", "seal", "frame", "dark")}
+    flat = {n: Image.new("L", (W * k, H * k), 0) for n in ("cut", "glass", "seal", "frame")}
     pen = {n: ImageDraw.Draw(v) for n, v in flat.items()}
 
     def spot(x, t):
@@ -249,15 +250,11 @@ def body_pictures():
         pen["frame"].line(shape + shape[:2], fill=255, width=int(0.12 / LONG * W * k) + 6, joint="curve")
     for shape, _ in windows:
         pen["glass"].polygon(shape, fill=255)
-    for side in (-1, 1):  # openings for the main wheels in the belly
-        c = [spot(0.36 + 0.62 * np.cos(a), side * (np.pi - 0.60) + 0.62 / 1.95 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 60)]
-        pen["dark"].polygon(c, fill=255)
     flat = {n: np.asarray(v.resize((W, H), Image.BOX)).astype(np.float32) / 255 for n, v in flat.items()}
     mix = lambda base, color, a: base * (1 - a[..., None]) + np.array(color, np.float32) * a[..., None]  # noqa: E731
     paint = mix(paint, SEAL, np.clip(flat["seal"] - flat["glass"], 0, 1))
     pane = flat["glass"]
     paint = mix(paint, GLASS, pane)
-    paint = mix(paint, (22, 22, 22), flat["dark"])
     lines = np.clip(flat["cut"] * (1 - np.clip(glass + pane + flat["seal"], 0, 1)), 0, 1)
     paint *= (1 - 0.30 * lines - 0.35 * cut * (1 - glass))[..., None]
     # light wear: faint patches everywhere, streaks running aft on the belly
@@ -274,8 +271,7 @@ def body_pictures():
     clear = np.clip(glass + pane, 0, 1)
     rough = 0.23 + 0.05 * patch + 0.45 * dirt + 0.25 * np.clip(cut + lines, 0, 1)
     rough = rough * (1 - clear) + 0.035 * clear
-    rough = np.maximum(rough, 0.75 * flat["dark"])
-    save("body_surface", np.stack([255 * (1 - 0.5 * cut - 0.8 * flat["dark"]), 255 * rough, 255 * metal * (1 - clear)], -1))
+    save("body_surface", np.stack([255 * (1 - 0.5 * cut), 255 * rough, 255 * metal * (1 - clear)], -1))
     height = -0.0012 * cut - 0.0007 * lines + 0.0016 * raised - 0.0014 * glass
     radius = np.maximum(ac.body_radius(x[None], np.array([[1.4]]))[0], 0.15)
     normal = relief(height.astype(np.float32), LONG / W, (2 * np.pi * radius / H)[None])
@@ -376,60 +372,63 @@ def pod_pictures():
 # ---------------------------------------------------------------- wings
 def wing_pictures():
     n, k = 4096, 2
-    grey = (163, 167, 171)
-    color = Image.new("RGB", (n * k, n * k), grey)
-    cut, metal = Image.new("L", (n * k, n * k), 0), Image.new("L", (n * k, n * k), 0)
-    pc, pt, pm = ImageDraw.Draw(color), ImageDraw.Draw(cut), ImageDraw.Draw(metal)
+    light, matte, inner = (174, 177, 179), (139, 142, 144), (156, 159, 161)
+    color = Image.new("RGB", (n * k, n * k), light)
+    cut, metal, rough = (Image.new("L", (n * k, n * k), level) for level in (0, 0, 80))
+    pc, pt, pm, pr = ImageDraw.Draw(color), ImageDraw.Draw(cut), ImageDraw.Draw(metal), ImageDraw.Draw(rough)
 
     def spot(z, c, side):
-        p = ac.wing_uv(ac.wing_point(np.array(float(z)), np.array(float(c)), side), side) * ac.ATLAS * k
+        p = wing.wing_uv(wing.wing_point(np.array(float(z)), np.array(float(c)), side), side) * wing.ATLAS * k
         return float(p[0]), float(p[1])
 
+    def at(c, z):
+        """A line across the chord may be a number or the name of an edge of the flaps."""
+        return float(wing.edge(z, c)) if isinstance(c, str) else c
+
     def along(c, z0, z1, side, level, width=3, steps=30):
-        pt.line([spot(z, c, side) for z in np.linspace(z0, z1, steps)], fill=level, width=width, joint="curve")
+        pt.line([spot(z, at(c, z), side) for z in np.linspace(z0, z1, steps)], fill=level, width=width, joint="curve")
 
     def across(z, c0, c1, side, level, width=3):
-        pt.line([spot(z, c, side) for c in np.linspace(c0, c1, 12)], fill=level, width=width, joint="curve")
+        pt.line([spot(z, c, side) for c in np.linspace(at(c0, z), at(c1, z), 12)], fill=level, width=width, joint="curve")
 
     def band(z0, z1, c0, c1, side, fill, pen=pc):
-        edge = [spot(z, c0, side) for z in np.linspace(z0, z1, 24)] + [spot(z, c1, side) for z in np.linspace(z1, z0, 24)]
-        pen.polygon(edge, fill=fill)
+        pen.polygon([spot(z, at(c0, z), side) for z in np.linspace(z0, z1, 40)] + [spot(z, at(c1, z), side) for z in np.linspace(z1, z0, 40)], fill=fill)
+    # the top of the tanks wears a dull grey coat against abrasion; the edges around it are glossy
+    for z0, z1, c1 in ((1.45, 5.59, 0.66), (5.60, 10.56, 0.728), (10.56, 16.4, 0.70)):
+        band(z0, z1, 0.150, c1, 1, matte)
+        band(z0, z1, 0.150, c1, 1, 150, pr)
     for side in (1, -1):
-        band(1.45, 16.95, 0.16, 0.70, side, (170, 174, 178))
         band(1.45, 5.58, 0, 0.055, side, (176, 178, 181))
         band(1.45, 5.58, 0, 0.055, side, 235, pm)
-        for c, level in ((0.145, 190), (0.70, 170), (0.30, 55), (0.44, 55), (0.57, 55)):
-            along(c, 1.45, 16.9, side, level)
+        band(1.45, 5.58, 0, 0.055, side, 60, pr)
+        for c, level in ((0.146, 150), (0.30, 26), (0.44, 26), (0.57, 26)):
+            along(c, 1.45, 16.9, side, level, 2)
+        along(0.66, 1.45, 5.59, side, 130)
+        along(0.728, 5.60, 16.9, side, 130)
         for z in np.arange(2.2, 16.6, 0.72):
-            across(z, 0.145, 0.70, side, 40, 2)
+            across(z, 0.146, 0.66 if z < 5.6 else 0.728, side, 20, 2)
         for z in (5.60, 10.57, 14.10):
             across(z, 0.70, 1.0, side, 200, 4)
-    for z0, z1, c0 in ((9.58, 10.52, 0.735), (8.58, 9.55, 0.735), (7.56, 8.55, 0.735), (6.62, 7.53, 0.735), (5.64, 6.59, 0.735), (2.42, 4.55, 0.76)):
-        edge = [spot(z0, c0, 1), spot(z1, c0, 1), spot(z1, ac.SHROUD, 1), spot(z0, ac.SHROUD, 1)]
-        pt.line(edge + edge[:2], fill=255, width=6, joint="curve")
-        band(z0, z1, c0, ac.SHROUD, 1, (157, 161, 165))
-    along(ac.HINGE + 0.01, 10.6, 14.06, 1, 255, 7)
-    along(ac.HINGE + 0.01, 10.6, 14.06, -1, 255, 7)
-    along(ac.FLAP_LOW + 0.012, 1.82, 10.54, -1, 255, 7)
-    along(0.925, 1.9, 10.5, -1, 200, 5)
+    for z0, z1 in wing.SPOILERS:
+        band(z0, z1, "spoiler", "shroud", 1, light)
+        edge = [spot(z0, at("spoiler", z0), 1), spot(z1, at("spoiler", z1), 1), spot(z1, at("shroud", z1), 1), spot(z0, at("shroud", z0), 1)]
+        pt.line(edge + edge[:2], fill=235, width=5, joint="curve")
+        for z in np.linspace(z0, z1, 5)[1:-1]:  # hinges
+            across(z, at("spoiler", z), at("spoiler", z) + 0.016, 1, 150, 7)
+    for side in (1, -1):
+        along(wing.HINGE + 0.01, 10.6, 14.06, side, 255, 7)
+    along("low", 1.82, 10.54, -1, 235, 5)
+    along("end_low", 1.9, 10.5, -1, 160, 4)
     # oval covers of the fuel tanks along the lower skin
     for z in np.arange(2.5, 15.6, 0.66):
         c = 0.38
-        size = float(ac.chord(np.array(z)))
+        size = float(wing.chord(np.array(z)))
         w, h = min(0.23, 0.05 * size + 0.08), min(0.15, 0.036 * size + 0.03)
-        ring = []
-        for a in np.linspace(0, 2 * np.pi, 40):
-            ring.append(spot(z + w * np.cos(a), c + h * np.sin(a) / size, -1))
-        pt.line(ring, fill=170, width=4, joint="curve")
-    # black walkway lines and NO STEP words on top
-    pc.line([spot(z, 0.17, 1) for z in np.linspace(2.0, 5.4, 20)], fill=(70, 72, 75), width=9)
-    pc.line([spot(z, 0.69, 1) for z in np.linspace(2.0, 10.4, 20)], fill=(70, 72, 75), width=9)
-    face = ImageFont.truetype("fonts/BarlowSemiCondensed-SemiBold.ttf", 34)
-    for z in np.arange(2.9, 10.2, 1.25):
-        a = spot(z, 0.80, 1)
-        tag = Image.new("L", (150, 44), 0)
-        ImageDraw.Draw(tag).text((4, 0), "NO STEP", font=face, fill=255)
-        color.paste((74, 76, 79), (int(a[0]) - 60, int(a[1]) - 20), tag)
+        ring = [spot(z + w * np.cos(a), c + h * np.sin(a) / size, -1) for a in np.linspace(0, 2 * np.pi, 40)]
+        pt.line(ring, fill=95, width=3, joint="curve")
+    # black lines around the walkway over the exits
+    for c in (0.17, 0.645):
+        pc.line([spot(z, c, 1) for z in np.linspace(2.0, 5.3, 20)], fill=(64, 66, 69), width=6)
     # tailplane: lighter skin with a bare front edge
     for row in (10, 730):
         pc.rectangle([3200 * k, (row - 10) * k, 4096 * k, (row + 712) * k], fill=(196, 199, 202))
@@ -440,26 +439,31 @@ def wing_pictures():
         front = [tail_spot(z, 0.0) for z in np.linspace(0.2, 7.2, 20)] + [tail_spot(z, 0.07) for z in np.linspace(7.2, 0.2, 20)]
         pc.polygon(front, fill=(182, 184, 187))
         pm.polygon(front, fill=235)
-        for c, level in ((0.07, 190), (0.42, 90), (0.735, 255)):
+        for c, level in ((0.07, 190), (0.42, 45), (0.735, 255)):
             pt.line([tail_spot(z, c) for z in np.linspace(0.2, 7.1, 12)], fill=level, width=5 if level > 200 else 3)
         for z in np.arange(0.9, 7.0, 0.9):
-            pt.line([tail_spot(z, 0.07), tail_spot(z, 0.73)], fill=60, width=2)
-    pc.rectangle([3200 * k, 1490 * k, 4096 * k, 2090 * k], fill=(158, 162, 166))
+            pt.line([tail_spot(z, 0.07), tail_spot(z, 0.73)], fill=30, width=2)
+    # the flaps' own patch: the part that the wing covers stays cleaner, ribs show faintly
+    pc.rectangle([3200 * k, 1490 * k, 4096 * k, 2090 * k], fill=light)
+    for z in np.arange(3216, 4096, 74):
+        pt.line([(z * k, 1495 * k), (z * k, 2085 * k)], fill=22, width=2)
+    pc.rectangle([3200 * k, 2095 * k, 4096 * k, 2680 * k], fill=inner)
     color = np.asarray(color.resize((n, n), Image.BOX)).astype(np.float32)
-    cut = np.asarray(cut.resize((n, n), Image.BOX)).astype(np.float32) / 255
-    metal = np.asarray(metal.resize((n, n), Image.BOX)).astype(np.float32) / 255
-    patch, streak = noise((n, n), (120, 120), 21), noise((n, n), (420, 8), 22) * 0.5 + 0.5
-    dirt = 0.05 * patch + 0.10 * streak
+    cut, metal, rough = (np.asarray(q.resize((n, n), Image.BOX)).astype(np.float32) / 255 for q in (cut, metal, rough))
+    patch, soft = noise((n, n), (150, 110), 21), noise((n, n), (520, 34), 22)
+    # a few stains that the airflow drew out behind joints and hinges
+    thin = np.clip(noise((n, n), (300, 7), 23) - 0.62, 0, 1) * np.clip(noise((n, n), (260, 160), 24) + 0.2, 0, 1)
+    dirt = 0.022 * patch + 0.016 * soft + 0.30 * thin
     # exhaust stain on the lower skin behind the engine
-    z = (np.arange(n) - 6) / ac.WING_PX + 1.45
-    x = (np.arange(n) - 2054) / ac.WING_PX - 4.95
-    stain = np.exp(-((z - 5.0) / 0.55) ** 2)[None] * np.clip((x + 0.6) / 1.6, 0, 1)[:, None] * (np.arange(n) > 2050)[:, None] * 0.35
+    z = (np.arange(n) - 6) / wing.WING_PX + 1.45
+    x = (np.arange(n) - 2054) / wing.WING_PX - 4.95
+    stain = np.exp(-((z - 5.0) / 0.42) ** 2)[None] * np.clip((x + 0.9) / 2.4, 0, 1)[:, None] * (np.arange(n) > 2050)[:, None] * 0.20
     stain[:, 3200:] = 0
-    color = color * (1 - np.clip(dirt + stain, 0, 0.6) - 0.42 * cut)[..., None]
+    color = color * (1 - np.clip(dirt + stain, -0.05, 0.5) - 0.42 * cut)[..., None]
     save("wing_color", color)
-    rough = 0.36 + 0.07 * patch + 0.14 * streak + 0.2 * stain + 0.2 * cut - 0.12 * metal
-    save("wing_surface", np.stack([255 * (1 - 0.5 * cut), 255 * rough, 255 * metal], -1))
-    normal = relief(-0.0010 * cut, 1 / ac.WING_PX, 1 / ac.WING_PX)
+    dull = rough + 0.05 * patch + 0.03 * soft + 0.2 * stain + 0.2 * cut
+    save("wing_surface", np.stack([255 * (1 - 0.5 * cut), 255 * np.clip(dull, 0.15, 0.95), 255 * metal], -1))
+    normal = relief(-0.0010 * cut, 1 / wing.WING_PX, 1 / wing.WING_PX)
     save("wing_relief", pack(normal))
 
 

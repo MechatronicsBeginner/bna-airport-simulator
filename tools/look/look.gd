@@ -1,10 +1,11 @@
 extends Node3D
 ## A small studio for judging how things look: one aircraft, one sky, fixed cameras, pictures to files.
 ## Arguments after --: out=FOLDER cams=side,nose flaps=30 height=1.2 pitch=4.5 (height of the free hanging wheels, below 0 presses the legs in)
-## strut=0.28 spoilers=1 reverse=1 gear=1 steer=20 fan=0.6 aileron=0 elevator=0 rudder=0
+## strut=0.28 tyre=0.07 spoilers=1 reverse=1 gear=1 steer=20 fan=0.6 aileron=0 elevator=0 rudder=0
+## A camera of your own: cams=name:eye x:y:z:aim x:y:z:lens, for example cams=slat:-14:7:-9:-9:4:-1:30
 
 var _options: Dictionary[String, String] = {"out": "/tmp/work/look_out", "cams": "side", "flaps": "30", "height": "1.2", "pitch": "4.5", "sun": "235", "strength": "0.8",
-	"strut": "0", "spoilers": "0", "reverse": "0", "gear": "1", "steer": "0", "fan": "0.6", "aileron": "0", "elevator": "0", "rudder": "0", "exposure": ""}
+	"strut": "0", "tyre": "0", "spoilers": "0", "reverse": "0", "gear": "1", "steer": "0", "fan": "0.6", "aileron": "0", "elevator": "0", "rudder": "0", "exposure": ""}
 
 
 func _ready() -> void:
@@ -34,7 +35,7 @@ func _ready() -> void:
 	add_child(strip)
 	var plane_view: AircraftView = AircraftView.create("res://assets/aircraft/b738")
 	add_child(plane_view)
-	plane_view.show_state(_state(), 0.0)
+	plane_view.show_state(_state(), 0.0, 0.0)
 	var camera: Camera3D = Camera3D.new()
 	camera.near = 0.3
 	camera.far = 20000.0
@@ -48,6 +49,13 @@ func _ready() -> void:
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for name: String in _options["cams"].split(","):
+		var own: PackedStringArray = name.split(":")
+		if own.size() == 8:
+			var at: Array[float] = []
+			for number: int in range(1, 8):
+				at.append(float(own[number]))
+			views[own[0]] = [Vector3(at[0], at[1], at[2]), Vector3(at[3], at[4], at[5]), at[6]]
+			name = own[0]
 		var view: Array = views[name]
 		camera.fov = float(view[2])
 		camera.look_at_from_position(view[0] as Vector3, view[1] as Vector3)
@@ -78,6 +86,7 @@ func _state() -> AircraftState:
 	state.gear = _number("gear")
 	state.leg_strut = [_number("strut"), _number("strut"), _number("strut")]
 	state.leg_load = [_number("strut"), _number("strut"), _number("strut")]
+	state.leg_tyre = [_number("tyre"), _number("tyre"), _number("tyre")]
 	state.spoiler_left = _number("spoilers")
 	state.spoiler_right = _number("spoilers")
 	state.reverser_left = _number("reverse")

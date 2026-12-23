@@ -10,8 +10,35 @@ uniform sampler2D ripple_map : hint_normal, filter_linear_mipmap_anisotropic, re
 uniform vec2 ripple_tiles = vec2(12.0, 4.0);
 uniform float ripple : hint_range(0.0, 1.0) = 0.10;
 uniform float gloss : hint_range(0.2, 1.5) = 0.75;
+// The holes in the lower skin that the main wheels fold into, in metres in the model's own axes: middle of the round pit
+// (towards the tail, to the side) and its radius; front edge, rear edge and outer end of the leg's slot; front edge and inner end
+// of its wide outer part; and the height above which the skin stays whole (at the middle line, and its rise to the side).
+uniform vec3 pit = vec3(0.0);
+uniform vec3 slot = vec3(0.0);
+uniform vec2 slot_wide = vec2(0.0);
+uniform vec2 whole_above = vec2(0.0);
+// The share of the light from below that gets under the aircraft. Standing on the ground it shades that light itself.
+uniform float below : hint_range(0.0, 1.0) = 1.0;
+
+varying vec3 own;
+
+bool in_well(vec3 place) {
+	float aside = abs(place.x);
+	if (pit.z == 0.0 || place.y > whole_above.x + whole_above.y * aside) {
+		return false;
+	}
+	bool behind = place.z < slot.y && aside > pit.y && aside < slot.z;
+	return distance(vec2(place.z, aside), pit.xy) < pit.z || (behind && (place.z > slot.x || (place.z > slot_wide.x && aside > slot_wide.y)));
+}
+
+void vertex() {
+	own = VERTEX;
+}
 
 void fragment() {
+	if (in_well(own)) {
+		discard;
+	}
 	vec4 paint = texture(color_map, UV);
 	vec3 surface = texture(surface_map, UV).rgb;
 	vec2 detail = texture(relief_map, UV).rg * 2.0 - 1.0;
@@ -20,7 +47,8 @@ void fragment() {
 	vec2 slope = detail + wave * (1.0 - glass);
 	NORMAL_MAP = vec3(slope * 0.5 + 0.5, 1.0);
 	ALBEDO = paint.rgb;
-	AO = surface.r;
+	float down = max(-(INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y, 0.0);
+	AO = surface.r * mix(1.0, below, down);
 	AO_LIGHT_AFFECT = 0.4;
 	ROUGHNESS = clamp(surface.g * gloss, 0.03, 1.0);
 	METALLIC = surface.b;

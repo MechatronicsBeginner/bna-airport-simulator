@@ -17,10 +17,13 @@ var nodes: Array[Node3D] = []
 var _flying: Dictionary[int, AircraftView] = {}
 ## The state each flying aircraft was drawn in last.
 var _shown: Dictionary[int, AircraftState] = {}
+var _ground: Callable
 
 
-func _init() -> void:
+## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
+func _init(ground: Callable) -> void:
 	name = "Flights"
+	_ground = ground
 
 
 ## Draws the moment between two pictures of the simulation. `delta` is the game time since the last call.
@@ -36,7 +39,7 @@ func show_moment(earlier: FlightPicture, later: FlightPicture, share: float, del
 			news = true
 		var last: AircraftState = earlier.find(state.number)
 		var now: AircraftState = state if last == null else AircraftState.between(last, state, share)
-		view.show_state(now, delta)
+		view.show_state(now, delta, float(_ground.call(now.east, now.north)))
 		_shown[state.number] = now
 	for number: int in _flying.keys():
 		if later.find(number) == null:
@@ -66,8 +69,8 @@ func number_of(node: Node3D) -> int:
 	return 0
 
 
-## Puts an aircraft at each of these gates. `ground` gives the height for east and north.
-func park(type_id: String, gates: PackedStringArray, ground: Callable) -> void:
+## Puts an aircraft at each of these gates.
+func park(type_id: String, gates: PackedStringArray) -> void:
 	var errors: PackedStringArray = []
 	var type: AircraftType = AircraftType.load_type(type_id, errors)
 	var columns: Array[Tables.Column] = [
@@ -82,7 +85,8 @@ func park(type_id: String, gates: PackedStringArray, ground: Callable) -> void:
 		state.type_id = type_id
 		state.east = float(row["east"]) - sin(heading) * STAND_DEPTH
 		state.north = float(row["north"]) - cos(heading) * STAND_DEPTH
-		state.height = float(ground.call(state.east, state.north)) + type.cg_height
+		var ground: float = float(_ground.call(state.east, state.north))
+		state.height = ground + type.cg_height
 		state.face(heading, type.parked_pitch)
 		state.gear = 1.0
 		for i: int in 3:
@@ -91,7 +95,7 @@ func park(type_id: String, gates: PackedStringArray, ground: Callable) -> void:
 			state.leg_tyre[i] = pressed[1]
 		var view: AircraftView = AircraftView.create(FOLDER + type_id)
 		add_child(view)
-		view.show_state(state, 0.0)
+		view.show_state(state, 0.0, ground)
 		for circuit: String in PARKED_LIGHTS_OFF:
 			view.lights.switch(circuit, false)
 		nodes.append(view)

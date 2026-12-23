@@ -37,6 +37,10 @@ class Part:
             faces = faces[:, ::-1]
         self.add(material, points.reshape(-1, 3), faces, None if uv is None else uv.reshape(-1, 2), None if normals is None else normals.reshape(-1, 3))
 
+    def facing(self, material, points, inside, uv=None):
+        """A sheet turned so that it looks away from the points `inside`, one for each row."""
+        self.grid(material, points, uv, flip=np.sum(outward(points) * (points[:-1, :-1] - np.asarray(inside)[:-1, None])) < 0)
+
     def fan(self, material, ring, flip=False, uv=None):
         """A flat or slightly curved cap over a closed ring of points."""
         ring = np.asarray(ring, float)
@@ -52,6 +56,53 @@ class Part:
         for material, sheets in self.surfaces.items():
             other.surfaces[material] = [(p * flip, n * flip, uv.copy(), f[:, ::-1].copy()) for p, n, uv, f in sheets]
         return other
+
+
+def outward(points):
+    """The way each cell of a sheet looks with the corner order that Part.grid gives it."""
+    a = points[:-1, :-1]
+    return np.cross(points[1:, :-1] - a, points[1:, 1:] - a)
+
+
+def closed(part, pieces, caps=None):
+    """A solid from sheets that follow each other round a closed cross-section, row by row. `caps` names what closes its ends."""
+    loop = np.concatenate([points for _, points, _ in pieces], 1)
+    # the area the outline encloses tells on which side of the sheets the inside lies
+    x, y = loop[0, :, 0], loop[0, :, 1]
+    area = np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+    step = loop[-1, 0, 2] - loop[0, 0, 2]
+    flip = area * step > 0
+    for material, points, uv in pieces:
+        part.grid(material, points, uv, flip=flip)
+    if caps:
+        for row, last in ((loop[0], False), (loop[-1], True)):
+            keep = np.r_[True, np.linalg.norm(np.diff(row, axis=0), axis=1) > 1e-6]
+            ring = row[keep]
+            part.add(caps, ring, ears(ring[:, :2], up=(step > 0) == last))
+
+
+def ears(ring, up):
+    """Triangles that fill a simple outline. `up` turns them to look along the third axis."""
+    left = list(range(len(ring)))
+    x, y = ring[:, 0], ring[:, 1]
+    if np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y) < 0:
+        left.reverse()
+
+    def turn(a, b, c):
+        return (ring[b, 0] - ring[a, 0]) * (ring[c, 1] - ring[a, 1]) - (ring[b, 1] - ring[a, 1]) * (ring[c, 0] - ring[a, 0])
+    out = []
+    while len(left) > 3:
+        for k in range(len(left)):
+            a, b, c = left[k - 1], left[k], left[(k + 1) % len(left)]
+            if turn(a, b, c) > 0 and not any(turn(a, b, q) >= 0 and turn(b, c, q) >= 0 and turn(c, a, q) >= 0 for q in left if q not in (a, b, c)):
+                out.append((a, b, c))
+                left.pop(k)
+                break
+        else:
+            left.pop(int(np.argmin([abs(turn(left[k - 1], left[k], left[(k + 1) % len(left)])) for k in range(len(left))])))
+    out.append(tuple(left))
+    faces = np.array(out)
+    return faces if up else faces[:, ::-1]
 
 
 def smooth_normals(points, faces):
