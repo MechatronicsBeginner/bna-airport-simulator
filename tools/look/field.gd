@@ -22,6 +22,7 @@ func _ready() -> void:
 	var terrain: TerrainView = TerrainView.new()
 	add_child(terrain)
 	add_child(PavementView.new())
+	add_child(BuildingView.new())
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
