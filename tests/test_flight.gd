@@ -128,3 +128,36 @@ func test_a_go_around_climbs_away() -> void:
 		check(lowest > 0.5, "from %.0f m it sank to %.1f m" % [height, lowest])
 		check(one.airframe.main_wheel_height() > 300.0, "from %.0f m it only climbed to %.0f m" % [height, one.airframe.main_wheel_height()])
 		near(one.airframe.gear, 0.0, 0.0, "the gear is up")
+
+
+func test_a_crash_never_breaks_the_numbers() -> void:
+	var ground := GroundMap.new()
+	var chance := RandomNumberGenerator.new()
+	chance.seed = 21
+	for number: int in 40:
+		var one: Aircraft = _new_aircraft(Weather.new(), number)
+		one.pilot.begin_approach(one.air, 800.0)
+		var body: Airframe = one.airframe
+		body.height = 9.5
+		body.velocity_down = chance.randf_range(2.0, 15.0)
+		var attitude := Quaternion.from_euler(Vector3(chance.randf_range(-0.6, 0.6), 0.0, 0.0)) \
+				* Quaternion.from_euler(Vector3(0.0, chance.randf_range(-0.35, 0.35), 0.0))
+		body.qw = attitude.w
+		body.qx = attitude.x
+		body.qy = attitude.y
+		body.qz = attitude.z
+		body.update_matrix()
+		var fastest: float = 0.0
+		var deepest: float = 0.0
+		for _i: int in 1200:
+			body.feel_ground(ground)
+			one.air.pass_over(body.height, body.above_ground, body.airspeed, body.type.span, Aircraft.TICK)
+			body.move_controls(one.air, Aircraft.TICK)
+			for _j: int in one.substeps:
+				body.step(one.air, Aircraft.TICK / one.substeps)
+			fastest = maxf(fastest, absf(body.roll_rate) + absf(body.pitch_rate) + absf(body.yaw_rate))
+			deepest = minf(deepest, body.height)
+		var sum: float = body.north + body.east + body.height + body.velocity_north + body.velocity_down + body.qw + body.roll_rate
+		check(is_finite(sum), "crash %d ends in numbers that are not finite" % number)
+		within(fastest, 0.0, 12.0, "crash %d: fastest turning, rad/s" % number)
+		within(deepest, -1.0, 10.0, "crash %d: lowest point of the centre of gravity, m" % number)

@@ -6,6 +6,9 @@ extends RefCounted
 const ON_CENTRELINE: float = 4.0
 ## A line leads off the runway once it is this far from the centreline.
 const LED_OFF: float = 10.0
+## Metres between the heights kept of the centreline, and how far ahead a pilot looks to see the slope.
+const PROFILE_STEP: float = 25.0
+const LOOK_AHEAD: float = 200.0
 
 var name: String
 var threshold_east: float
@@ -23,6 +26,8 @@ var exits: PackedFloat64Array = []
 
 var _sin: float
 var _cos: float
+## Heights along the centreline from the threshold on. Empty for a level runway.
+var _profile: PackedFloat64Array = []
 
 
 static func from_end(end: AirportMap.RunwayEnd, ground: GroundMap, taxiways: Array[AirportMap.Shape] = []) -> RunwayFrame:
@@ -37,6 +42,8 @@ static func from_end(end: AirportMap.RunwayEnd, ground: GroundMap, taxiways: Arr
 	frame.displaced = end.displaced
 	frame.length = end.landing_distance
 	frame.width = end.width
+	for step: int in int(frame.length / PROFILE_STEP):
+		frame._profile.append(ground.height_at(frame.east_at(step * PROFILE_STEP, 0.0), frame.north_at(step * PROFILE_STEP, 0.0)))
 	frame._find_exits(taxiways)
 	return frame
 
@@ -77,6 +84,19 @@ func along(east: float, north: float) -> float:
 
 func across(east: float, north: float) -> float:
 	return (east - threshold_east) * _cos - (north - threshold_north) * _sin
+
+
+## How steeply the runway climbs ahead of this place, metres up per metre along.
+func slope_at(p_along: float) -> float:
+	if _profile.is_empty():
+		return 0.0
+	return (_height_at(maxf(p_along, 0.0) + LOOK_AHEAD) - _height_at(maxf(p_along, 0.0))) / LOOK_AHEAD
+
+
+func _height_at(p_along: float) -> float:
+	var place: float = clampf(p_along / PROFILE_STEP, 0.0, _profile.size() - 1.001)
+	var before: int = int(place)
+	return lerpf(_profile[before], _profile[before + 1], place - before)
 
 
 func east_at(p_along: float, p_across: float) -> float:

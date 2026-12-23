@@ -253,6 +253,19 @@ func wheels_along() -> float:
 	return runway.along(airframe.east, airframe.north) + airframe.legs[0].x
 
 
+## Eyes judge height by the runway, not by the slopes and ditches short of it.
+func _above_runway() -> float:
+	var wheels: float = airframe.main_wheel_height()
+	if wheels_along() < 0.0:
+		wheels += airframe.height - airframe.above_ground - runway.threshold_height
+	return wheels
+
+
+## Metres per second at which the runway comes up to meet the aircraft because it slopes.
+func _runway_rise() -> float:
+	return runway.slope_at(wheels_along()) * _ground_speed()
+
+
 func _across() -> float:
 	return runway.across(airframe.east, airframe.north)
 
@@ -302,10 +315,10 @@ func _approach_speed(air: Air, before_threshold: float) -> float:
 
 func _fly_approach(air: Air, dt: float) -> void:
 	var along: float = wheels_along()
-	var wheels: float = airframe.main_wheel_height()
+	var wheels: float = _above_runway()
 	_configure(-along)
 	target_speed = _approach_speed(air, -along)
-	var above_threshold: float = airframe.height - airframe.above_ground + wheels - runway.threshold_height
+	var above_threshold: float = airframe.height - airframe.above_ground + airframe.main_wheel_height() - runway.threshold_height
 	var glide_path: float = CROSSING_HEIGHT + height_error - along * tan(GLIDE)
 	var climb: float = -_ground_speed() * tan(GLIDE)
 	if wheels > LOW:
@@ -323,7 +336,7 @@ func _fly_approach(air: Air, dt: float) -> void:
 	if wheels > 40.0:
 		hands.trim(dt)
 	if wheels < flare_height and along > -500.0:
-		var sink: float = maxf(airframe.velocity_down, sink_aim + 0.8)
+		var sink: float = maxf(airframe.velocity_down + _runway_rise(), sink_aim + 0.8)
 		_flare_time = clampf(wheels / (sink - sink_aim), 1.5, 5.0)
 		_flare_fan = airframe.want_fan
 		hands.pitch_speed = 2.6
@@ -335,7 +348,8 @@ func _fly_approach(air: Air, dt: float) -> void:
 ## Is this still a steady approach? If not, a good crew does not try to save it.
 func _watch(wheels: float, too_high: float, dt: float) -> void:
 	var problem: String = ""
-	if airframe.velocity_down > (wheels + WARNING_OFFSET) / WARNING_SLOPE:
+	# this warning listens to the radio altimeter, which sees the ground below
+	if airframe.velocity_down > (airframe.main_wheel_height() + WARNING_OFFSET) / WARNING_SLOPE:
 		problem = "sinking too fast"
 	elif airframe.airspeed < target_speed - 10.0 * KNOT:
 		problem = "too slow"
@@ -353,11 +367,12 @@ func _watch(wheels: float, too_high: float, dt: float) -> void:
 
 ## The sink rate fades with the height that is left, so the aircraft meets the runway gently.
 func _fly_flare(air: Air, dt: float) -> void:
-	var wheels: float = maxf(airframe.main_wheel_height(), 0.0)
+	var wheels: float = maxf(_above_runway(), 0.0)
+	var rise: float = _runway_rise()
 	# A crew that floats too long lets the aircraft settle.
 	var aim: float = sink_aim + 0.25 * maxf(time_in_phase - 6.5, 0.0)
-	var climb: float = -(wheels / _flare_time + aim)
-	var pull: float = clampf(airframe.velocity_down, 0.0, 5.0) / _flare_time
+	var climb: float = rise - (wheels / _flare_time + aim)
+	var pull: float = clampf(airframe.velocity_down + rise, 0.0, 5.0) / _flare_time
 	_hold_climb(air, climb, pull * smoothstep(0.0, 1.0, time_in_phase), 0.5, dt)
 	var power: float = clampf((wheels - idle_height) / maxf(flare_height - idle_height, 1.0), 0.0, 1.0)
 	airframe.want_fan = minf(airframe.want_fan, lerpf(airframe.type.fan_idle_air, _flare_fan, power))

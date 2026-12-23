@@ -3,7 +3,7 @@ extends TestCase
 
 ## Variables that are worked out again before they are used, so a save may leave them out.
 const WORKED_OUT_AGAIN: Dictionary[String, Array] = {
-	"Airframe": ["type", "surface", "legs", "inertia_roll", "inertia_pitch", "inertia_yaw",
+	"Airframe": ["type", "surface", "legs", "scrapes", "near_ground", "inertia_roll", "inertia_pitch", "inertia_yaw",
 		"r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33",
 		"_lift_zero", "_lift_max", "_drag_zero", "_static_left", "_static_right"],
 	"LandingLeg": ["x", "y", "z", "stroke", "air_length", "breakaway", "damping", "damping_in", "damping_out", "tyre_stiffness",
@@ -65,6 +65,17 @@ func test_a_landing_on_2l() -> void:
 	equal(sim.submit(&"flight.land", {"type": "b738", "runway": "2L"}), "Runway 2L is not clear.", "second landing")
 	equal(sim.submit(&"flight.remove", {"number": 1}), "", "removing it")
 	equal(sim.submit(&"flight.land", {"type": "b738", "runway": "2L"}), "", "the next landing")
+
+
+## 20L lies 18 m below the airport's zero height, where a leg must not feel ground that it read long ago.
+func test_a_landing_on_low_ground() -> void:
+	var sim: Sim = _airport(51)
+	sim.submit(&"flight.land", {"type": "b738", "runway": "20L", "distance": 1500.0})
+	sim.run_until(60 * SimTime.SECOND)
+	var notes: Dictionary = _picture(sim).landings[1]
+	within(notes["place"] as float, 150.0, 915.0, "touchdown place, m")
+	within(notes["sink"] as float, 0.0, 3.05, "sink rate, m/s")
+	check(not notes["tail_strike"] and not notes["pod_strike"], "only wheels touch the runway")
 
 
 func test_wrong_commands_are_refused() -> void:

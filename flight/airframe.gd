@@ -31,10 +31,22 @@ const FLAP_RATE: float = 1.4
 const GEAR_TIME: float = 9.0
 const BRAKE_LAG: float = 4.0
 const STEER_RATE: float = 0.35
+## Parts that can touch the ground besides wheels push back like stiff springs: per kilogram of the aircraft,
+## for each metre pressed in and each metre a second. They slide on metal.
+const SCRAPE_STIFFNESS: float = 100.0
+const SCRAPE_DAMPING: float = 7.0
+const SCRAPE_GRIP: float = 0.4
+## Below this pitch and bank, as sines, only wheels reach the ground.
+const SCRAPE_FROM: float = 0.12
 
 var type: AircraftType
 var surface: Surface
 var legs: Array[LandingLeg] = []
+## True while the ground under each tyre is known. step() must not ask above_ground instead, because that
+## changes between two readings, and a leg would then press against a height read long ago.
+var near_ground: bool = false
+## Tail, engine pods, wing tips and belly, from the centre of gravity: x forward, y right, z down in turn.
+var scrapes: PackedFloat64Array = []
 
 var mass: float
 var inertia_roll: float
@@ -122,6 +134,7 @@ func _init(p_type: AircraftType, p_mass: float, p_surface: Surface) -> void:
 	type = p_type
 	surface = p_surface
 	_add_legs()
+	_add_scrapes()
 	set_mass(p_mass)
 
 
@@ -307,7 +320,7 @@ func step(air: Air, dt: float) -> void:
 
 	on_ground = false
 	ground_nose_up = 0.0
-	if above_ground < LEGS_NEAR and gear > 0.95:
+	if near_ground and gear > 0.95 and r33 > 0.3:
 		# Directions along the heading and to the right of it, level with the ground, in body axes.
 		var level: float = sqrt(r11 * r11 + r21 * r21)
 		var along_y: float = -r31 * r32 / level
@@ -341,6 +354,28 @@ func step(air: Air, dt: float) -> void:
 			mz += leg.x * ly - leg.y * lx
 
 	my += ground_nose_up
+	if near_ground and (absf(r31) > SCRAPE_FROM or absf(r32) > SCRAPE_FROM or r33 < 0.9):
+		var ground_speed: float = maxf(sqrt(velocity_north * velocity_north + velocity_east * velocity_east), 1.0)
+		for i: int in range(0, scrapes.size(), 3):
+			var sx: float = scrapes[i]
+			var sy: float = scrapes[i + 1]
+			var sz: float = scrapes[i + 2]
+			var depth: float = r31 * sx + r32 * sy + r33 * sz - above_ground
+			if depth <= 0.0:
+				continue
+			var pressing: float = velocity_down + r31 * (q * sz - r * sy) + r32 * (r * sx - p * sz) + r33 * (p * sy - q * sx)
+			var lifting: float = maxf(mass * (SCRAPE_STIFFNESS * depth + SCRAPE_DAMPING * pressing), 0.0)
+			var to_north: float = -SCRAPE_GRIP * lifting * velocity_north / ground_speed
+			var to_east: float = -SCRAPE_GRIP * lifting * velocity_east / ground_speed
+			var tx: float = r11 * to_north + r21 * to_east - r31 * lifting
+			var ty: float = r12 * to_north + r22 * to_east - r32 * lifting
+			var tz: float = r13 * to_north + r23 * to_east - r33 * lifting
+			fx += tx
+			fy += ty
+			fz += tz
+			mx += sy * tz - sz * ty
+			my += sz * tx - sx * tz
+			mz += sx * ty - sy * tx
 	load_factor = -fz / (mass * GRAVITY)
 	var per_mass: float = dt / mass
 	velocity_north += (r11 * fx + r12 * fy + r13 * fz) * per_mass
@@ -377,7 +412,8 @@ func step(air: Air, dt: float) -> void:
 ## Reads the ground under the aircraft and under each tyre. Runs once per tick.
 func feel_ground(ground: GroundMap) -> void:
 	above_ground = height - ground.height_at(east, north)
-	if above_ground > LEGS_NEAR:
+	near_ground = above_ground < LEGS_NEAR
+	if not near_ground:
 		return
 	for leg: LandingLeg in legs:
 		leg.ground = ground.height_at(east + r21 * leg.x + r22 * leg.y + r23 * leg.z, north + r11 * leg.x + r12 * leg.y + r13 * leg.z)
@@ -391,6 +427,17 @@ func _surface(now: float, wanted: float, rate: float, dt: float) -> float:
 func _spool(now: float, wanted: float, dt: float) -> float:
 	var up: float = type.fan_up_base + type.fan_up_gain * pow(now, 1.5)
 	return now + clampf((wanted - now) * minf(1.0, 2.0 * dt), -type.fan_down * dt, up * dt)
+
+
+func _add_scrapes() -> void:
+	var low: float = type.cg_height - type.wing_height
+	scrapes.append_array([-type.main_back() - type.tail_back, 0.0, type.cg_height - type.tail_height])
+	for side: float in [-1.0, 1.0]:
+		scrapes.append_array([3.0, side * type.engine_side, type.engine_drop + 1.0])
+		# the wing rises six degrees towards its tip
+		scrapes.append_array([-type.main_back() - 2.0, side * type.span * 0.5, low - 0.105 * type.span * 0.5])
+	for place: float in [0.6, -0.5]:
+		scrapes.append_array([place * type.wheelbase, 0.0, low + 0.8])
 
 
 func _add_legs() -> void:

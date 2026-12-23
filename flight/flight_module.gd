@@ -35,7 +35,7 @@ static func at_airport(errors: PackedStringArray) -> FlightModule:
 	var module := FlightModule.new()
 	var ends: Array[AirportMap.RunwayEnd] = AirportMap.load_runway_ends(errors)
 	var taxiways: Array[AirportMap.Shape] = AirportMap.load_layer("taxiways", errors)
-	module.ground = GroundMap.from_runways(ends)
+	module.ground = GroundMap.at_airport(ends, errors)
 	for end: AirportMap.RunwayEnd in ends:
 		module.runways[end.name] = RunwayFrame.from_end(end, module.ground, taxiways)
 	module.surfaces = Surface.load_all(errors)

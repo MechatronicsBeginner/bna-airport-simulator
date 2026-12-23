@@ -39,7 +39,8 @@ void fragment() {
 		ALBEDO = mix(own, vec3(light), 0.3) * mix(vec3(1.0), detail(asphalt, place, 3.1), 0.7);
 		ROUGHNESS = 0.9;
 	} else if (kind == 3) {
-		ALBEDO = vec3(0.09, 0.085, 0.072);
+		// the shoulder: it looks like the ground beside the road, not like a wall
+		ALBEDO = own * mix(vec3(1.0), detail(asphalt, place, 3.1), 0.7);
 		ROUGHNESS = 0.95;
 	} else if (kind == 4) {
 		vec3 side = abs(facing);
@@ -52,7 +53,7 @@ void fragment() {
 		ROUGHNESS = 0.7;
 	}
 	// the surfaces are nearly flat and lit as flat, whichever way a triangle was turned
-	if (kind != 3 && kind != 4) {
+	if (kind != 4) {
 		NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 	}
 	SPECULAR = 0.3;

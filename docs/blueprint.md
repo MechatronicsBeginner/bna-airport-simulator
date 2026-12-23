@@ -96,7 +96,7 @@ Grip in the tests was 0.38 dry, 0.20 wet and 0.13 very wet. Automatic brakes slo
 | 125 against 250 steps a second | Results differ by less than 1% |
 | Cost | Under 15 µs per step for each aircraft. The simpler test model took 4 to 5 µs. |
 
-**Result for the 737-800** (December 23, 180 landings in any weather, 150 in a 25 kt crosswind, 150 takeoffs): touchdown speed 0% off through the air and 2% low over the ground (the source does not say which one it measured), braking 5% low, liftoff speed 1% low, takeoff run 4% long, average sink rate 0.93 m/s, hardest 1.8 m/s, never more than 6 m off the centreline, step size effect 0.2%, and about 7 µs a step in the air and 11 µs on the ground on Peter’s laptop. Crews fly 3.5 kt faster than the book on average. That number is an estimate: a [study of airline landings](https://hf.tc.faa.gov/people/andrew-cheng/2007-a-study-of-normal-operational-landing-performance/full_text.pdf) says they do, but not by how much.
+**Result for the 737-800** (December 23, 180 landings in any weather, 150 in a 25 kt crosswind, 150 takeoffs): touchdown speed 0% off through the air and 2% low over the ground (the source does not say which one it measured), braking 5% low, liftoff speed 1% low, takeoff run 4% long, average sink rate 0.95 m/s, hardest 1.8 m/s, never more than 6 m off the centreline, step size effect 0.2%, and about 7 µs a step in the air and 11 µs on the ground on Peter’s laptop. Crews fly 3.5 kt faster than the book on average. That number is an estimate: a [study of airline landings](https://hf.tc.faa.gov/people/andrew-cheng/2007-a-study-of-normal-operational-landing-performance/full_text.pdf) says they do, but not by how much.
 
 **Measured averages** from [OpenAP](https://github.com/junzis/openap) 2.6.2:
 

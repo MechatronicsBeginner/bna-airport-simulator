@@ -57,7 +57,9 @@ func watch(airframe: Airframe, pilot: Pilot, dt: float) -> void:
 			threshold_speed = airframe.airspeed
 		if not airframe.on_ground:
 			# The step that touches already slows the sinking, so remember the speed before it.
-			sink = airframe.velocity_down
+			# What counts for the gear is how fast wheels and runway come together, so its slope is part of it.
+			var speed_along: float = airframe.velocity_north * cos(runway.heading) + airframe.velocity_east * sin(runway.heading)
+			sink = airframe.velocity_down + runway.slope_at(pilot.wheels_along()) * speed_along
 			return
 		_touch(airframe, pilot)
 		return

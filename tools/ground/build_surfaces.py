@@ -7,6 +7,7 @@ Writes into GROUND_FOLDER:
   ground.png       one pixel a metre. Red: distance to the pavement edge, 0.1 m a step, over 128 is inside. Green: height of trees, 0.2 m a step
   pavement.json    outlines of all pavement
   pavement.glb     the pavement as a mesh on the measured heights
+  runway_heights.tsv  the same runway surfaces for the wheels, copied to data/airport
   markings.glb     painted lines, cut so that they lie exactly on that mesh
   fixtures.tsv     places of runway and taxiway lights
 """
@@ -233,6 +234,25 @@ class Strip:
     def place(self, along, across):
         return self.first + np.multiply.outer(along, self.ahead) + np.multiply.outer(across, self.right)
 
+    def at(self, along, across):
+        """Heights between the measured rows and lanes."""
+        row = np.clip(along / self.along[1], 0, len(self.along) - 1)
+        return nd.map_coordinates(self.up, [np.interp(across, self.ACROSS, np.arange(len(self.ACROSS))), row], order=1)
+
+    def meet(self, first):
+        """Where this runway crosses `first`, it takes over that surface and comes back to its own within 60 m."""
+        grid_a, grid_x = np.meshgrid(self.along, self.ACROSS, indexing="ij")
+        spots = self.place(grid_a.ravel(), grid_x.ravel()) - first.first
+        along, across = spots @ first.ahead, spots @ first.right
+        near_a, near_x = np.clip(along, 0, first.length), np.clip(across, first.ACROSS[0], first.ACROSS[-1])
+        away = np.hypot(along - near_a, across - near_x)
+        edge = first.place(np.zeros(1), np.zeros(1)) + near_a[:, None] * first.ahead + near_x[:, None] * first.right - self.first
+        gap = first.at(near_a, near_x) - self.at(edge @ self.ahead, np.clip(edge @ self.right, self.ACROSS[0], self.ACROSS[-1]))
+        fade = np.clip(1 - away / 60, 0, 1)
+        # inside the crossing it lies a little lower, so that only one of the two surfaces shows
+        under = np.where(away == 0, np.minimum(0.03, 0.01 * (first.ACROSS[-1] - np.abs(across))), 0)
+        self.up = self.up + (fade * fade * (3 - 2 * fade) * gap - under).reshape(grid_a.shape).T
+
     def mesh(self):
         grid_a, grid_x = np.meshgrid(self.along, self.ACROSS, indexing="ij")
         flat = self.place(grid_a.ravel(), grid_x.ravel())
@@ -282,7 +302,12 @@ def tile_of(points):
 
 
 def make_mesh():
-    strips = [Strip(name, a, b) for name, (a, b) in runways().items()]
+    # the runway with the instrument approaches keeps its shape at the crossing
+    strips = sorted((Strip(name, a, b) for name, (a, b) in runways().items()), key=lambda s: s.name != "20R/2L")
+    for k, strip in enumerate(strips):
+        for first in strips[:k]:
+            if strip.outline.intersects(first.outline):
+                strip.meet(first)
     model, surface = [], []
     taken = Polygon()
     for strip in strips:
@@ -297,6 +322,13 @@ def make_mesh():
         part.add("runway", body(flat, up), faces, uv=seen, normals=normal / np.linalg.norm(normal, axis=1)[:, None])
         model.append(part)
         surface.append((flat, up, faces))
+    with open(f"{GROUND}/runway_heights.tsv", "w") as file:
+        file.write("# Runway surfaces as drawn, metres above 599 ft: rows from the named end, columns by metres right of the centre line.\n")
+        file.write("# Made by tools/ground/build_surfaces.py; do not edit. Where two runways cross, the first one in this table counts.\n")
+        file.write("\t".join(["from", "along [m]"] + [f"{x:.2f} [m]" for x in Strip.ACROSS]) + "\n")
+        for strip in strips:
+            for along, lanes in zip(strip.along, strip.up.T + RAISE + 0.01):
+                file.write("\t".join([strip.name.split("/")[0], f"{along:.3f}"] + [f"{z:.3f}" for z in lanes]) + "\n")
     openings = [Polygon(p) for p in json.load(open(f"{GROUND}/openings.json"))]
     rest = unary_union(paving()).difference(unary_union([s.outline.buffer(-0.6, join_style="mitre") for s in strips] + openings))
     cells = []
