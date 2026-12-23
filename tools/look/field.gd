@@ -108,6 +108,8 @@ func _ready() -> void:
 		"blast_i40_back": [Vector3(-1690, 6, 2010), Vector3(-1632, 4.0, 1935), 50.0],
 		"blast_h6": [Vector3(1545, 2.5, 985), Vector3(1455, 1.5, 985), 50.0],
 		"blast_31": [Vector3(925, 2.5, -462), Vector3(980, 1.5, -505), 45.0],
+		"ramp": [Vector3(560, 1.8, 760), Vector3(660, 2.0, 800), 60.0],
+		"taxiway": [Vector3(-262, 4.5, 620), Vector3(-200, 0.0, 860), 60.0],
 		"garage": [Vector3(700, 60, 1000), Vector3(980, 8, 850), 50.0],
 	}
 	# from and to as east, metres above the airport's 599 ft and north: these look out beyond the near height map

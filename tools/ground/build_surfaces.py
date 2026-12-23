@@ -1,12 +1,16 @@
 """Finds the real edges of BNA's pavement in the aerial photo and makes the drawn ground from them.
 
-Run after build_photo.py, build_height.py, build_canopy.py and build_bridges.py: python build_surfaces.py GROUND_FOLDER REPOSITORY [outline photo map mesh markings fixtures]
-"outline" must run first, and "mesh" before "markings". The rest can run at the same time.
+Run after build_photo.py, build_height.py, build_canopy.py, build_bridges.py and build_tunnel.py:
+python build_surfaces.py GROUND_FOLDER REPOSITORY [outline grade photo map mesh markings fixtures]
+Needs shade.npz from build_shade.py. "outline" must run first, "grade" before "mesh", "photo" before "map", and "mesh" before "markings". The rest can run at the same time.
+What the photo of 2021 does not show yet comes from the FAA's chart (chart.json, made by read_chart.py) and from paving.json.
 Writes into GROUND_FOLDER:
-  photo_near.jpg   the photo without painted lines, parked aircraft and their shadows on the pavement
-  ground.png       one pixel a metre. Red: distance to the pavement edge, 0.1 m a step, over 128 is inside. Green: height of trees, 0.2 m a step
-  pavement.json    outlines of all pavement
-  pavement.glb     the pavement as a mesh on the measured heights
+  photo_near.jpg   the photo without painted lines, parked aircraft, roofs and their shadows on the pavement
+  ground.png       one pixel a metre. Red: distance to the pavement edge, 0.1 m a step, over 128 is inside. Green: height of trees, 0.2 m a step.
+                   Blue: share of concrete, the rest is asphalt
+  pavement.json    outlines of all pavement, and which parts are newer than the photo
+  pavement.glb     the pavement as a mesh on the measured heights. UV: place in the photo, UV2: lanes and slabs of the concrete
+  height_drive.r16 and assets/ground/height_near.r16  levelled where new pavement was built
   runway_heights.tsv  the same runway surfaces for the wheels, copied to data/airport
   markings.glb     painted lines, cut so that they lie exactly on that mesh
   fixtures.tsv     places of runway and taxiway lights
@@ -20,6 +24,8 @@ import numpy as np
 import shapely
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
+from scipy import sparse
+from scipy.sparse.linalg import spsolve
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 from skimage import measure
@@ -29,12 +35,15 @@ import meshes  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO = sys.argv[1], sys.argv[2]
-STAGES = sys.argv[3:] or ["outline", "photo", "map", "mesh", "markings", "fixtures"]
+STAGES = sys.argv[3:] or ["outline", "grade", "photo", "map", "mesh", "markings", "fixtures"]
 WEST, NORTH, SIZE = -3040.0, 2740.0, 6080.0
 # only the airfield is searched for pavement: east from, east to, north from, north to
 FIELD = (-1750.0, 1950.0, -2650.0, 2150.0)
 RAISE = 0.03
 CELL = 10.0
+SKIRT = 0.8  # metres that the edges of the pavement reach into the ground
+LANE, SLAB = 7.62, 6.096  # width and length of the concrete slabs: 25 by 20 ft, measured in the photo on 2R/20L, 13/31 and the terminal ramp
+HEADING = 17.6515  # of the lanes, unless paving.json says otherwise
 start = time.time()
 
 
@@ -53,6 +62,23 @@ def items(name):
 
 def ring(item):
     return np.array(item["points"]).reshape(-1, 2)
+
+
+def shape_of(item):
+    return Polygon(ring(item), [np.array(h).reshape(-1, 2) for h in item.get("holes", [])]).buffer(0)
+
+
+NOTES = json.load(open(f"{REPO}/tools/ground/paving.json"))
+
+
+def noted(kind):
+    """Shapes from paving.json."""
+    return [shape_of(p) for p in NOTES[kind]]
+
+
+def listed(shape, **more):
+    """A polygon as the .json files store it."""
+    return {**more, "points": [round(v, 2) for q in shape.exterior.coords[:-1] for v in q], "holes": [[round(v, 2) for q in h.coords[:-1] for v in q] for h in shape.interiors]}
 
 
 def runways():
@@ -91,6 +117,11 @@ def draw(shapes, size=None):
 def paving():
     """The outlines that the first stage wrote."""
     return [Polygon(ring(p), [np.array(h).reshape(-1, 2) for h in p["holes"]]) for p in json.load(open(f"{GROUND}/pavement.json"))["items"]]
+
+
+def newer(kind=None):
+    """Pavement that was built after the photo was taken: all of it, or only "concrete" or "asphalt"."""
+    return [shape_of(p) for p in json.load(open(f"{GROUND}/pavement.json"))["newer"] if kind in (None, p["kind"])]
 
 
 def make_outline():
@@ -132,52 +163,168 @@ def make_outline():
         # loops lie inside each other: lawns inside pavement, pavement inside lawns
         area = area.symmetric_difference(shape)
     area = unary_union([area.simplify(0.16)] + [s.buffer(0.3, join_style="mitre") for s in strips]).buffer(0)
-    parts = [p for p in getattr(area, "geoms", [area]) if p.area > 400]
-    json.dump({"about": "Outlines of BNA's pavement, traced from USGS aerial photos. Made by tools/ground/build_surfaces.py; do not edit.",
-               "items": [{"id": f"p{i + 1:03d}", "points": [round(v, 2) for q in p.exterior.coords[:-1] for v in q], "holes": [[round(v, 2) for q in h.coords[:-1] for v in q] for h in p.interiors]} for i, p in enumerate(parts)]},
+    # the chart is five years younger than the photo, and the search above did not look everywhere
+    chart = unary_union([shape_of(p) for p in json.load(open(f"{REPO}/tools/ground/chart.json"))["paving"]]).buffer(0.3)
+    window = shapely.box(FIELD[0], FIELD[2], FIELD[1], FIELD[3])
+    added = chart.intersection(window).difference(area).buffer(-1.5).buffer(1.6, join_style="mitre")
+    grown, late = [], []
+    ramps = unary_union(noted("ramps"))
+    for part in polygons(added):
+        if part.area < 40:
+            continue
+        grown.append(part)
+        spot = draw([part])
+        if grey[spot].mean() < 0.7 and part.area > 300:
+            late.append(listed(part, kind="concrete" if part.intersects(ramps) else "asphalt"))
+    rebuilt = [(p["kind"], shape_of(p).intersection(unary_union([area, chart]))) for p in NOTES["rebuilt"]]
+    late += [listed(p, kind=kind) for kind, shape in rebuilt for p in polygons(shape)]
+    say("from the chart", len(grown), "pieces", f"{sum(p.area for p in grown):.0f} square metres, newer than the photo", len(late))
+    area = unary_union([area] + grown + [shape for _, shape in rebuilt]).difference(unary_union(noted("unpaved")))
+    # ragged edges and slits that the photo leaves, and lawns that lie under a roof
+    area = area.buffer(1.2).buffer(-2.0).buffer(0.8).simplify(0.12)
+    houses = unary_union([shape_of(b) for b in items("buildings")])
+    covered = [Polygon(h) for part in polygons(area) for h in part.interiors]
+    area = unary_union([area] + [h for h in covered if h.intersection(houses).area > 0.5 * h.area])
+    area = unary_union([area] + [s.buffer(0.3, join_style="mitre") for s in strips]).buffer(0)
+    parts = [p for p in polygons(area) if p.area > 400]
+    json.dump({"about": "Outlines of BNA's pavement, traced from USGS aerial photos and from the FAA's airport diagram. Made by tools/ground/build_surfaces.py; do not edit.",
+               "items": [listed(p, id=f"p{i + 1:03d}") for i, p in enumerate(parts)], "newer": late},
               open(f"{GROUND}/pavement.json", "w"), separators=(",", ":"))
     say("outlines", len(parts), "pieces", sum(len(p.interiors) for p in parts), "lawns", f"{sum(p.area for p in parts) / 1e6:.2f} square km")
 
 
+FRESH = {"concrete": (196.0, 193.0, 182.0), "asphalt": (134.0, 138.0, 136.0)}  # colours for the photo where pavement is newer than it
+
+
+def shrink(picture, weights, quarter=4):
+    """Mean colour of blocks of pixels, counting only pixels with weight, and the share of those in each block."""
+    h, w = (n // quarter * quarter for n in weights.shape)
+    share = weights[:h, :w].reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3), dtype=np.float32)
+    colors = [(picture[:h, :w, k] * weights[:h, :w]).reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3), dtype=np.float32) / np.maximum(share, 1e-3) for k in range(3)]
+    return np.stack(colors, -1), share
+
+
+def spread(colors, known):
+    """Fills what is not known from the known colours around it, from the closest that suffice."""
+    out, done = colors * known[..., None], known.copy()
+    for reach in (2, 4, 8, 16, 32, 64, 128):
+        weight = nd.gaussian_filter(known.astype(np.float32), reach)
+        fill = ~done & (weight > 0.08)
+        if fill.any():
+            for k in range(3):
+                out[..., k][fill] = (nd.gaussian_filter(colors[..., k] * known, reach) / np.maximum(weight, 1e-6))[fill]
+            done |= fill
+    out[~done] = np.median(colors[known], axis=0)
+    return out
+
+
+def fold(value, length):
+    """A place on an endless line, mirrored back and forth into a piece of `length`."""
+    value = np.mod(value, 2 * length)
+    return np.where(value > length, 2 * length - value, value)
+
+
+CLEAN = {"concrete": ((540.0, 1085.0), 110.0, 90.0), "asphalt": ((235.0, -1640.0), 130.0, 90.0)}  # middle, length and width of clean pavement
+
+
+def stains(view, full, spots, kind, heading):
+    """The fine pattern of a clean piece of pavement, laid along the lanes at `spots` (rows and columns)."""
+    middle, long, wide = CLEAN[kind]
+    ahead, right = axes(heading)
+    place = np.c_[(spots[1] + left) / SCALE + WEST, NORTH - (spots[0] + top) / SCALE]
+    along, across = fold(place @ ahead, long) - long / 2, fold(place @ right, wide) - wide / 2
+    ahead, right = axes(HEADING)
+    source = np.array(middle) + along[:, None] * ahead + across[:, None] * right
+    at = [(NORTH - source[:, 1]) * SCALE - top, (source[:, 0] - WEST) * SCALE - left]
+    r0, r1, c0, c1 = int(at[0].min()) - 2, int(at[0].max()) + 3, int(at[1].min()) - 2, int(at[1].max()) + 3
+    rest = view[r0:r1, c0:c1].astype(np.float32) - full[r0:r1, c0:c1]
+    return np.stack([nd.map_coordinates(np.clip(rest[..., k], -14, 14), [at[0] - r0, at[1] - c0], order=1) for k in range(3)], -1)
+
+
+def axes(heading):
+    """Unit vectors along a heading and to its right, as east and north."""
+    ahead = np.array([np.sin(np.radians(heading)), np.cos(np.radians(heading))])
+    return ahead, np.array([ahead[1], -ahead[0]])
+
+
+def seen_by_scan(name):
+    """A map of build_shade.py over the airfield window, at the resolution of the photo."""
+    grid = np.load(f"{GROUND}/shade.npz")[name][int(NORTH - FIELD[3]):int(NORTH - FIELD[2]), int(FIELD[0] - WEST):int(FIELD[1] - WEST)]
+    rows_ = np.clip(((np.arange(bottom - top) + 0.5) / SCALE).astype(int), 0, grid.shape[0] - 1)
+    columns = np.clip(((np.arange(right - left) + 0.5) / SCALE).astype(int), 0, grid.shape[1] - 1)
+    return grid[rows_][:, columns]
+
+
+def enlarge(small, shape):
+    big = np.stack([nd.zoom(small[..., k], 4, order=1) for k in range(small.shape[-1])], -1)
+    return np.pad(big, ((0, shape[0] - big.shape[0]), (0, shape[1] - big.shape[1]), (0, 0)), mode="edge").astype(np.float32)
+
+
 def clean_photo():
-    # photo without paint, parked aircraft and their shadows
+    # photo without paint, roofs, parked aircraft and their shadows
     photo = np.asarray(Image.open(f"{GROUND}/near.jpg")).copy()
     view = photo[top:bottom, left:right]
     light, red, yellow = lab(view)
     mask = draw(paving())
-    quarter = 4
-    h, w = (view.shape[0] // quarter * quarter, view.shape[1] // quarter * quarter)
-    inside = nd.binary_erosion(mask, iterations=2)
-    weights = inside[:h, :w].reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3))
-    base = []
-    for k in range(3):
-        small_view = (view[:h, :w, k] * inside[:h, :w]).reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3)) / np.maximum(weights, 1e-3)
-        filled = np.where(weights > 0.5, small_view, np.nan)
-        index = nd.distance_transform_edt(np.isnan(filled), return_distances=False, return_indices=True)
-        base.append(nd.median_filter(filled[tuple(index)], size=13))
-    base = np.stack(base, -1)
-    full = np.stack([nd.zoom(base[..., k], quarter, order=1) for k in range(3)], -1)
-    full = np.pad(full, ((0, view.shape[0] - h), (0, view.shape[1] - w), (0, 0)), mode="edge")
-    base_light, base_red, base_yellow = lab(np.clip(full, 0, 255).astype(np.uint8))
     on_runway = draw([LineString([a, b]).buffer(15, cap_style="flat") for a, b in runways().values()])
-    bright, dark = light - base_light, base_light - light
-    odd = (bright > 5.5) | ((dark > 7) & ~on_runway) | (np.abs(red - base_red) > 5) | (yellow - base_yellow > 4)
-    odd = nd.binary_dilation(odd & inside, iterations=2)
-    blend = np.clip(nd.gaussian_filter(odd.astype(np.float32), 1.2) * 1.6, 0, 1)[..., None]
+    wide_runway = draw([LineString([a, b]).buffer(26, cap_style="flat") for a, b in runways().values()])
+    roofs = draw([Polygon(ring(b)).buffer(2.5) for b in items("buildings")])
+    ramps = draw(noted("ramps")) & mask
+    hidden = (seen_by_scan("shade") > 0) | (seen_by_scan("tall") > 4)
+    hidden = nd.binary_dilation(nd.binary_opening(hidden, iterations=1), iterations=3) & ~wide_runway
+    fresh = {kind: draw([p.buffer(0.4) for p in newer(kind)]) & mask for kind in FRESH}
+    unknown = roofs | hidden | fresh["concrete"] | fresh["asphalt"]
+    inside = nd.binary_erosion(mask, iterations=2) & ~unknown
+    small_view, share = shrink(view, inside)
+    small_ramps = ramps[::4, ::4][:share.shape[0], :share.shape[1]]
+
+    def ground_color(known):
+        """The colour of the bare pavement, for blocks of 4 pixels. Ramps take it from their own concrete, not from the asphalt beside them."""
+        found = []
+        for own in (known, known & small_ramps):
+            filled = spread(small_view, own)
+            found.append(np.stack([nd.median_filter(filled[..., k], size=13) for k in range(3)], -1))
+        return np.where((small_ramps & (nd.gaussian_filter((known & small_ramps).astype(np.float32), 5) < 0.75))[..., None], found[1], found[0])
+
+    # the second round leaves out what the first one found to be no pavement
+    base = ground_color(share > 0.5)
+    small_light, small_red, small_yellow = lab(np.clip(small_view, 0, 255).astype(np.uint8))
+    base_light, base_red, base_yellow = lab(np.clip(base, 0, 255).astype(np.uint8))
+    strange = (np.abs(small_light - base_light) > 6) | (np.abs(small_red - base_red) > 4) | (np.abs(small_yellow - base_yellow) > 4)
+    base = ground_color((share > 0.5) & ~(nd.binary_dilation(strange, iterations=2) & small_ramps))
+    full = enlarge(base, view.shape)
+    for kind, color in FRESH.items():
+        full[fresh[kind]] = color
+    levels = enlarge(np.stack(lab(np.clip(base, 0, 255).astype(np.uint8)), -1), view.shape)
+    bright, dark = light - levels[..., 0], levels[..., 0] - light
+    odd = (bright > 5.5) | ((dark > 7) & ~on_runway) | (np.abs(red - levels[..., 1]) > 5) | (yellow - levels[..., 2] > 4)
+    odd = nd.binary_dilation(odd & nd.binary_erosion(mask, iterations=1), iterations=2)
+    blend = np.clip(nd.gaussian_filter(odd.astype(np.float32), 1.2) * 1.6, 0, 1)
+    blend[unknown & mask] = 1.0
+    blend = blend[..., None]
     # on the runways the dark rubber must stay, so paint there takes the colour of what lies beside it
     rubber = np.stack([nd.grey_opening(nd.median_filter(view[..., k], 3), size=(21, 21)) for k in range(3)], -1).astype(np.float32)
     replacement = np.where(on_runway[..., None], rubber + 6, full)
     # the threshold bars are too dense for that: take the bare strip between bars and numbers
     for end in rows("runways"):
-        heading, shift = np.radians(float(end["heading [deg]"])), float(end["displaced [m]"])
-        ahead = np.array([np.sin(heading), np.cos(heading)])
+        heading, shift = float(end["heading [deg]"]), float(end["displaced [m]"])
+        ahead, _ = axes(heading)
         first = np.array([float(end["east [m]"]), float(end["north [m]"])]) + ahead * shift
         bare = draw([LineString([first + ahead * 54.5, first + ahead * 62]).buffer(20, cap_style="flat")])
         bars = draw([LineString([first - ahead * 2, first + ahead * 54.5]).buffer(23.5, cap_style="flat")])
         replacement[bars] = np.median(view[bare], axis=0)
         blend[bars] = 1.0
     grain = nd.gaussian_filter(np.random.default_rng(1).normal(0, 1, view.shape[:2]), 0.7)[..., None] * 3.0
-    view[:] = np.clip(view * (1 - blend) + (replacement + grain) * blend, 0, 255).astype(np.uint8)
+    replacement += grain
+    # large repaired areas would look flat, so they borrow the pattern of clean pavement
+    turned = draw([shape_of(p) for p in NOTES["lanes"]])
+    patterned = (blend[..., 0] > 0.02) & mask & ~wide_runway
+    concrete = ramps | fresh["concrete"]
+    for kind, where in (("concrete", concrete), ("asphalt", ~concrete)):
+        for heading, side in ((HEADING, ~turned), (133.3094, turned)):
+            spots = np.nonzero(patterned & where & side)
+            replacement[spots] += stains(view, full, spots, kind, heading)
+    view[:] = np.clip(view * (1 - blend) + replacement * blend, 0, 255).astype(np.uint8)
     Image.fromarray(photo).save(f"{GROUND}/photo_near.jpg", quality=92)
     say("clean photo", f"{blend.mean():.1%} repainted")
 
@@ -199,8 +346,35 @@ def make_map():
     distance = distance.reshape(n, 2, n, 2).mean((1, 3))
     trees = np.fromfile(f"{GROUND}/canopy_near.r8", np.uint8).reshape(n, n)
     trees = np.where(distance > -4, 0, trees)
-    Image.fromarray(np.stack([np.clip(128 + distance * 10, 0, 255), np.clip(trees * 5.0, 0, 255), np.zeros((n, n))], -1).astype(np.uint8)).save(f"{GROUND}/ground.png")
+    Image.fromarray(np.stack([np.clip(128 + distance * 10, 0, 255), np.clip(trees * 5.0, 0, 255), concrete_map(distance > 0)], -1).astype(np.uint8)).save(f"{GROUND}/ground.png")
     say("ground map")
+
+
+def concrete_map(paved):
+    """Where the pavement is concrete, 0 to 255 for each metre. In the photo concrete is warm grey and asphalt bluish."""
+    n = int(SIZE)
+    photo = np.asarray(Image.open(f"{GROUND}/photo_near.jpg").resize((n, n), Image.BOX)).astype(np.float32)
+    known = nd.binary_erosion(paved, iterations=2).astype(np.float32)
+    # over a few metres, and red minus blue weighed by the brightness, as rubber on concrete is darker but no less warm
+    mean = [nd.gaussian_filter(photo[..., k] * known, 2.5) / np.maximum(nd.gaussian_filter(known, 2.5), 1e-3) for k in range(3)]
+    warm = (mean[0] - mean[2]) / np.maximum(mean[1], 20.0)
+    # the eastern strip of the photo is cooler, but asphalt is never that bright
+    concrete = ((warm > 0.028) | (mean[1] > 184)) & (nd.gaussian_filter(known, 2.5) > 0.05)
+    # patches under 400 square metres are stains
+    for value in (True, False):
+        labels, count = nd.label((concrete == value) & (paved if value else np.ones_like(paved)))
+        sizes = np.bincount(labels.ravel(), minlength=count + 1)
+        sizes[0] = 400
+        concrete[(sizes < 400)[labels]] = not value
+    canvas = Image.fromarray((concrete * 255).astype(np.uint8))
+    pen = ImageDraw.Draw(canvas)
+    # all four runways are concrete, also where rubber hides it
+    strips = [LineString([a, b]).buffer(22.86, cap_style="flat") for a, b in runways().values()]
+    for value, shapes in ((0, newer("asphalt")), (255, newer("concrete") + strips)):
+        for shape in shapes:
+            pen.polygon([(e - WEST, NORTH - y) for e, y in shape.exterior.coords], fill=value)
+    say("concrete", f"{(concrete & paved).sum() / max(paved.sum(), 1):.0%} of the pavement")
+    return np.asarray(canvas)
 
 
 GRID = json.load(open(f"{GROUND}/height_near.json"))
@@ -209,6 +383,56 @@ HEIGHTS = np.fromfile(f"{GROUND}/height_drive.r16", "<u2").reshape(GRID["count"]
 
 def height(points):
     return nd.map_coordinates(HEIGHTS, [(GRID["north"] - points[:, 1]) / GRID["step"], (points[:, 0] - GRID["west"]) / GRID["step"]], order=1)
+
+
+def on_grid(shape, box):
+    """Which nodes of the height grid lie in a shape, for the rows and columns of `box`."""
+    r0, r1, c0, c1 = box
+    ee, nn = np.meshgrid(GRID["west"] + np.arange(c0, c1) * GRID["step"], GRID["north"] - np.arange(r0, r1) * GRID["step"])
+    shapely.prepare(shape)
+    return shapely.contains_xy(shape, ee, nn)
+
+
+def grade():
+    """Levels the ground under pavement that is newer than the height survey. It leaves the older pavement around it without a kink
+    and meets the grass within `apron` metres."""
+    apron = 16.0
+    late = unary_union([p.buffer(2.0) for p in newer()])
+    firm = unary_union(paving()).difference(late)
+    drawn_file = f"{REPO}/assets/ground/height_near.r16"
+    drawn = np.fromfile(drawn_file, "<u2").reshape(GRID["count"], -1)
+    step = GRID["step"]
+    for part in polygons(late.buffer(apron)):
+        e0, n0, e1, n1 = part.bounds
+        r0, r1 = int((GRID["north"] - n1) / step) - 3, int((GRID["north"] - n0) / step) + 4
+        c0, c1 = int((e0 - GRID["west"]) / step) - 3, int((e1 - GRID["west"]) / step) + 4
+        window = (r0, r1, c0, c1)
+        built, old = on_grid(late.intersection(part), window), on_grid(firm, window)
+        free = on_grid(part, window) & (~old | built)
+        before = HEIGHTS[r0:r1, c0:c1].copy()
+        away = nd.distance_transform_edt(~built) * step / apron
+        number = np.full(free.shape, -1)
+        number[free] = np.arange(free.sum())
+        # as smooth as it goes: the second differences of all points that touch a free one shall vanish
+        touched = nd.binary_dilation(free)
+        rows_, columns, values, given = [], [], [], np.zeros(touched.sum())
+        for (dr, dc), weight in (((0, 0), 4.0), ((1, 0), -1.0), ((-1, 0), -1.0), ((0, 1), -1.0), ((0, -1), -1.0)):
+            r, c = np.nonzero(touched)
+            other, known = number[r + dr, c + dc], before[r + dr, c + dc]
+            rows_.append(np.nonzero(other >= 0)[0])
+            columns.append(other[other >= 0])
+            values.append(np.full((other >= 0).sum(), weight))
+            given -= np.where(other < 0, weight * known, 0.0)
+        smooth = sparse.csr_matrix((np.concatenate(values), (np.concatenate(rows_), np.concatenate(columns))), shape=(len(given), free.sum()))
+        pull = np.where(built, 2e-4, 2e-3 + np.clip(away, 0, 1) ** 3)[free]
+        level = spsolve((smooth.T @ smooth + sparse.diags(pull)).tocsc(), smooth.T @ given + pull * before[free])
+        change = np.zeros(free.shape)
+        change[free] = level - before[free]
+        HEIGHTS[r0:r1, c0:c1] += change
+        drawn[r0:r1, c0:c1] = np.round((drawn[r0:r1, c0:c1] * GRID["scale"] + change) / GRID["scale"]).astype(np.uint16)
+        say("levelled", f"{built.sum() * step * step:.0f} square metres at {part.centroid.x:.0f}, {part.centroid.y:.0f}: up to {np.abs(change).max():.2f} m")
+    np.round((HEIGHTS - GRID["offset"]) / GRID["scale"]).astype("<u2").tofile(f"{GROUND}/height_drive.r16")
+    drawn.astype("<u2").tofile(drawn_file)
 
 
 class Strip:
@@ -262,7 +486,8 @@ class Strip:
         slope_a = np.gradient(self.up.T, self.along, axis=0).ravel()
         slope_x = np.gradient(self.up.T, self.ACROSS, axis=1).ravel()
         slope = np.multiply.outer(slope_a, self.ahead) + np.multiply.outer(slope_x, self.right)
-        return flat, self.up.T.ravel() + RAISE + 0.01, faces, slope, self.place(grid_a.ravel(), inner)
+        slabs = np.c_[grid_x.ravel() / LANE, grid_a.ravel() / SLAB]
+        return flat, self.up.T.ravel() + RAISE + 0.01, faces, slope, self.place(grid_a.ravel(), inner), slabs
 
 
 def quads(rows_count, columns):
@@ -301,6 +526,52 @@ def tile_of(points):
     return int(np.floor(points[:, 0].mean() / 500)), int(np.floor(points[:, 1].mean() / 500))
 
 
+def squares_of(area):
+    """An area cut along a grid of CELL metres, so that it can follow the ground."""
+    out = []
+    for part in polygons(area):
+        e0, n0, e1, n1 = part.bounds
+        ee, nn = (q.ravel() for q in np.meshgrid(np.arange(np.floor(e0 / CELL), np.ceil(e1 / CELL)) * CELL, np.arange(np.floor(n0 / CELL), np.ceil(n1 / CELL)) * CELL))
+        squares = shapely.box(ee, nn, ee + CELL, nn + CELL)
+        shapely.prepare(part)
+        whole = shapely.contains_properly(part, squares)
+        edge = ~whole & shapely.intersects(part, squares)
+        out += list(squares[whole]) + [g for piece in shapely.intersection(part, squares[edge]) for g in polygons(piece)]
+    return out
+
+
+def slab_place(flat, heading, middle):
+    """Which lane and which slab of it a point lies in, counted from a whole slab near `middle` so that the numbers stay small."""
+    out = np.zeros((len(flat), 2))
+    for h in np.unique(heading):
+        own = heading == h
+        ahead, right = axes(h)
+        start_at = np.round([middle @ right / LANE, middle @ ahead / SLAB])
+        out[own] = np.c_[flat[own] @ right / LANE, flat[own] @ ahead / SLAB] - start_at
+    return out
+
+
+def skirt(part, flat, up, slabs, faces, rim):
+    """Closes the gap between the rim of the pavement and ground that is drawn coarser."""
+    sides = np.vstack([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    _, first, count = np.unique(np.sort(sides, axis=1), axis=0, return_index=True, return_counts=True)
+    sides = sides[first[count == 1]]
+    middle = shapely.points((flat[sides[:, 0]] + flat[sides[:, 1]]) / 2)
+    sides = sides[shapely.dwithin(rim, middle, 0.02)]
+    a, b = sides[:, 0], sides[:, 1]
+    n = len(sides)
+    if n == 0:
+        return
+    out = np.c_[(flat[b] - flat[a])[:, 1], -(flat[b] - flat[a])[:, 0]]
+    out /= np.maximum(np.hypot(*out.T), 1e-9)[:, None]
+    corners = np.concatenate([a, b, a, b])
+    levels = np.concatenate([up[a], up[b], up[a] - SKIRT, up[b] - SKIRT])
+    k = np.arange(n)
+    walls = np.vstack([np.c_[k, k + 2 * n, k + n], np.c_[k + n, k + 2 * n, k + 3 * n]])
+    normal = np.tile(np.c_[-out[:, 1], np.zeros(n), -out[:, 0]], (4, 1))
+    part.add("pavement", body(flat[corners], levels), walls, uv=flat[corners], normals=normal, uv2=slabs[corners])
+
+
 def make_mesh():
     # the runway with the instrument approaches keeps its shape at the crossing
     strips = sorted((Strip(name, a, b) for name, (a, b) in runways().items()), key=lambda s: s.name != "20R/2L")
@@ -311,7 +582,7 @@ def make_mesh():
     model, surface = [], []
     taken = Polygon()
     for strip in strips:
-        flat, up, faces, slope, seen = strip.mesh()
+        flat, up, faces, slope, seen, slabs = strip.mesh()
         faces = upward(flat, faces)
         # where two runways cross, the first one keeps the crossing
         middle = shapely.points(flat[faces].mean(1))
@@ -319,7 +590,7 @@ def make_mesh():
         taken = taken.union(strip.outline)
         normal = np.c_[slope[:, 1], np.ones(len(flat)), slope[:, 0]]
         part = meshes.Part("runway_" + strip.name.replace("/", "_"), (-(strip.first[1]), 0, -(strip.first[0])))
-        part.add("runway", body(flat, up), faces, uv=seen, normals=normal / np.linalg.norm(normal, axis=1)[:, None])
+        part.add("runway", body(flat, up), faces, uv=seen, normals=normal / np.linalg.norm(normal, axis=1)[:, None], uv2=slabs)
         model.append(part)
         surface.append((flat, up, faces))
     with open(f"{GROUND}/runway_heights.tsv", "w") as file:
@@ -330,33 +601,36 @@ def make_mesh():
             for along, lanes in zip(strip.along, strip.up.T + RAISE + 0.01):
                 file.write("\t".join([strip.name.split("/")[0], f"{along:.3f}"] + [f"{z:.3f}" for z in lanes]) + "\n")
     openings = [Polygon(p) for p in json.load(open(f"{GROUND}/openings.json"))]
-    rest = unary_union(paving()).difference(unary_union([s.outline.buffer(-0.6, join_style="mitre") for s in strips] + openings))
-    cells = []
-    for part in polygons(rest):
-        e0, n0, e1, n1 = part.bounds
-        ee, nn = (q.ravel() for q in np.meshgrid(np.arange(np.floor(e0 / CELL), np.ceil(e1 / CELL)) * CELL, np.arange(np.floor(n0 / CELL), np.ceil(n1 / CELL)) * CELL))
-        squares = shapely.box(ee, nn, ee + CELL, nn + CELL)
-        shapely.prepare(part)
-        whole = shapely.contains_properly(part, squares)
-        edge = ~whole & shapely.intersects(part, squares)
-        cells += list(squares[whole]) + [g for piece in shapely.intersection(part, squares[edge]) for g in polygons(piece)]
+    whole_area = unary_union(paving() + [s.outline for s in strips]).difference(unary_union(openings))
+    rest = whole_area.difference(unary_union([s.outline.buffer(-0.6, join_style="mitre") for s in strips]))
+    # places where the lanes of the concrete run another way
+    lanes = [(p["heading [deg]"], shape_of(p)) for p in NOTES["lanes"]]
+    turned = unary_union([shape for _, shape in lanes])
+    cells = [(HEADING, cell) for cell in squares_of(rest.difference(turned))]
+    for heading in sorted({h for h, _ in lanes}):
+        cells += [(heading, cell) for cell in squares_of(rest.intersection(unary_union([shape for h, shape in lanes if h == heading])))]
+    rim = whole_area.boundary
+    shapely.prepare(rim)
     tiles = {}
-    for cell in cells:
+    for heading, cell in cells:
         corners, faces = cut(cell)
         points, triangles = tiles.setdefault(tile_of(corners), ([], []))
         triangles.append((faces, len(corners)))
-        points.append(corners)
+        points.append(np.c_[corners, np.full(len(corners), heading)])
     for (i, j), (points, triangles) in sorted(tiles.items()):
         flat, starts = np.vstack(points), np.cumsum([0] + [n for _, n in triangles])
         faces = np.vstack([f + s for (f, _), s in zip(triangles, starts)])
         flat, back = np.unique(np.round(flat, 4), axis=0, return_inverse=True)
+        flat, heading = flat[:, :2], flat[:, 2]
         faces = back.ravel()[faces]
         faces = upward(flat, faces[(faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 0] != faces[:, 2])])
         up = height(flat) + RAISE
         slope = np.c_[height(flat + [2, 0]) - height(flat - [2, 0]), height(flat + [0, 2]) - height(flat - [0, 2])] / 4
         normal = np.c_[slope[:, 1], np.ones(len(flat)), slope[:, 0]]
+        slabs = slab_place(flat, heading, np.array([i + 0.5, j + 0.5]) * 500)
         part = meshes.Part(f"pavement_{i}_{j}", (-(j + 0.5) * 500, 0, -(i + 0.5) * 500))
-        part.add("pavement", body(flat, up), faces, uv=flat, normals=normal / np.linalg.norm(normal, axis=1)[:, None])
+        part.add("pavement", body(flat, up), faces, uv=flat, normals=normal / np.linalg.norm(normal, axis=1)[:, None], uv2=slabs)
+        skirt(part, flat, up, slabs, faces, rim)
         model.append(part)
         surface.append((flat, up, faces))
     count = meshes.write_glb(f"{GROUND}/pavement.glb", model, {})
@@ -420,10 +694,10 @@ HOLD = 86.5  # metres from the middle of the runway to the hold lines, measured 
 
 
 def hold_lines():
-    """Where taxiways meet a runway: the line across the taxiway, and the side (1 or -1) on which the runway lies."""
+    """Where taxiways meet a runway: the side (1 or -1) on which the runway lies, the line across the taxiway, and what the red sign there says."""
     area = unary_union(paving())
     found = []
-    for a, b in runways().values():
+    for name, (a, b) in runways().items():
         length = np.hypot(*(b - a))
         ahead = (b - a) / length
         right = np.array([ahead[1], -ahead[0]])
@@ -449,8 +723,88 @@ def hold_lines():
                     ends = np.array(piece.coords)
                     normal = np.array([-(ends[-1] - ends[0])[1], (ends[-1] - ends[0])[0]])
                     to_runway = 1 if normal @ (-right * side) > 0 else -1
-                    found.append((to_runway, LineString([ends[0], ends[-1]])))
+                    # the end named first has its threshold to the left of who waits there
+                    found.append((to_runway, LineString([ends[0], ends[-1]]), "-".join(name.split("/")[::side])))
     return found
+
+
+def rounded(points):
+    """A line with its corners cut off three times."""
+    for _ in range(3):
+        a, b = points[:-1], points[1:]
+        points = np.vstack([points[:1], np.stack([a * 0.75 + b * 0.25, a * 0.25 + b * 0.75], 1).reshape(-1, 2), points[-1:]])
+    return points
+
+
+def written(text, height, place, up):
+    """Letters as shapes, `height` metres tall, with the middle of their lower edge at `place`. `up` is the way they point."""
+    f, right = height / 60.0, np.array([up[1], -up[0]])
+    out, x = [], 0.0
+    for sign in text:
+        wide = 12.0 if sign == "-" else 20.0
+        strokes = [[(1, 30), (11, 30)]] if sign == "-" else GLYPHS[sign]
+        for stroke in strokes:
+            shape = LineString(stroke).buffer(3.0, cap_style="flat", join_style="round").intersection(shapely.box(0, 0, wide, 60))
+            out.append((shape, x))
+        x += wide + 8.0
+    middle = (x - 8.0) / 2
+    return [shapely.transform(shape, lambda p, x=x: place + np.multiply.outer((p[:, 0] + x - middle) * f, right) + np.multiply.outer(p[:, 1] * f, up)) for shape, x in out], middle * f
+
+
+def warnings(across, towards, name, centres):
+    """What tells a pilot that a runway is near: broken lines beside the last 150 ft of the centre line, and the name of the runway
+    in white on red beside it (FAA AC 150/5340-1M)."""
+    out = {"yellow": [], "red": [], "white": [], "black": []}
+    crossings = [(line, line.intersection(across)) for line in centres if line.intersects(across)]
+    hits = [(line, hit if hit.geom_type == "Point" else hit.centroid) for line, hit in crossings if hit.geom_type in ("Point", "MultiPoint")]
+    if not hits:
+        return out
+    line, hit = min(hits, key=lambda q: q[1].distance(across.centroid))
+    d = line.project(hit)
+    ahead = np.array(line.interpolate(min(d + 1, line.length)).coords[0]) - np.array(line.interpolate(max(d - 1, 0)).coords[0])
+    back = -1.0 if ahead @ towards > 0 else 1.0
+    for side in (-0.3048, 0.3048):
+        for k in range(12):
+            piece = [np.array(line.interpolate(np.clip(d + back * v, 0, line.length)).coords[0]) for v in (1.6 + k * 3.6576, 1.6 + k * 3.6576 + 2.7432)]
+            way = piece[1] - piece[0]
+            if np.hypot(*way) < 2.0:
+                continue
+            shift = np.array([way[1], -way[0]]) / np.hypot(*way) * side
+            out["yellow"].append(LineString([piece[0] + shift, piece[1] + shift]).buffer(0.0762, cap_style="flat"))
+            out["black"].append(LineString([piece[0] + shift, piece[1] + shift]).buffer(0.1524, cap_style="flat"))
+    # the letters are 9 ft tall and stand 3 ft before the line, to the left of the centre line
+    tall, left_of = 2.7432, np.array([-towards[1], towards[0]])
+    foot = np.array(hit.coords[0]) - towards * (1.4 + 0.9144 + 0.3048 + tall)
+    _, half = written(name, tall, foot, towards)
+    middle = foot + left_of * (half + 0.3048 + 0.9144)
+    letters, half = written(name, tall, middle, towards)
+    field = shapely.transform(shapely.box(-half - 0.3048, -0.3048, half + 0.3048, tall + 0.3048), lambda p: middle - np.multiply.outer(p[:, 0], left_of) + np.multiply.outer(p[:, 1], towards))
+    if across.length / 2 > 2 * half + 1.6:
+        out["red"].append(field)
+        out["black"].append(field.buffer(0.15, join_style="mitre"))
+        out["white"] += letters
+    return out
+
+
+def stand_paint(free):
+    """Yellow lines that lead aircraft to their gates, with a bar where the nose wheel of a 737 stops."""
+    out = {"yellow": [], "black": []}
+    stands = [line.rstrip("\n").split("\t") for line in open(f"{REPO}/assets/buildings/stands.tsv") if not line.startswith("#")][1:]
+    taxilanes = unary_union([LineString(ring(t)) for t in items("taxiways")])
+    for _, east, north, heading in stands:
+        ahead, right = axes(float(heading))
+        wall = np.array([float(east), float(north)])
+        stop = wall - ahead * 13.8
+        # as far as the taxilane behind the stand, at most 75 m
+        line = LineString([stop + ahead * 1.0, wall - ahead * 75.0])
+        hits = [stop_at for stop_at in shapely.get_parts(line.intersection(taxilanes)) if stop_at.geom_type == "Point"]
+        if hits:
+            line = LineString([line.coords[0], min(hits, key=lambda h: h.distance(shapely.Point(stop))).coords[0]])
+        bar = LineString([stop - right * 0.6, stop + right * 0.6])
+        for shape, wide in ((line, 0.0762), (bar, 0.10)):
+            out["yellow"].append(shape.buffer(wide, cap_style="flat").intersection(free))
+            out["black"].append(shape.buffer(wide + 0.0762, cap_style="square").intersection(free))
+    return out
 
 
 def make_fixtures():
@@ -489,7 +843,7 @@ def make_fixtures():
 def make_markings():
     triangles = np.load(f"{GROUND}/pavement_triangles.npy").astype(float)
     tree = shapely.STRtree(shapely.polygons(triangles[..., :2]))
-    paint = {"white": [], "yellow": [], "black": []}
+    paint = {"white": [], "yellow": [], "black": [], "red": []}
     info = {r["end"]: r for r in rows("runways")}
     crossing = Polygon()
     for name, (a, b) in runways().items():
@@ -523,11 +877,14 @@ def make_markings():
                         paint["yellow"].append(put(line.intersection(shapely.box(-46, -22, -1, 22))))
         crossing = crossing.union(LineString([a, b]).buffer(22.86, cap_style="flat"))
     all_paving = unary_union(paving())
-    for taxiway in items("taxiways"):
-        line = LineString(ring(taxiway))
+    centres = [LineString(ring(t)) for t in items("taxiways")]
+    for line in centres + [LineString(rounded(ring(t))) for t in NOTES["centre_lines"]]:
         paint["yellow"].append(line.buffer(0.15, cap_style="flat").intersection(all_paving).difference(crossing))
         paint["black"].append(line.buffer(0.30, cap_style="flat").intersection(all_paving).difference(crossing))
-    for line, across in hold_lines():
+    walls = unary_union([shape_of(b) for b in items("buildings")]).buffer(1.0)
+    for colour, shapes in stand_paint(all_paving.difference(unary_union([crossing, walls]))).items():
+        paint[colour] += shapes
+    for line, across, name in hold_lines():
         field = across.buffer(1.4, cap_style="flat").intersection(all_paving)
         paint["black"].append(field)
         ahead = np.array(across.coords[1]) - np.array(across.coords[0])
@@ -540,8 +897,12 @@ def make_markings():
             if k >= 2:
                 stroke = unary_union([LineString([stroke.interpolate(d), stroke.interpolate(min(d + 0.9144, stroke.length))]) for d in np.arange(0, stroke.length, 1.8288)])
             paint["yellow"].append(stroke.buffer(0.1524, cap_style="flat").intersection(field))
+        for colour, shapes in warnings(across, towards, name, centres).items():
+            paint[colour] += [shape.intersection(all_paving) for shape in shapes]
     model = []
-    for color, lift in (("black", 0.006), ("yellow", 0.010), ("white", 0.010)):
+    red = unary_union(paint["red"])
+    paint["yellow"] = [shape.difference(red) for shape in paint["yellow"]]
+    for color, lift in (("black", 0.006), ("yellow", 0.010), ("red", 0.010), ("white", 0.014)):
         shape = unary_union([p for q in paint[color] for p in polygons(q)])
         pieces = polygons(shape)
         which, index = tree.query(pieces, predicate="intersects")
@@ -569,4 +930,4 @@ def make_markings():
 
 if __name__ == "__main__":
     for stage in STAGES:
-        {"outline": make_outline, "photo": clean_photo, "map": make_map, "mesh": make_mesh, "markings": make_markings, "fixtures": make_fixtures}[stage]()
+        {"outline": make_outline, "grade": grade, "photo": clean_photo, "map": make_map, "mesh": make_mesh, "markings": make_markings, "fixtures": make_fixtures}[stage]()

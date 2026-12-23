@@ -14,8 +14,9 @@ class Part:
 
     def __init__(self, name, pivot=(0, 0, 0), parent=None):
         self.name, self.pivot, self.parent, self.surfaces = name, np.array(pivot, float), parent, {}
+        self.second = {}  # a second set of picture coordinates, for materials that have one on every sheet
 
-    def add(self, material, points, faces, uv=None, normals=None, crease=None):
+    def add(self, material, points, faces, uv=None, normals=None, crease=None, uv2=None):
         points = np.asarray(points, float)
         faces = np.asarray(faces, int)
         a, b, c = points[faces[:, 0]], points[faces[:, 1]], points[faces[:, 2]]
@@ -26,6 +27,8 @@ class Part:
             normals = smooth_normals(points, faces)
         uv = np.zeros((len(points), 2)) if uv is None else np.asarray(uv, float)
         self.surfaces.setdefault(material, []).append((points, normals, uv, faces))
+        if uv2 is not None:
+            self.second.setdefault(material, []).append(np.asarray(uv2, float))
 
     def grid(self, material, points, uv=None, flip=False, normals=None):
         """A sheet from an array of rows x columns x 3."""
@@ -188,11 +191,12 @@ def write_glb(path, parts, materials):
                 uv.append(t)
                 f.append(faces + base)
                 base += len(p)
+            second = {"TEXCOORD_1": store(np.vstack(part.second[material]).astype(np.float32), "VEC2", 34962)} if material in part.second else {}
             primitives.append({
                 "attributes": {
                     "POSITION": store(to_godot(np.vstack(v)).astype(np.float32), "VEC3", 34962),
                     "NORMAL": store(to_godot(np.vstack(n)).astype(np.float32), "VEC3", 34962),
-                    "TEXCOORD_0": store(np.vstack(uv).astype(np.float32), "VEC2", 34962),
+                    "TEXCOORD_0": store(np.vstack(uv).astype(np.float32), "VEC2", 34962), **second,
                 },
                 "indices": store(np.vstack(f).astype(np.uint32).ravel(), "SCALAR", 34963),
                 "material": names.index(material),

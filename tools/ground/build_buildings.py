@@ -1,7 +1,7 @@
 """Builds BNA's buildings, jet bridges and apron light masts from the map outlines.
 
-Run: python build_buildings.py GROUND_FOLDER REPOSITORY
-Reads the aerial photo and the ground heights, writes assets/buildings/buildings.glb.
+Run: python build_buildings.py GROUND_FOLDER REPOSITORY SCAN_FOLDER
+Reads the aerial photo, the ground heights, the laser scan (scan.py) and the FAA's chart (read_chart.py), writes assets/buildings/buildings.glb.
 
 Vertex data, read by world/buildings/*.gdshader:
   wall   UV = metres along the wall, metres above the floor; UV2 = wall length, building number * 16 + style; COLOR = paint
@@ -9,7 +9,6 @@ Vertex data, read by world/buildings/*.gdshader:
   metal  UV = metres along, metres above; UV2 = rib period (0 is smooth), finish (0 paint, 1 glass, 2 rubber); COLOR = paint
 """
 import json
-import pickle
 import struct
 import sys
 import time
@@ -25,13 +24,11 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
-# the laser scan and the FAA's airport diagram of October 2026, read from the cloud workspace
-SCAN_TOOLS, CHART = "/tmp/work/v2", "/tmp/work/faa/ground.pkl"
-sys.path.append(SCAN_TOOLS)
-from points import points as scan_points  # noqa: E402
+sys.path.append(__file__.rsplit("/", 1)[0])
+from scan import Scan  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
-GROUND, REPO = sys.argv[1], sys.argv[2]
+GROUND, REPO, SCAN = sys.argv[1], sys.argv[2], Scan(sys.argv[3])
 RADIUS = 3000.0
 TERMINAL_AREA = (450.0, 150.0, 1150.0, 1300.0)  # east from, north from, east to, north to
 # the middle of b3104 is the tall check-in hall, the rest of it are the two-storey concourses
@@ -69,7 +66,7 @@ def say(*words):
 
 
 GRID = json.load(open(f"{GROUND}/height_near.json"))
-HEIGHTS = np.fromfile(f"{GROUND}/height_near.r16", "<u2").reshape(GRID["count"], -1) * GRID["scale"] + GRID["offset"]
+HEIGHTS = np.fromfile(f"{GROUND}/height_drive.r16", "<u2").reshape(GRID["count"], -1) * GRID["scale"] + GRID["offset"]
 
 
 def ground(points):
@@ -380,7 +377,7 @@ def roof_levels(shape, floor, most=10):
     low, high = np.floor(local.min(0)), np.ceil(local.max(0))
     columns, rows = (high - low).astype(int) + 1
     e0, n0, e1, n1 = shape.bounds
-    east, north, z, kind, _ = scan_points(e0, e1, n0, n1)
+    east, north, z, kind, _ = SCAN.points(e0, e1, n0, n1)
     keep = (kind != 7) & (kind != 18) & (z - floor > 2.0) & (z - floor < 70.0)
     cell = np.round((np.c_[east[keep], north[keep]] - middle) @ turn.T - low).astype(int)
     ok = (cell >= 0).all(1) & (cell[:, 0] < columns) & (cell[:, 1] < rows)
@@ -438,7 +435,7 @@ def roof_levels(shape, floor, most=10):
 def scan_top(shape, floor, share, otherwise):
     """One height for a roof: the given quantile of what the scan saw over it."""
     e0, n0, e1, n1 = shape.bounds
-    east, north, z, kind, _ = scan_points(e0, e1, n0, n1)
+    east, north, z, kind, _ = SCAN.points(e0, e1, n0, n1)
     keep = shapely.contains_xy(shape.buffer(-1.0), east, north) & (kind != 7) & (kind != 18) & (z - floor > 2.0) & (z - floor < 70.0)
     return float(np.quantile(z[keep], share)) - floor if keep.sum() > 0.2 * shape.area else otherwise
 
@@ -705,38 +702,8 @@ def aircraft_plan(at, fwd):
 
 
 NOSE_GAP = 9.7
-# new gates of the satellite concourse on the side that the gate table leaves empty
-SATELLITE_SIDE = 4
 
-
-def satellite_stands(shape, others):
-    """Wall points and normals for S1 to S8, spread along both long sides, their aircraft clear of each other and of walls."""
-    middle, way, length, width = rectangle(shape)
-    side = np.array([-way[1], way[0]])
-    out, planes = [], []
-    # the gate table already lines C4 to C11 along one side and both ends; only the free long side gets new stands
-    for sign in (-1.0,):
-        spread = (length + 20.0) / SATELLITE_SIDE
-        for spacing in np.arange(spread + 4, 37.0, -1.0):
-            trial = []
-            for k in range(SATELLITE_SIDE):
-                along = (k - (SATELLITE_SIDE - 1) / 2) * spacing
-                ray = LineString([middle + way * along + side * sign * 80, middle + way * along])
-                hit = ray.intersection(shape.exterior)
-                point = np.array(min(getattr(hit, "geoms", [hit]), key=lambda g: g.distance(Point(ray.coords[0]))).coords[0]) \
-                    if not hit.is_empty else middle + way * along + side * sign * width / 2
-                trial.append((point, side * sign))
-            shapes = [aircraft_plan(p, -n) for p, n in trial]
-            if all(not a.intersects(others) for a in shapes) and all(not a.intersects(b) for i, a in enumerate(shapes) for b in shapes[i + 1:]):
-                break
-        else:
-            say("satellite side does not fit", sign, "spacing", spacing)
-        out += trial
-        planes += shapes
-    return [("S%d" % (k + 1), p, n) for k, (p, n) in enumerate(out)]
-
-
-def jet_bridges(concourses, ground_y_of, satellite, buildings):
+def jet_bridges(concourses, ground_y_of, buildings):
     """A docked bridge at each gate with a parked aircraft, a parked-back one at the others."""
     rows = lambda name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/airport/{name}")  # noqa: E731
                          if not line.startswith("#") and line.strip()][1:]
@@ -753,8 +720,6 @@ def jet_bridges(concourses, ground_y_of, satellite, buildings):
         if shape.contains(Point(at + normal * 1.0)):
             normal = -normal
         stands.append((r[0], at, normal))
-    stands += satellite_stands(satellite, unary_union(
-        [buildings.difference(satellite.buffer(0.5)), *(aircraft_plan(at, -normal) for _, at, normal in stands)]))
     planes = {name: aircraft_plan(at, -normal) for name, at, normal in stands}
     walls = buildings.buffer(0.3)
     taken, built, missed = [], 0, []
@@ -1075,8 +1040,9 @@ def write_glb(path):
 
 def chart_items(items):
     """The chart's buildings that the map lacks, and the map without the pieces they replace."""
-    black = polygons(unary_union([g.buffer(0) for g in pickle.load(open(CHART, "rb"))[1]]))
-    black_all = [p for g in pickle.load(open(CHART, "rb"))[1] for p in polygons(g.buffer(0))]
+    chart = [Polygon(np.array(p["points"]).reshape(-1, 2), [np.array(h).reshape(-1, 2) for h in p["holes"]]).buffer(0)
+             for p in json.load(open(f"{REPO}/tools/ground/chart.json"))["black"]]
+    black, black_all = polygons(unary_union(chart)), [p for g in chart for p in polygons(g)]
     added = []
     for k, (middle, area, height) in enumerate(CHART_BUILDINGS):
         near = [p for p in black_all + black if p.centroid.distance(Point(middle)) < 45]
@@ -1134,8 +1100,7 @@ def main():
                 floors[part.wkb] = float(np.median(ground(np.array(part.exterior.coords))))
     say("buildings", built)
     control_tower(node("control_tower"))
-    satellite = next(c for c, i in zip(concourses, concourse_ids) if i == "b1025")
-    say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb], satellite, unary_union(terminal_shapes)))
+    say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb], unary_union(terminal_shapes)))
     say("light masts", light_masts(terminal_shapes))
     triangles = write_glb(f"{REPO}/assets/buildings/buildings.glb")
     say("triangles", triangles, "nodes", len(NODES))

@@ -3,7 +3,8 @@ extends Node3D
 ## Runways, taxiways and aprons with their paint, with the bridges and tunnels that take roads under them, and the jet blast deflectors.
 
 const FOLDER: String = "res://assets/ground/"
-const PAINTS: Dictionary[String, Color] = {"white": Color(0.93, 0.93, 0.90), "yellow": Color(0.92, 0.72, 0.14), "black": Color(0.09, 0.09, 0.09)}
+const LANE_HEADING: float = 17.6515 # degrees; the lanes of the concrete on bridges, where the mesh does not count them
+const PAINTS: Dictionary[String, Color] = {"white": Color(0.93, 0.93, 0.90), "yellow": Color(0.92, 0.72, 0.14), "red": Color(0.60, 0.07, 0.06), "black": Color(0.09, 0.09, 0.09)}
 
 
 func _init() -> void:
@@ -11,20 +12,23 @@ func _init() -> void:
 	var surface: ShaderMaterial = ShaderMaterial.new()
 	surface.shader = preload("res://world/terrain/pavement.gdshader")
 	GroundPhoto.dress(surface)
+	surface.set_shader_parameter("ground_map", load(FOLDER + "ground.png"))
 	for kind: Array in [["asphalt", "asphalt_04"], ["concrete", "asphalt_06"]]:
 		surface.set_shader_parameter(str(kind[0]), load(FOLDER + "%s_color.jpg" % kind[1]))
 		surface.set_shader_parameter("%s_relief" % kind[0], load(FOLDER + "%s_relief.jpg" % kind[1]))
 	_add("pavement.glb", {"pavement": surface, "runway": surface})
+	var deck: ShaderMaterial = surface.duplicate() as ShaderMaterial
+	deck.set_shader_parameter("lane_ahead", Vector2(sin(deg_to_rad(LANE_HEADING)), cos(deg_to_rad(LANE_HEADING))))
 	var concrete: ShaderMaterial = ShaderMaterial.new()
 	concrete.shader = preload("res://world/terrain/concrete.gdshader")
 	concrete.set_shader_parameter("grain", load(FOLDER + "asphalt_06_color.jpg"))
 	var wire: ShaderMaterial = ShaderMaterial.new()
 	wire.shader = preload("res://world/terrain/fence.gdshader")
 	for file: String in ["bridges", "tunnel", "deflectors"]:
-		_add(file + ".glb", {"deck": surface, "concrete": concrete, "fence": wire}, true)
+		_add(file + ".glb", {"deck": deck, "concrete": concrete, "fence": wire}, true)
 	var paints: Dictionary[String, Material] = {}
 	var order: int = 0
-	for paint: String in ["black", "yellow", "white"]:
+	for paint: String in ["black", "yellow", "red", "white"]:
 		var material: ShaderMaterial = ShaderMaterial.new()
 		material.shader = preload("res://world/terrain/marking.gdshader")
 		GroundPhoto.dress(material)
