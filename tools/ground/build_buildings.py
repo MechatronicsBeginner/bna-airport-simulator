@@ -9,6 +9,7 @@ Vertex data, read by world/buildings/*.gdshader:
   metal  UV = metres along, metres above; UV2 = rib period (0 is smooth), finish (0 paint, 1 glass, 2 rubber); COLOR = paint
 """
 import json
+import pickle
 import struct
 import sys
 import time
@@ -17,10 +18,17 @@ import mapbox_earcut
 import numpy as np
 import shapely
 from PIL import Image, ImageDraw
+from rasterio import features
+from rasterio.transform import Affine
 from scipy import ndimage as nd
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
+
+# the laser scan and the FAA's airport diagram of October 2026, read from the cloud workspace
+SCAN_TOOLS, CHART = "/tmp/work/v2", "/tmp/work/faa/ground.pkl"
+sys.path.append(SCAN_TOOLS)
+from points import points as scan_points  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO = sys.argv[1], sys.argv[2]
@@ -29,11 +37,23 @@ TERMINAL_AREA = (450.0, 150.0, 1150.0, 1300.0)  # east from, north from, east to
 # the middle of b3104 is the tall check-in hall, the rest of it are the two-storey concourses
 HALL = Polygon([(690, 838), (722, 900), (745, 945), (790, 955), (835, 925), (900, 760), (915, 660), (880, 615),
                 (800, 610), (770, 662), (728, 800)])
+# the chart's west wall between concourses B and C lies further out than the map's outline
+WEST_HALL = Polygon([(681, 855), (745, 646), (772, 662), (750, 760), (728, 858), (705, 868)])
+HALL_ROOF = unary_union([HALL, WEST_HALL])
 CONCOURSE_IDS = ("b3104", "b1025")
+TOWER_AT, TOWER_FLOOR = (265.55, -889.65), -8.96
+# buildings on the chart that the map lacks: middle (east, north), area on the chart in square metres, height (from the scan
+# where it saw them, else by kind: the last seven are newer than the scan)
+CHART_BUILDINGS = [((1056, 287), 5212, 8.5), ((70, -699), 461, 3.5), ((1027, 796), 372, 17.0), ((-576, 2204), 373, 7.0),
+                   ((567, -552), 2963, 11.0), ((2014, 1849), 7128, 11.0), ((-1173, -727), 4438, 11.0), ((-1096, -608), 3186, 11.0),
+                   ((-558, 1404), 600, 8.0), ((-628, 1404), 600, 8.0), ((-593, 1342), 600, 8.0)]
 # new since the photo was taken, so the photo says nothing about their roofs
 NEW_SINCE_PHOTO = {"b1025": (0.30, 0.31, 0.32), "hall": (0.72, 0.73, 0.72), "b4637": (0.66, 0.67, 0.68)}
-GARAGES = ("b3695", "b5143", "b3124", "b1671")
+GARAGES = ("b3695", "b5143", "b3124")
 TOWERS = ("b4391",)
+HOTEL_PARTS = ("b1671",)  # the block beside the hotel tower
+# still building sites with cranes when the scan flew, so the map's height is the better one
+UNFINISHED_IN_SCAN = ("b4391", "b1671", "b4637")
 TANKS = ("b0732", "b1393", "b3729", "b4825", "b4881", "b5002")  # the fuel farm beside Donelson Pike
 DOMES = ("b2020",)
 TUNNEL_BLOCKS = ("b2961", "b6064")  # beside the mouth of Murfreesboro Pike's tunnel, drawn by build_tunnel.py
@@ -351,6 +371,171 @@ def hangar_doors(here, middle, way, side, length, width, ground_y, eave):
     cuboid(here["metal"], head, way, wide + 1.0, 0.5, ground_y + tall, ground_y + tall + 0.6, (0.3, 0.32, 0.35))
 
 
+def roof_levels(shape, floor, most=10):
+    """The roof as the laser scan saw it, cut into level parts: [(polygon, height of its top)]. None where the scan is empty."""
+    middle, way, _, _ = rectangle(shape)
+    side = np.array([-way[1], way[0]])
+    turn = np.array([way, side])
+    local = (np.array(shape.exterior.coords) - middle) @ turn.T
+    low, high = np.floor(local.min(0)), np.ceil(local.max(0))
+    columns, rows = (high - low).astype(int) + 1
+    e0, n0, e1, n1 = shape.bounds
+    east, north, z, kind, _ = scan_points(e0, e1, n0, n1)
+    keep = (kind != 7) & (kind != 18) & (z - floor > 2.0) & (z - floor < 70.0)
+    cell = np.round((np.c_[east[keep], north[keep]] - middle) @ turn.T - low).astype(int)
+    ok = (cell >= 0).all(1) & (cell[:, 0] < columns) & (cell[:, 1] < rows)
+    grid = np.zeros((rows, columns))
+    np.maximum.at(grid, (cell[ok, 1], cell[ok, 0]), z[keep][ok] - floor)
+    u, v = np.meshgrid(np.arange(columns) + low[0], np.arange(rows) + low[1])
+    where = middle + u[..., None] * way + v[..., None] * side
+    inside = shapely.contains_xy(shape.buffer(-1.0), where[..., 0], where[..., 1])
+    seen = inside & (grid > 0)
+    if seen.sum() < 0.3 * max(inside.sum(), 1):
+        return None
+    nearest = nd.distance_transform_edt(~seen, return_distances=False, return_indices=True)
+    smooth = nd.median_filter(grid[tuple(nearest)], 5)
+    values = smooth[inside]
+    levels = np.unique(np.quantile(values, np.linspace(0.03, 0.97, 12)))
+    for _ in range(20):
+        label = np.abs(values[:, None] - levels[None]).argmin(1)
+        levels = np.array([values[label == k].mean() for k in range(len(levels)) if (label == k).any()])
+    weight = np.bincount(np.abs(values[:, None] - levels[None]).argmin(1), minlength=len(levels)).astype(float)
+    levels, weight = list(levels), list(weight)
+    while len(levels) > 1 and np.diff(levels).min() < 1.5:
+        k = int(np.diff(levels).argmin())
+        total = max(weight[k] + weight[k + 1], 1.0)
+        levels[k] = (levels[k] * weight[k] + levels[k + 1] * weight[k + 1]) / total
+        weight[k] = total
+        del levels[k + 1], weight[k + 1]
+    label = np.abs(smooth[..., None] - np.array(levels)).argmin(-1)
+    pieces = []
+    for k in range(len(levels)):
+        parts, count = nd.label(inside & (label == k))
+        for j in range(1, count + 1):
+            mask = parts == j
+            if mask.sum() >= max(70, 0.012 * shape.area):
+                pieces.append((int(mask.sum()), float(np.median(smooth[mask])), mask))
+    if not pieces:
+        return [(shape, floor + float(np.median(values)))]
+    pieces.sort(key=lambda piece: -piece[0])
+    out, taken = [], Polygon()
+    for _, height, mask in sorted(pieces[1:most], key=lambda piece: -piece[1]):
+        grown = nd.binary_dilation(mask)
+        found = features.shapes(grown.astype(np.uint8), mask=grown, transform=Affine(1, 0, low[0] - 0.5, 0, 1, low[1] - 0.5))
+        for geometry, _value in found:
+            ring = np.array(geometry["coordinates"][0])
+            part = Polygon(middle + ring @ turn).simplify(1.6).buffer(0).intersection(shape).difference(taken)
+            for piece in polygons(part):
+                if piece.area > 30:
+                    out.append((piece, floor + height))
+                    taken = unary_union([taken, piece])
+    for piece in polygons(shape.difference(taken)):
+        if piece.area > 6:
+            out.append((piece, floor + pieces[0][1]))
+    return out
+
+
+def scan_top(shape, floor, share, otherwise):
+    """One height for a roof: the given quantile of what the scan saw over it."""
+    e0, n0, e1, n1 = shape.bounds
+    east, north, z, kind, _ = scan_points(e0, e1, n0, n1)
+    keep = shapely.contains_xy(shape.buffer(-1.0), east, north) & (kind != 7) & (kind != 18) & (z - floor > 2.0) & (z - floor < 70.0)
+    return float(np.quantile(z[keep], share)) - floor if keep.sum() > 0.2 * shape.area else otherwise
+
+
+def light_pole(here, p, y):
+    tube(here["metal"], (*p, y), (*p, y + 7.0), 0.13, 0.08, 6, (0.55, 0.57, 0.60))
+    for way in ((1.0, 0.0), (-1.0, 0.0)):
+        cuboid(here["metal"], p + np.array(way) * 0.5, np.array(way), 0.8, 0.4, y + 6.9, y + 7.1, (0.22, 0.23, 0.25))
+
+
+def garage(here, shape, floor, foot, number, paint, levels):
+    """Open decks with concrete top decks: painted stalls (drawn by the roof shader), parapets, stair towers, ramps and lamps."""
+    deck = (0.55, 0.54, 0.51)
+    for part, top in levels:
+        wall(here["wall"], part, foot, top, floor, number * 16 + GARAGE, paint)
+        flat(here["roof"], part, top, (-1.0, number), deck)
+        if part.area < 200:
+            continue
+        parapet(here, part, top, floor, number, paint, height=1.1)
+        room = part.buffer(-9.0)
+        if room.is_empty:
+            continue
+        _, way, _, _ = rectangle(part)
+        side = np.array([-way[1], way[0]])
+        middle = np.array(part.representative_point().coords[0])
+        for u in np.arange(-150.0, 151.0, 26.0):
+            for v in np.arange(-150.0, 151.0, 34.0):
+                p = middle + way * u + side * v
+                if room.contains(Point(p)):
+                    light_pole(here, p, top)
+    whole = shape.buffer(-5.0, join_style="mitre")
+    for part in polygons(whole):
+        line = part.exterior
+        for share in (0.08, 0.41, 0.73):
+            d = share * line.length
+            p = np.array(line.interpolate(d).coords[0])
+            way = unit(np.array(line.interpolate(d + 1.0).coords[0]) - p)
+            side = np.array([-way[1], way[0]])
+            top = max((y for piece, y in levels if piece.distance(Point(p)) < 1.0), default=levels[0][1])
+            stair = Polygon([p + way * a + side * b for a, b in ((-3.5, -3), (3.5, -3), (3.5, 3), (-3.5, 3))])
+            wall(here["wall"], orient(stair, 1.0), top - 1.0, top + 4.2, floor, number * 16 + PLAIN, (0.62, 0.52, 0.42))
+            flat(here["roof"], stair, top + 4.2, (0.0, number), (0.40, 0.40, 0.40))
+            cuboid(here["metal"], p, way, 1.6, 6.1, top, top + 3.6, (0.13, 0.19, 0.25), GLASS, bottom=False)
+    # a ramp with kerbs on the biggest deck
+    part, top = max(levels, key=lambda level: level[0].area)
+    _, way, _, _ = rectangle(part)
+    side = np.array([-way[1], way[0]])
+    middle = np.array(part.representative_point().coords[0]) + side * 9.0
+    if part.buffer(-2).contains(LineString([middle - way * 16, middle + way * 16]).buffer(5)):
+        cuboid(here["metal"], middle, way, 30.0, 7.0, top + 0.02, top + 0.12, (0.30, 0.30, 0.30), lift=3.0)
+        for k in (-1, 1):
+            cuboid(here["metal"], middle + side * k * 3.7, way, 30.0, 0.35, top, top + 1.0, paint, lift=3.0)
+
+
+def control_tower(here):
+    """BNA's tower as the scan shows it: a broad round shaft, a walkway at 45 m, a cab with outward-leaning glass, aerials."""
+    mesh, (east, north), floor = here["metal"], TOWER_AT, TOWER_FLOOR
+    concrete, pale, steel, dark = (0.74, 0.72, 0.67), (0.84, 0.83, 0.80), (0.45, 0.47, 0.50), (0.08, 0.10, 0.13)
+    at = lambda turn, out, y: (east + np.cos(turn) * out, north + np.sin(turn) * out, floor + y)  # noqa: E731
+    disc = lambda y0, y1, r0, r1, color, finish=PAINTED, sides=48: tube(  # noqa: E731
+        mesh, (east, north, floor + y0), (east, north, floor + y1), r0, r1, sides, color, finish)
+    disc(-1.0, 41.5, 4.7, 4.5, concrete)
+    for y in np.arange(4.0, 41.0, 4.0):
+        disc(y, y + 0.07, 4.73, 4.73, (0.55, 0.54, 0.50))
+    for turn in np.radians((20.0, 200.0, 290.0)):
+        out = np.array([np.cos(turn), np.sin(turn)])
+        for y in np.arange(3.0, 39.0, 4.0):
+            cuboid(mesh, np.array(TOWER_AT) + out * 4.62, out, 0.25, 0.7, floor + y, floor + y + 2.9, dark, GLASS)
+    disc(41.5, 44.0, 4.5, 6.2, pale)
+    disc(44.0, 44.4, 6.5, 6.5, (0.62, 0.62, 0.60))
+    turns = np.linspace(0, 2 * np.pi, 33)
+    for a, b in zip(turns, turns[1:]):
+        tube(mesh, at(a, 6.4, 44.4), at(a, 6.4, 45.7), 0.06, 0.06, 4, steel)
+        for rail in (45.0, 45.7):
+            tube(mesh, at(a, 6.4, rail), at(b, 6.4, rail), 0.05, 0.05, 4, steel, caps=False)
+    disc(44.4, 47.2, 4.6, 4.6, concrete, sides=12)
+    disc(46.7, 47.3, 4.9, 4.9, pale, sides=12)
+    disc(47.3, 50.4, 4.55, 5.55, (0.10, 0.17, 0.22), GLASS, sides=12)
+    for turn in np.linspace(0, 2 * np.pi, 13)[:-1]:
+        tube(mesh, at(turn, 4.57, 47.3), at(turn, 5.57, 50.4), 0.09, 0.09, 4, pale)
+    disc(50.4, 51.0, 5.8, 5.6, pale, sides=24)
+    disc(51.0, 51.4, 3.0, 2.6, steel, sides=16)
+    for turn, out, tall in ((0.3, 4.6, 2.0), (1.7, 3.8, 1.3), (2.9, 4.9, 2.2), (4.2, 4.2, 1.6), (5.3, 1.2, 3.4)):
+        tube(mesh, at(turn, out, 50.9), at(turn, out, 50.9 + tall), 0.06, 0.04, 4, (0.75, 0.20, 0.16) if tall > 3 else steel)
+    tube(mesh, at(0.0, 0.0, 51.2), at(0.0, 0.0, 52.2), 0.9, 0.9, 12, pale)
+
+
+def raised(here, shape, floor, foot, top, number, roof, photo_share):
+    """A higher part of a concourse's roof: pale panels with one band of clerestory glass, not rows of house windows."""
+    wall(here["wall"], shape, foot, top, floor, number * 16 + PLAIN, (0.78, 0.79, 0.79))
+    if top - foot > 2.4:
+        band = shape.buffer(0.06, join_style="mitre")
+        wall(here["metal"], band, top - 1.9, top - 0.6, floor, 0.0, (0.13, 0.20, 0.27))
+    flat(here["roof"], shape, top, (photo_share, number), roof)
+    parapet(here, shape, top, floor, number, (0.80, 0.81, 0.81), height=0.5)
+
+
 def concourse(here, shape, number, floor, foot, roof, photo_share, rng):
     """Two floors: a set-back dark ground floor with columns, the glazed gate floor and a bright projecting roof edge."""
     paint = (0.80, 0.76, 0.68)
@@ -393,7 +578,7 @@ def wave_sheet(mesh, shape, way, height, uv2, color, down=False):
     """A roof surface whose height changes along `way`, cut into narrow slices so that it bends smoothly."""
     side = np.array([-way[1], way[0]])
     centre = np.array(shape.centroid.coords[0])
-    along = (np.array(shape.exterior.coords) - centre) @ way
+    along = (np.array([p for g in polygons(shape) for p in g.exterior.coords]) - centre) @ way
     for s in np.arange(np.floor(along.min() / 3) * 3, along.max(), 3.0):
         strip = Polygon([centre + way * s - side * 400, centre + way * (s + 3) - side * 400,
                          centre + way * (s + 3) + side * 400, centre + way * s + side * 400])
@@ -509,15 +694,56 @@ def dome(here, shape, floor, top):
             mesh.face([np.array([east, north, spring]) + o * (radius, radius, top - spring) for o in out], unit(sum(out)), [(0, 0)] * 4, (0.0, PAINTED), white, normals=out)
 
 
-def jet_bridges(concourses, ground_y_of):
-    """One bridge at each gate, parked back at an angle so that no two cross."""
-    lines = [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/airport/gates.tsv") if not line.startswith("#")]
-    gates = [(r[0], np.array([float(r[2]), float(r[3])])) for r in lines[1:]]
-    everything = unary_union([c for c in concourses])
-    taken = []
+def aircraft_plan(at, fwd):
+    """A 737-800 from above at a stand: `at` is the wall point, `fwd` the way its nose points."""
+    left = np.array([-fwd[1], fwd[0]])
+    nose = at - fwd * NOSE_GAP
+    p = lambda back, out: nose - fwd * back + left * out  # noqa: E731
+    half = [(0, 0.4), (3, 1.9), (13, 1.9), (13, 6.0), (17, 6.0), (24, 17.9), (26.5, 17.9), (23, 2.0), (34, 1.9), (38.5, 7.2),
+            (40, 7.2), (39.5, 0.5)]
+    return Polygon([p(b, o) for b, o in half] + [p(b, -o) for b, o in half[::-1]]).buffer(0)
+
+
+NOSE_GAP = 9.7
+# new gates of the satellite concourse on the side that the gate table leaves empty
+SATELLITE_SIDE = 4
+
+
+def satellite_stands(shape, others):
+    """Wall points and normals for S1 to S8, spread along both long sides, their aircraft clear of each other and of walls."""
+    middle, way, length, width = rectangle(shape)
+    side = np.array([-way[1], way[0]])
+    out, planes = [], []
+    # the gate table already lines C4 to C11 along one side and both ends; only the free long side gets new stands
+    for sign in (-1.0,):
+        spread = (length + 20.0) / SATELLITE_SIDE
+        for spacing in np.arange(spread + 4, 37.0, -1.0):
+            trial = []
+            for k in range(SATELLITE_SIDE):
+                along = (k - (SATELLITE_SIDE - 1) / 2) * spacing
+                ray = LineString([middle + way * along + side * sign * 80, middle + way * along])
+                hit = ray.intersection(shape.exterior)
+                point = np.array(min(getattr(hit, "geoms", [hit]), key=lambda g: g.distance(Point(ray.coords[0]))).coords[0]) \
+                    if not hit.is_empty else middle + way * along + side * sign * width / 2
+                trial.append((point, side * sign))
+            shapes = [aircraft_plan(p, -n) for p, n in trial]
+            if all(not a.intersects(others) for a in shapes) and all(not a.intersects(b) for i, a in enumerate(shapes) for b in shapes[i + 1:]):
+                break
+        else:
+            say("satellite side does not fit", sign, "spacing", spacing)
+        out += trial
+        planes += shapes
+    return [("S%d" % (k + 1), p, n) for k, (p, n) in enumerate(out)]
+
+
+def jet_bridges(concourses, ground_y_of, satellite, buildings):
+    """A docked bridge at each gate with a parked aircraft, a parked-back one at the others."""
+    rows = lambda name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/airport/{name}")  # noqa: E731
+                         if not line.startswith("#") and line.strip()][1:]
+    parked = {r[0] for r in rows("parked.tsv")}
     stands = []
-    built = 0
-    for name, spot in gates:
+    for r in rows("gates.tsv"):
+        spot = np.array([float(r[2]), float(r[3])])
         shape = min(concourses, key=lambda c: c.exterior.distance(Point(spot)))
         line = shape.exterior
         d = line.project(Point(spot))
@@ -526,72 +752,141 @@ def jet_bridges(concourses, ground_y_of):
         normal = unit(np.array([(b - a)[1], -(b - a)[0]]))
         if shape.contains(Point(at + normal * 1.0)):
             normal = -normal
-        hub = at + normal * 3.8
-        stands.append((name, at, normal))
+        stands.append((r[0], at, normal))
+    stands += satellite_stands(satellite, unary_union(
+        [buildings.difference(satellite.buffer(0.5)), *(aircraft_plan(at, -normal) for _, at, normal in stands)]))
+    planes = {name: aircraft_plan(at, -normal) for name, at, normal in stands}
+    parked |= {name for name in planes if name.startswith("S")}
+    walls = buildings.buffer(0.3)
+    taken, built, missed = [], 0, []
+    for name, at, normal in sorted(stands, key=lambda s: s[0] not in parked):
+        shape = min(concourses, key=lambda c: c.exterior.distance(Point(at)))
+        floor, fwd = ground_y_of(shape), -normal
+        left = np.array([-fwd[1], fwd[0]])
+        docked = name in parked
+        door = at - fwd * (NOSE_GAP + 5.0) + left * 1.9
+        others = [planes[n] for n in planes if n in parked and n != name]
         choice = None
-        for length, angle in [(x, y) for x in (23.0, 18.0, 13.0, 8.0) for y in (48, -48, 25, -25, 68, -68, 0, 80, -80)]:
-            t = np.radians(angle)
-            way = np.array([normal[0] * np.cos(t) - normal[1] * np.sin(t), normal[0] * np.sin(t) + normal[1] * np.cos(t)])
-            path = LineString([hub + way * 2.5, hub + way * (length + 2.5)]).buffer(2.3, cap_style="flat")
-            if not path.intersects(everything) and all(not path.intersects(other) for other in taken):
-                choice = (length, way, path)
-                break
+        for reach, out, hand in [(x, y, h) for h in (1.0, -1.0) for y in (4.0, 6.5, 2.8, 9.0, 11.5)
+                                 for x in (15.0, 12.0, 18.0, 10.0, 21.0, 8.0, 6.0, 24.0, 28.0)]:
+            if docked and hand < 0:
+                continue
+            hub = at + left * reach * hand + normal * out
+            if docked:
+                end = door + left * 3.3
+            else:
+                end = at + left * max(reach - 9.0, 7.0) * hand + normal * (out + 7.0)
+            anchor = np.array(shape.exterior.interpolate(shape.exterior.project(Point(hub))).coords[0])
+            if np.linalg.norm(anchor - hub) > 22.0 or shape.contains(Point(hub)):
+                continue
+            run = LineString([hub + unit(end - hub) * 2.6, end]).buffer(1.9, cap_style="flat")
+            path = unary_union([run, Point(hub).buffer(2.4), Point(end).buffer(2.0)])
+            if path.intersects(walls) or any(path.intersects(o) for o in taken) or any(path.intersects(o) for o in others):
+                continue
+            if docked and run.intersects(planes[name]):
+                continue
+            choice = (hub, end, anchor, path)
+            break
         if choice is None:
-            say("no room for a bridge at gate", name)
+            missed.append(name)
             continue
-        length, way, path = choice
-        taken += [path, Point(hub).buffer(2.4)]
-        bridge(node("gates"), at, hub, normal, way, length, ground_y_of(shape), float(ground(hub + way * length * 0.8)[0]))
+        hub, end, anchor, path = choice
+        taken.append(path)
+        bridge(node("gates"), anchor, hub, end, floor, float(ground(end)[0]), (door, left) if docked else None, fwd)
         built += 1
+    if missed:
+        say("no room for a bridge at gates", " ".join(missed))
     with open(f"{REPO}/assets/buildings/stands.tsv", "w") as file:
         file.write("# Where aircraft park nose-in: a point on the wall and the direction the nose points. Made by build_buildings.py; do not edit.\n")
         file.write("gate\teast [m]\tnorth [m]\theading [deg]\n")
         for name, at, normal in stands:
             file.write(f"{name}\t{at[0]:.2f}\t{at[1]:.2f}\t{np.degrees(np.arctan2(-normal[0], -normal[1])) % 360:.1f}\n")
-    return built, len(gates)
+    return built, len(stands)
 
 
-def bridge(here, at, hub, normal, way, length, floor, apron):
+def bridge(here, anchor, hub, end, floor, apron, dock, fwd):
+    """Rotunda at the wall, telescoping boxes down to the cab, the driven leg and the service stairs under and beside the outer box."""
     metal = here["metal"]
-    white, grey, dark = (0.82, 0.83, 0.82), (0.63, 0.65, 0.67), (0.16, 0.17, 0.18)
-    # fixed walkway and round rotunda on its column
-    cuboid(metal, (at + hub) / 2 - normal * 0.3, normal, np.linalg.norm(hub - at) + 0.6, 2.4, floor + 4.5, floor + 7.3, white, rib=0.7)
-    tube(metal, (*hub, floor - 0.6), (*hub, floor + 4.4), 0.55, 0.55, 10, grey)
-    tube(metal, (*hub, floor + 4.3), (*hub, floor + 7.5), 2.15, 2.15, 14, white)
-    tube(metal, (*hub, floor + 5.6), (*hub, floor + 6.6), 2.18, 2.18, 14, (0.12, 0.17, 0.22), GLASS, caps=False)
-    tube(metal, (*hub, floor + 7.5), (*hub, floor + 7.75), 2.3, 2.3, 14, grey)
-    # two telescoping tunnels, sloping down to the aircraft door
-    first, end = 1.7, length
-    split = first + (end - first) * 0.56
-    drop = -0.55
-    slope = lambda s: floor + 4.45 + drop * (s - first) / (end - first)  # noqa: E731
-    for s0, s1, width, height, tone, low in ((first, split, 3.0, 2.95, white, 0.0), (split - 1.2, end, 2.66, 2.65, grey, 0.14)):
-        y = slope(s0) + low
-        cuboid(metal, hub + way * (s0 + s1) / 2, way, s1 - s0, width, y, y + height, tone, rib=0.55, lift=slope(s1) - slope(s0))
-        cuboid(metal, hub + way * (s0 + s1) / 2, way, s1 - s0, width + 0.1, y - 0.12, y + 0.14, dark, lift=slope(s1) - slope(s0))
-    cuboid(metal, hub + way * (split - 0.1), way, 0.25, 3.2, slope(split) - 0.15, slope(split) + 3.1, grey)
-    # cab with windows and the folding hood that meets the fuselage
-    y = slope(end)
-    cab = hub + way * (end + 1.6)
-    cuboid(metal, cab, way, 3.4, 3.6, y - 0.1, y + 3.0, white)
-    cuboid(metal, cab + way * 0.05, way, 3.45, 3.66, y + 1.25, y + 2.25, (0.10, 0.15, 0.20), GLASS, bottom=False)
-    cuboid(metal, cab, way, 3.6, 3.8, y + 3.0, y + 3.2, grey)
-    cuboid(metal, hub + way * (end + 3.55), way, 0.5, 2.7, y + 0.1, y + 2.7, (0.30, 0.31, 0.33), RUBBER, rib=0.18)
-    # the driven leg with its wheels
-    s = first + (end - first) * 0.82
-    leg = hub + way * s
+    white, grey, dark = (0.82, 0.83, 0.82), (0.55, 0.57, 0.60), (0.14, 0.15, 0.16)
+    deck = floor + 4.4
+    # fixed walkway from the wall and the round rotunda on its column
+    back = unit(anchor - hub)
+    cuboid(metal, (anchor + hub) / 2, back, np.linalg.norm(anchor - hub) + 0.4, 2.5, deck, deck + 2.8, white, rib=0.7)
+    tube(metal, (*hub, apron - 0.3), (*hub, deck), 0.55, 0.55, 10, grey)
+    tube(metal, (*hub, deck - 0.15), (*hub, deck + 3.1), 2.15, 2.15, 16, white)
+    tube(metal, (*hub, deck + 1.3), (*hub, deck + 2.2), 2.18, 2.18, 16, (0.10, 0.16, 0.22), GLASS, caps=False)
+    tube(metal, (*hub, deck + 3.1), (*hub, deck + 3.35), 2.3, 2.3, 16, grey)
+    way = unit(end - hub)
     side = np.array([-way[1], way[0]])
+    sill = apron + 2.65 if dock else apron + 2.9
+    first, last = 1.9, float(np.linalg.norm(end - hub))
+    slope = lambda s: deck + (sill - deck) * min(max((s - first) / (last - first), 0.0), 1.0)  # noqa: E731
+    count = 3 if last - first > 17.0 else 2
+    step = (last - first) / count
+    for k in range(count):
+        s0, s1 = first + step * k - (0.6 if k else 0.0), first + step * (k + 1)
+        width, height, tone = 2.55 + 0.22 * k, 2.6 + 0.14 * k, (white, (0.70, 0.72, 0.73), white)[k]
+        y = slope(s0) - 0.04 * k
+        rise = slope(s1) - slope(s0)
+        middle = hub + way * (s0 + s1) / 2
+        cuboid(metal, middle, way, s1 - s0, width, y, y + height, tone, rib=0.5, lift=rise)
+        cuboid(metal, middle, way, s1 - s0, width + 0.1, y - 0.14, y + 0.12, dark, lift=rise)
+        cuboid(metal, middle, way, s1 - s0, width + 0.08, y + height - 0.1, y + height + 0.06, grey, lift=rise)
+        if k:
+            cuboid(metal, hub + way * s0, way, 0.22, width + 0.2, slope(s0) - 0.2, slope(s0) + height + 0.1, grey)
+    outer = 2.55 + 0.22 * (count - 1)
+    # the cab: a round joint, then the box turned square to the fuselage
+    tube(metal, (*end, sill - 0.2), (*end, sill + 3.0), 1.75, 1.75, 14, white)
+    tube(metal, (*end, sill + 3.0), (*end, sill + 3.2), 1.85, 1.85, 14, grey)
+    if dock:
+        door, left = dock
+        axis = -left
+        cab = door + left * 2.05
+    else:
+        axis = way
+        cab = end + way * 1.5
+    cuboid(metal, cab, axis, 2.9, 3.3, sill - 0.14, sill + 2.85, white)
+    cuboid(metal, cab, axis, 2.95, 3.36, sill + 1.25, sill + 2.2, (0.09, 0.14, 0.19), GLASS, bottom=False)
+    cuboid(metal, cab, axis, 3.05, 3.45, sill + 2.85, sill + 3.05, grey)
+    nose = cab + axis * 1.73
+    # folding hood: ribbed rubber round the door, touching the skin
     for k in (-1, 1):
-        p = leg + side * k * 1.55
-        cuboid(metal, p, way, 0.32, 0.28, apron + 0.7, slope(s) + 0.9, grey)
-        w = leg + side * k * 1.2
-        tube(metal, (*(w - side * 0.28), apron + 0.6), (*(w + side * 0.28), apron + 0.6), 0.6, 0.6, 10, dark, RUBBER)
-    cuboid(metal, leg, side, 3.4, 0.45, apron + 0.75, apron + 1.15, (0.75, 0.62, 0.12))
-    cuboid(metal, leg, side, 3.4, 0.3, slope(s) - 0.35, slope(s) - 0.05, grey)
-    # service stairs beside the cab
-    base = hub + way * (end - 0.6) + side * 2.4
-    cuboid(metal, base, -way, 4.6, 0.9, apron + 0.15, apron + 0.3, grey, lift=y - apron - 0.2)
-    cuboid(metal, base, -way, 4.6, 0.08, apron + 1.15, apron + 1.25, (0.75, 0.62, 0.12), lift=y - apron - 0.2)
+        across = np.array([-axis[1], axis[0]])
+        cuboid(metal, nose + across * k * 1.2, axis, 0.62, 0.35, sill - 0.05, sill + 2.45, (0.07, 0.07, 0.08), RUBBER, rib=0.15)
+    cuboid(metal, nose, axis, 0.62, 2.75, sill + 2.2, sill + 2.55, (0.07, 0.07, 0.08), RUBBER, rib=0.15)
+    cuboid(metal, nose - axis * 0.1, axis, 0.7, 2.5, sill - 0.14, sill, dark)
+    # driven leg: two columns clamped to the outer box, a crossbeam and a wheel on each side
+    s = last - max(step * 0.45, 3.2)
+    leg = hub + way * s
+    for k in (-1, 1):
+        col = leg + side * k * (outer / 2 + 0.16)
+        cuboid(metal, col, way, 0.42, 0.3, apron + 0.8, slope(s) + 1.6, (0.66, 0.68, 0.70))
+        wheel = leg + side * k * (outer / 2 - 0.1)
+        tube(metal, (*(wheel - side * 0.26), apron + 0.55), (*(wheel + side * 0.26), apron + 0.55), 0.55, 0.55, 12, dark, RUBBER)
+        tube(metal, (*(wheel - side * 0.28), apron + 0.55), (*(wheel + side * 0.28), apron + 0.55), 0.22, 0.22, 8, grey)
+    cuboid(metal, leg, side, outer + 0.62, 0.55, apron + 0.95, apron + 1.35, (0.72, 0.58, 0.10))
+    cuboid(metal, leg, side, outer + 0.62, 0.35, slope(s) - 0.42, slope(s) - 0.12, grey)
+    # service stairs: a landing at the outer box's end, on the side towards the building, and one flight down
+    hand = 1.0 if np.dot(side, fwd) > 0 else -1.0
+    off = side * hand * (outer / 2 + 0.55)
+    top_s = last - 2.0
+    high = slope(top_s)
+    cuboid(metal, hub + way * top_s + off, way, 1.2, 1.1, high - 0.12, high, grey)
+    cuboid(metal, hub + way * top_s + off + side * hand * 0.55, way, 1.2, 0.06, high + 0.95, high + 1.05, (0.72, 0.58, 0.10))
+    run, rise = (high - apron) * 1.25, high - apron
+    steps = max(int(rise / 0.22), 4)
+    for k in range(steps):
+        p = hub + way * (top_s - 0.6 - run * (k + 0.5) / steps) + off
+        y = high - rise * (k + 1) / steps
+        cuboid(metal, p, way, run / steps + 0.04, 0.9, y, y + 0.06, grey)
+    foot = hub + way * (top_s - 0.6 - run) + off
+    for k in (-1, 1):
+        a, b = foot + side * k * 0.47, hub + way * (top_s - 0.6) + off + side * k * 0.47
+        tube(metal, (*a, apron + 0.05), (*b, high - 0.1), 0.07, 0.07, 4, dark)
+        tube(metal, (*a, apron + 1.05), (*b, high + 1.0), 0.035, 0.035, 4, (0.72, 0.58, 0.10))
+        for t in (0.0, 0.5, 1.0):
+            p = a + (b - a) * t
+            tube(metal, (*p, apron + rise * t), (*p, apron + rise * t + 1.05), 0.03, 0.03, 4, (0.72, 0.58, 0.10))
 
 
 def light_masts(terminal_shapes):
@@ -661,12 +956,22 @@ def building(item, number, shape, photo):
     name = item.get("name", "")
     works = kind in ("hangar", "warehouse", "industrial") or any(w in name for w in ("Cargo", "Embraer", "Skywest", "Hangar", "Amazon"))
 
+    on_airport = AIRPORT.intersects(shape)
+    tall_kind = bid in TOWERS or bid in HOTEL_PARTS or kind in ("office", "hotel")
+    big = on_airport and shape.area > 1500 and bid not in (*TANKS, *DOMES, *CONCOURSE_IDS, *UNFINISHED_IN_SCAN)
+
     if bid == "b3104":
         floor = float(ground(np.array([[700, 860], [640, 900], [760, 1000], [700, 500], [900, 620]])).mean())
-        middle = shape.intersection(HALL)
-        for part in polygons(shape.difference(HALL)):
+        middle = shape.intersection(HALL_ROOF)
+        for part in polygons(shape.difference(HALL_ROOF)):
             if part.area > 60:
                 concourse(here, part, number, floor, foot, photo.colour(part), share, rng)
+                if part.area < 1500:
+                    continue
+                for piece, y in roof_levels(part, floor) or []:
+                    # taller readings here are cranes
+                    if 12.1 < y - floor < 19.0 and piece.area > 150:
+                        raised(here, piece, floor, floor + 10.6, y, number, photo.colour(piece), share)
         for part in polygons(middle):
             hall(here, part, number, floor, foot, floor + height, rng)
     elif bid == "b1025":
@@ -675,27 +980,34 @@ def building(item, number, shape, photo):
         tank(here, shape, floor, top)
     elif bid in DOMES:
         dome(here, shape, floor, top)
+    elif on_airport and shape.area < 150 and height < 9:
+        # equipment huts on the airfield
+        paint = (0.80, 0.80, 0.77) if number % 3 else (0.70, 0.72, 0.73)
+        wall(here["wall"], shape, foot, top, floor, number * 16 + PLAIN, paint)
+        flat(here["roof"], shape, top, (0.0, number), (0.60, 0.61, 0.62))
     elif bid in GARAGES or kind == "parking":
         paint = (0.73, 0.70, 0.64) if bid != "b3695" else (0.80, 0.78, 0.73)
-        wall(here["wall"], shape, foot, top, floor, number * 16 + GARAGE, paint)
-        flat(here["roof"], shape.buffer(-0.3, join_style="mitre"), top, (0.85, number), roof)
-        parapet(here, shape, top, floor, number, paint, height=1.0)
-        roof_things(here, shape, top, rng, "garage")
-        # stair and lift towers stand over the top deck
-        for part in polygons(shape):
-            line = part.buffer(-6).exterior if polygons(part.buffer(-6)) and part.buffer(-6).geom_type == "Polygon" else part.exterior
-            for d in (0.1, 0.45, 0.72):
-                p = np.array(line.interpolate(d, normalized=True).coords[0])
-                stair = box(p[0] - 3, p[1] - 3, p[0] + 3, p[1] + 3)
-                if shape.contains(stair):
-                    wall(here["wall"], stair, top, top + 3.5, floor, number * 16 + PLAIN, (0.66, 0.60, 0.52))
-                    flat(here["roof"], stair, top + 3.5, (0.0, number), (0.45, 0.45, 0.45))
+        levels = roof_levels(shape, floor) if big else None
+        garage(here, shape, floor, foot, number, paint, levels or [(shape, top)])
+    elif big and not (works and fill > 0.72 and short > 12) and roof_levels(shape, floor):
+        # everything beside the terminal is modern panel and ribbon glass, never brick
+        office = tall_kind or height > 20 or (terminal and not works)
+        style, paint = (OFFICE, (0.80, 0.77, 0.69)) if office else (METAL_WALL, pick(SHEETS)) if works else (BRICK, pick(BRICKS))
+        levels = roof_levels(shape, floor)
+        for part, y in levels:
+            flat_building(here, part, floor, foot, y, number, style, paint, roof, share, rng, "shed" if office else "works")
+        if bid in TOWERS:
+            part, y = max(levels, key=lambda level: level[1])
+            tower(here, part, floor, y)
     elif bid in TOWERS or (kind in ("office", "hotel") or (height > 20 and not works)):
         flat_building(here, shape, floor, foot, top, number, OFFICE, pick([(0.78, 0.74, 0.66), (0.70, 0.72, 0.74), (0.83, 0.82, 0.80)]),
                       roof, share, rng, "office")
         if bid in TOWERS:
             tower(here, shape, floor, top)
     elif works and fill > 0.72 and short > 12:
+        if big:
+            height = scan_top(shape, floor, 0.95, height)
+            top = floor + height
         paint = pick(SHEETS)
         rise = min(short * 0.07, height * 0.3)
         middle, way, side, length, width = gabled(here, shape, floor, foot, top - rise, top, number, METAL_WALL, paint, roof, 0.5)
@@ -709,6 +1021,8 @@ def building(item, number, shape, photo):
             gabled(here, shape, floor, foot, top - rise, top, number, HOUSE, pick(HOUSE_WALLS), pick(HOUSE_ROOFS), 0.4)
     elif works or kind == "roof" or (shape.area > 2500 and height < 13 and (shape.area > 4000 or rng.random() < 0.5)):
         flat_building(here, shape, floor, foot, top, number, METAL_WALL, pick(SHEETS), roof, share, rng, "works")
+    elif terminal:
+        flat_building(here, shape, floor, foot, top, number, OFFICE, (0.80, 0.79, 0.75), roof, share, rng, "office")
     else:
         flat_building(here, shape, floor, foot, top, number, BRICK, pick(BRICKS), roof, share, rng, "shop")
 
@@ -760,14 +1074,45 @@ def write_glb(path):
     return sum(len(m.idx) // 3 for n in NODES.values() for m in n.meshes.values())
 
 
+def chart_items(items):
+    """The chart's buildings that the map lacks, and the map without the pieces they replace."""
+    black = polygons(unary_union([g.buffer(0) for g in pickle.load(open(CHART, "rb"))[1]]))
+    black_all = [p for g in pickle.load(open(CHART, "rb"))[1] for p in polygons(g.buffer(0))]
+    added = []
+    for k, (middle, area, height) in enumerate(CHART_BUILDINGS):
+        near = [p for p in black_all + black if p.centroid.distance(Point(middle)) < 45]
+        if not near:
+            say("not on the chart:", middle)
+            continue
+        shape = min(near, key=lambda p: abs(p.area - area) / area + p.centroid.distance(Point(middle)) / 50)
+        say("chart building", middle, "area", int(shape.area), "of", area)
+        added.append({"id": "c%02d" % k, "kind": "hangar" if area > 2000 and height >= 11 else "building", "height": height,
+                      "points": list(np.array(shape.exterior.coords[:-1]).ravel())})
+    covered = unary_union([Polygon(np.array(a["points"]).reshape(-1, 2)) for a in added])
+    kept = []
+    for item in items:
+        shape = Polygon(np.array(item["points"]).reshape(-1, 2)).buffer(0)
+        if item["id"] in CONCOURSE_IDS or shape.intersection(covered).area < 0.5 * shape.area:
+            kept.append(item)
+    return kept + added
+
+
+AIRPORT = Polygon(np.array(json.load(open(f"{REPO}/data/airport/boundary.json"))["items"][0]["points"]).reshape(-1, 2)).buffer(0)
+
+
 def main():
     photo = Photo()
-    items = json.load(open(f"{REPO}/data/airport/buildings.json"))["items"]
-    built, terminal_shapes, concourses, floors = 0, [], [], {}
+    items = chart_items(json.load(open(f"{REPO}/data/airport/buildings.json"))["items"])
+    built, terminal_shapes, concourses, floors, concourse_ids = 0, [], [], {}, []
     for number, item in enumerate(items):
         points = np.array(item["points"]).reshape(-1, 2)
         holes = [np.array(h).reshape(-1, 2) for h in item.get("holes", [])]
         shape = Polygon(points, holes)
+        if item["id"] == "b3104":
+            shape = max(polygons(unary_union([shape.buffer(0), WEST_HALL])), key=lambda p: p.area)
+        # the tower's own round footprint gives way to the modelled tower
+        if shape.area < 400 and shape.distance(Point(TOWER_AT)) < 4.0:
+            continue
         if shape.distance(Point(0, 0)) > RADIUS or item["id"] in TUNNEL_BLOCKS:
             continue
         shape = shape.buffer(0).simplify(0.15)
@@ -782,12 +1127,16 @@ def main():
                 for piece in polygons(part.difference(HALL)):
                     if piece.area > 60:
                         concourses.append(piece)
+                        concourse_ids.append("b3104")
                         floors[piece.wkb] = float(ground(np.array([[700, 860], [640, 900], [760, 1000], [700, 500], [900, 620]])).mean())
             elif item["id"] == "b1025":
                 concourses.append(part)
+                concourse_ids.append("b1025")
                 floors[part.wkb] = float(np.median(ground(np.array(part.exterior.coords))))
     say("buildings", built)
-    say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb]))
+    control_tower(node("control_tower"))
+    satellite = next(c for c, i in zip(concourses, concourse_ids) if i == "b1025")
+    say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb], satellite, unary_union(terminal_shapes)))
     say("light masts", light_masts(terminal_shapes))
     triangles = write_glb(f"{REPO}/assets/buildings/buildings.glb")
     say("triangles", triangles, "nodes", len(NODES))
