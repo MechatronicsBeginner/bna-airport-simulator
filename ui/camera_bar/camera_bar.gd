@@ -18,6 +18,9 @@ const CORNER: float = 10.0
 const FONT_SIZE: int = 14
 const KEY_SIZE: int = 11
 const LINE: float = 1.6
+## The finger is up, or it went down on the panel between two buttons.
+const NOTHING: int = -1
+const BETWEEN: int = -2
 ## Line drawings in a box of 32 by 22: each list of numbers is one connected line, x then y.
 const ICONS: Array[Array] = [
 	# chase: an aircraft from behind with the two edges of the picture running towards it
@@ -43,7 +46,8 @@ var current: StringName = &"chase":
 		current = value
 		queue_redraw()
 
-var _pressed: int = -1
+## The button under the finger since it went down, or one of the two above.
+var _pressed: int = NOTHING
 
 
 func _init() -> void:
@@ -80,21 +84,23 @@ func feed(event: InputEvent) -> bool:
 	var click: InputEventMouseButton = event as InputEventMouseButton
 	if click == null or click.button_index != MOUSE_BUTTON_LEFT:
 		return false
-	var over: int = -1
+	var over: int = NOTHING
 	for index: int in NAMES.size():
 		if button_rect(index).has_point(click.position):
 			over = index
 	if click.pressed:
-		_pressed = over
+		var on_panel: bool = panel_rect().has_point(click.position)
+		_pressed = over if over >= 0 or not on_panel else BETWEEN
 		queue_redraw()
-		return panel_rect().has_point(click.position)
+		return on_panel
 	var was: int = _pressed
-	_pressed = -1
+	_pressed = NOTHING
 	queue_redraw()
 	if was >= 0 and was == over:
 		current = CameraRig.VIEWS[was]
 		chosen.emit(current)
-	return was >= 0 or panel_rect().has_point(click.position)
+	# a drag that began outside and ends over the bar still belongs to the camera
+	return was != NOTHING
 
 
 func _has_point(point: Vector2) -> bool:

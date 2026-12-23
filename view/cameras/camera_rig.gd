@@ -36,6 +36,7 @@ var _climb: float = 0.0
 
 
 ## `ground` gives the height of the ground, `roof` the height of roofs above it, both from east and north.
+## Whoever makes the rig keeps the objects behind the two alive, for example the RoofMap.
 func _init(ground: Callable, roof: Callable) -> void:
 	name = "CameraRig"
 	_context.ground = ground
