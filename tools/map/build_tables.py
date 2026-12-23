@@ -153,6 +153,10 @@ def degrees(text: str) -> float:
 	return float(whole) + float(minutes) / 60.0
 
 
+# Systems that the FAA's 2026 airport diagram shows and the published figures lack.
+CHART_APPROACH_LIGHTS = {"20L": "MALSR", "20R": "MALSF"}
+
+
 def write_runways(source: Path) -> None:
 	rows = read_runways(source)
 	points: dict[str, tuple[float, float]] = {}
@@ -176,7 +180,7 @@ def write_runways(source: Path) -> None:
 			"%.3f" % (float(row["displaced"]) * FOOT), "%.3f" % (float(row["takeoff_run"]) * FOOT),
 			"%.3f" % (float(row["takeoff_distance"]) * FOOT), "%.3f" % (float(row["stop_distance"]) * FOOT),
 			"%.3f" % (float(row["landing_distance"]) * FOOT), "%.3f" % (float(row["width"]) * FOOT),
-			row["papi_side"], "%.2f" % float(row["papi_angle"]), row["approach_lights"],
+			row["papi_side"], "%.2f" % float(row["papi_angle"]), CHART_APPROACH_LIGHTS.get(row["end"], row["approach_lights"]),
 			row["end_lights"], row["centerline_lights"], row["touchdown_lights"],
 		]
 		lines_out.append("\t".join(cells))

@@ -10,3 +10,6 @@ ALSF2	flasher	304.80	731.52	30.48	0.00	1	0.00	flash
 MALSR	centre	60.96	426.72	60.96	0.00	5	0.76	white
 MALSR	decision	304.80	304.80	60.96	8.53	5	0.76	white
 MALSR	flasher	487.68	731.52	60.96	0.00	1	0.00	flash
+MALSF	centre	60.96	426.72	60.96	0.00	5	0.76	white
+MALSF	decision	304.80	304.80	60.96	8.53	5	0.76	white
+MALSF	flasher	304.80	426.72	60.96	0.00	1	0.00	flash
