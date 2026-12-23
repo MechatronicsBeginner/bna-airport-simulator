@@ -26,6 +26,8 @@ var breakaway: float
 var damping: float
 var damping_in: float
 var damping_out: float
+## How many times stronger the damper gets, fully pressed in, because a tapered pin closes its opening.
+var metering: float
 var tyre_stiffness: float
 var tyre_radius: float
 var wheel_inertia: float
@@ -59,13 +61,14 @@ func press(deflection: float, dt: float) -> float:
 		return 0.0
 	var per_dt: float = 1.0 / dt
 	var s: float = strut
+	var pin: float = 1.0 + metering * (s / stroke) * (s / stroke)
 	for _i: int in 4:
 		var speed: float = (s - strut) * per_dt
-		var square: float = (damping_in if speed > 0.0 else damping_out) * absf(speed)
+		var square: float = pin * (damping_in if speed > 0.0 else damping_out) * absf(speed)
 		var room: float = 1.0 - s / air_length
 		var air: float = breakaway * pow(room, -air_exponent)
-		var error: float = air + (damping + square) * speed - tyre_stiffness * (deflection - s)
-		var change: float = error / (air * air_exponent / (air_length * room) + (damping + 2.0 * square) * per_dt + tyre_stiffness)
+		var error: float = air + (pin * damping + square) * speed - tyre_stiffness * (deflection - s)
+		var change: float = error / (air * air_exponent / (air_length * room) + (pin * damping + 2.0 * square) * per_dt + tyre_stiffness)
 		s = clampf(s - change, 0.0, stroke)
 		if absf(change) < 1e-6:
 			break

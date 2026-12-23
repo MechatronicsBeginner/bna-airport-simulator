@@ -68,6 +68,7 @@ func state() -> AircraftState:
 	copy.velocity_north = airframe.velocity_north
 	copy.velocity_up = -airframe.velocity_down
 	copy.airspeed = airframe.airspeed
+	copy.indicated_speed = airframe.airspeed * sqrt(air.density / AircraftType.SEA_LEVEL_DENSITY)
 	copy.load_factor = airframe.load_factor
 	copy.flaps = airframe.flaps
 	copy.gear = airframe.gear

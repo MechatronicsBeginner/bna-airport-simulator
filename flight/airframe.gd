@@ -454,6 +454,7 @@ func _add_legs() -> void:
 		leg.tyre_radius = type.nose_tyre_radius if nose else type.main_tyre_radius
 		leg.wheel_inertia = type.nose_wheel_inertia if nose else type.main_wheel_inertia
 		leg.air_exponent = type.air_exponent
+		leg.metering = type.metering
 		leg.cornering = type.tyre_cornering
 		leg.x = type.wheelbase - type.main_back() if nose else -type.main_back()
 		leg.y = 0.0 if nose else (-0.5 if i == 0 else 0.5) * type.track

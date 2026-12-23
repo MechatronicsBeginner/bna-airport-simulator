@@ -121,6 +121,7 @@ var nose_tyre_stiffness: float
 var nose_tyre_radius: float
 var nose_wheel_inertia: float
 var air_exponent: float
+var metering: float
 var tyre_cornering: float
 var brake_force_max: float
 var steer_pedal: float

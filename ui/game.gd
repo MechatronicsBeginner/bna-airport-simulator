@@ -24,6 +24,8 @@ var aircraft: FlightsView
 var rig: CameraRig
 var controls: CameraControls
 var setup: LandingSetup
+var tape: FlightRecorder = FlightRecorder.new()
+var replay: Replay = Replay.new(tape)
 ## The aircraft of the present landing.
 var number: int = 0
 
@@ -32,6 +34,8 @@ var _roofs: RoofMap
 var _options: Dictionary[String, String] = {}
 var _time_bar: TimeBar
 var _strip: FlightStrip
+var _card: LandingCard
+var _replay_bar: ReplayBar
 var _setup_button: Button
 var _around_button: Button
 var _panels: Control
@@ -66,13 +70,24 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _ready_to_play:
 		return
-	show_now(clock.advance(delta), delta)
+	if replay.active:
+		show_now(0.0 if _replay_bar.held() else replay.advance(delta), delta)
+	else:
+		show_now(clock.advance(delta), delta)
 
 
 ## Draws the present moment. `passed` is the game time since the last picture, `delta` the real time.
 func show_now(passed: float, delta: float) -> void:
-	aircraft.show_moment(_picture(clock.before), _picture(clock.after), clock.share(), passed)
-	_time_bar.show_clock(clock.paused, clock.speed)
+	if replay.active:
+		aircraft.show_moment(replay.before(), replay.after(), replay.share(), passed)
+		_replay_bar.show_moment()
+	else:
+		aircraft.show_moment(_picture(clock.before), _picture(clock.after), clock.share(), passed)
+		_time_bar.show_clock(clock.paused, clock.speed)
+	var notes: Dictionary = _picture(clock.after).landings.get(number, {})
+	_card.visible = not notes.is_empty()
+	if _card.visible:
+		_card.show_notes(notes)
 	var state: AircraftState = aircraft.state_of(aircraft.number_of(controls.followed()))
 	if state == null:
 		_strip.show_parked()
@@ -80,11 +95,14 @@ func show_now(passed: float, delta: float) -> void:
 		var runway: RunwayFrame = flights.runways[state.runway]
 		var wheels: float = state.height - flights.ground.height_at(state.east, state.north) - flights.types[state.type_id].leg_hang(false)
 		_strip.show_flight(state, TYPE_NAME, wheels, -runway.along(state.east, state.north), delta)
-	_around_button.disabled = state == null or state.phase not in ["approach", "flare"]
+	_around_button.disabled = replay.active or state == null or state.phase not in ["approach", "flare"]
 
 
 ## Clears the runway and begins an approach with the choices on the panel.
 func start_landing() -> void:
+	stop_replay()
+	clock.paused = false
+	tape.clear()
 	for one: AircraftState in _picture(clock.after).aircraft:
 		sim.submit(FlightModule.REMOVE, {"number": one.number})
 	var runway: RunwayFrame = flights.runways[setup.runway()]
@@ -109,7 +127,30 @@ func start_landing() -> void:
 
 
 func toggle_pause() -> void:
-	clock.paused = not clock.paused
+	if replay.active:
+		replay.paused = not replay.paused
+	else:
+		clock.paused = not clock.paused
+
+
+## Shows the last landing again from shortly before the touchdown.
+func start_replay() -> void:
+	var notes: Dictionary = _picture(clock.after).landings.get(number, {})
+	var touchdown: float = -1.0 if notes.is_empty() else clock.after.time - float(notes["seconds"]) * 1000.0
+	replay.start(touchdown)
+	if not replay.active:
+		return
+	_replay_bar.begin(touchdown)
+	_replay_bar.visible = true
+	_time_bar.visible = false
+	if aircraft.view_of(number) != null:
+		controls.select(aircraft.view_of(number))
+
+
+func stop_replay() -> void:
+	replay.stop()
+	_replay_bar.visible = false
+	_time_bar.visible = true
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -121,6 +162,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			toggle_pause()
 		KEY_N:
 			start_landing()
+		KEY_R:
+			if replay.active:
+				stop_replay()
+			else:
+				start_replay()
 		_:
 			return
 	get_viewport().set_input_as_handled()
@@ -140,6 +186,7 @@ func _start_simulation() -> void:
 	sim.add_module(flights)
 	sim.start()
 	clock = PlayClock.new(sim)
+	clock.ticked.connect(tape.add)
 	for error: String in errors:
 		push_error(error)
 
@@ -200,8 +247,17 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_time_bar.next_asked.connect(start_landing)
 	_strip = FlightStrip.new(k)
 	_panels.add_child(_strip)
-	for each: Control in [_panels, _strip, tops, _time_bar]:
+	_card = LandingCard.new(k)
+	_card.visible = false
+	_card.replay_asked.connect(start_replay)
+	_panels.add_child(_card)
+	_replay_bar = ReplayBar.new(replay, k)
+	_replay_bar.visible = false
+	_replay_bar.live_asked.connect(stop_replay)
+	_panels.add_child(_replay_bar)
+	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar]:
 		each.resized.connect(_arrange.bind(tops))
+	setup.visibility_changed.connect(_arrange.bind(tops))
 	_arrange(tops)
 
 
@@ -211,6 +267,12 @@ func _arrange(tops: Control) -> void:
 	var room: float = _panels.size.x - 2.0 * maxf(tops.size.x, _time_bar.size.x) - 4.0 * edge
 	var row: float = 0.0 if _strip.size.x < room else _time_bar.size.y + edge * 0.6
 	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
+	# in the lower row the choices would lie under it
+	_strip.visible = row == 0.0 or not setup.visible
+	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
+	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
+	var bar_top: float = _panels.size.y - (CameraBar.BUTTON.y + 2.0 * CameraBar.PADDING + CameraBar.BOTTOM) * controls.ui_scale()
+	_replay_bar.position = Vector2((_panels.size.x - _replay_bar.size.x) / 2.0, bar_top - _replay_bar.size.y - edge * 0.6).round()
 
 
 func _read_choices() -> void:

@@ -3,7 +3,8 @@ extends Node
 ## Takes pictures of a landing without a player, then ends the program.
 ##
 ## Arguments after --: cam=chase at=SECONDS out=FILE, as often as wanted. The seconds count from the start of the landing.
-## A camera also takes zoom=, turn= and drag=X,Y as one wish before the picture. panels=0 hides the panels.
+## A camera also takes zoom=, turn= and drag=X,Y as one wish before the picture. replay=SECONDS shows the replay at this many
+## seconds after the touchdown.
 
 var _game: Game
 
@@ -32,6 +33,9 @@ func _take(shot: Dictionary[String, String], began: int) -> void:
 	var clock: PlayClock = _game.clock
 	var wait: float = float(shot["at"]) - SimTime.to_seconds(_game.sim.now - began)
 	clock.jump(maxf(wait, 0.0))
+	if shot.has("replay"):
+		_game.start_replay()
+		_game.replay.seek(_game.replay.moment + (Replay.LEAD + float(shot["replay"])) * 1000.0)
 	_game.show_now(1.0 / 60.0, 1.0)
 	if _game.rig.view != StringName(shot["cam"]):
 		_game.rig.choose(StringName(shot["cam"]))

@@ -7,7 +7,7 @@ const WORKED_OUT_AGAIN: Dictionary[String, Array] = {
 		"r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33",
 		"_lift_zero", "_lift_max", "_drag_zero", "_static_left", "_static_right"],
 	"LandingLeg": ["x", "y", "z", "stroke", "air_length", "breakaway", "damping", "damping_in", "damping_out", "tyre_stiffness",
-		"tyre_radius", "wheel_inertia", "air_exponent", "cornering", "force_along", "force_across"],
+		"tyre_radius", "wheel_inertia", "air_exponent", "metering", "cornering", "force_along", "force_across"],
 	"Air": ["weather", "gusts", "gust_strength", "density", "pressure_ratio", "speed_of_sound",
 		"wind_north", "wind_east", "wind_down", "wind_roll"],
 	"Pilot": ["airframe", "hands", "runway", "chance"],

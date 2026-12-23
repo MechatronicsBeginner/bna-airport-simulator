@@ -54,7 +54,7 @@ func show_flight(state: AircraftState, type_name: String, wheels: float, to_go: 
 		_fill(2, "", "")
 		_fill(3, "%s ft" % Units.grouped(Units.feet(-to_go)), "past the threshold")
 		return
-	_fill(0, "%d kt" % Units.knots(state.airspeed), "airspeed")
+	_fill(0, "%d kt" % Units.knots(state.indicated_speed), "airspeed")
 	var height: int = Units.feet(maxf(wheels, 0.0))
 	_fill(1, "%s ft" % Units.grouped(height if height < 100 else roundi(height / 10.0) * 10), "above the ground")
 	_fill(2, "%s ft/min" % Units.grouped(roundi(Units.feet_per_minute(state.velocity_up) / 10.0) * 10), "climb" if state.velocity_up > 0.0 else "sink")

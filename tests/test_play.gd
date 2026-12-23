@@ -1,0 +1,82 @@
+extends TestCase
+## The game as the player runs it: real time, pictures between two ticks, and replays.
+
+
+func _landing() -> Sim:
+	var errors: PackedStringArray = []
+	var sim := Sim.new(5)
+	sim.add_module(FlightModule.at_airport(errors))
+	check(errors.is_empty(), "\n".join(errors))
+	sim.start()
+	equal(sim.submit(FlightModule.LAND, {"type": "b738", "runway": "20R", "distance": 1500.0}), "", "landing")
+	return sim
+
+
+func _only(picture: FlightPicture) -> AircraftState:
+	return picture.aircraft[0]
+
+
+func test_the_clock_follows_real_time() -> void:
+	var clock := PlayClock.new(_landing())
+	var chance := RandomNumberGenerator.new()
+	chance.seed = 4
+	var real: float = 0.0
+	var last_north: float = INF
+	for frame: int in 400:
+		var delta: float = chance.randf_range(0.004, 0.03)
+		clock.advance(delta)
+		real += delta
+		var shown: float = lerpf(clock.before.time, clock.after.time, clock.share()) / 1000.0
+		near(shown, real, 0.0005, "game time after frame %d" % frame)
+		var state: AircraftState = AircraftState.between(_only(clock.before.parts[&"flight"]), _only(clock.after.parts[&"flight"]), clock.share())
+		check(state.north < last_north, "on the way south, frame %d goes back" % frame)
+		last_north = state.north
+	clock.speed = 4
+	near(clock.advance(0.02), 0.08, 1e-9, "four times the speed")
+	clock.paused = true
+	near(clock.advance(0.02), 0.0, 0.0, "paused")
+	clock.paused = false
+	near(clock.advance(3.0), 4.0 * PlayClock.LONGEST_FRAME, 1e-9, "after a long stop the game does not rush")
+
+
+func test_a_moment_between_two_ticks() -> void:
+	var clock := PlayClock.new(_landing())
+	clock.jump(10.0)
+	var a: AircraftState = _only(clock.before.parts[&"flight"])
+	var b: AircraftState = _only(clock.after.parts[&"flight"])
+	for share: float in [0.0, 1.0]:
+		var end: AircraftState = a if share == 0.0 else b
+		var state: AircraftState = AircraftState.between(a, b, share)
+		for property: Dictionary in (AircraftState as Script).get_script_property_list():
+			var name: String = property["name"]
+			if property["type"] == TYPE_FLOAT:
+				near(state.get(name) as float, end.get(name) as float, 1e-9, name)
+			elif property["type"] == TYPE_PACKED_FLOAT64_ARRAY:
+				for i: int in 3:
+					near((state.get(name) as PackedFloat64Array)[i], (end.get(name) as PackedFloat64Array)[i], 1e-9, name)
+			elif property["type"] != TYPE_NIL:
+				equal(state.get(name), b.get(name), name)
+
+
+func test_a_replay_ends_where_the_landing_ended() -> void:
+	var sim: Sim = _landing()
+	var clock := PlayClock.new(sim)
+	var tape := FlightRecorder.new()
+	clock.ticked.connect(tape.add)
+	clock.jump(60.0)
+	var end: AircraftState = _only(clock.after.parts[&"flight"])
+	var notes: Dictionary = (clock.after.parts[&"flight"] as FlightPicture).landings[1]
+	var replay := Replay.new(tape)
+	replay.start(clock.after.time - float(notes["seconds"]) * 1000.0)
+	check(replay.active, "the replay runs")
+	near(_only(replay.before()).leg_load[0] + _only(replay.before()).leg_load[1], 0.0, 0.0, "it begins in the air")
+	replay.speed = 0.5
+	for _i: int in 20000:
+		replay.advance(0.01)
+	var state: AircraftState = AircraftState.between(_only(replay.before()), _only(replay.after()), replay.share())
+	near(state.east, end.east, 0.1, "east")
+	near(state.north, end.north, 0.1, "north")
+	near(state.height, end.height, 0.1, "height")
+	replay.seek(replay.first() + 5000.0)
+	near(lerpf(replay.before().aircraft[0].north, replay.after().aircraft[0].north, replay.share()),
+			tape.pictures[tape.index_at(replay.first() + 5000.0)].aircraft[0].north, 1.5, "a jump goes where it should")

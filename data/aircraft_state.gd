@@ -25,8 +25,9 @@ var turn_z: float
 var velocity_east: float
 var velocity_north: float
 var velocity_up: float
-## Speed through the air, m/s.
+## Speed through the air, and what the airspeed indicator makes of it in thinner or thicker air, m/s.
 var airspeed: float
+var indicated_speed: float
 ## Lift and leg forces as a multiple of the weight. What a passenger feels.
 var load_factor: float
 

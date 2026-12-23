@@ -73,22 +73,23 @@ reverse_time	1.8	s	0.5	4	estimate: doors open or shut
 main_stroke	0.36	m	0.2	0.6	estimate
 main_air_length	0.384	m	0.2	0.7	gives a parked leg pressed in by about 0.28 m
 main_preload	65000	N	20000	120000	a quarter of the parked load
-main_damping	68000	N s/m	10000	200000	settles in about two swings
-main_damping_in	40000	N s2/m2	5000	200000	leg load near 400 kN at the 3.05 m/s design landing
-main_damping_out	200000	N s2/m2	10000	600000	estimate: stronger on the way out, so the aircraft does not hop
+main_damping	130000	N s/m	10000	300000	chosen so that the aircraft settles after one swing
+main_damping_in	12000	N s2/m2	1000	200000	leg load near 480 kN at the 3.05 m/s design landing
+main_damping_out	500000	N s2/m2	10000	2000000	estimate: stronger on the way out, so the aircraft does not hop
 main_tyre_stiffness	4000000	N/m	1000000	9000000	estimate: two tyres sink about 7 cm under the parked load
 main_tyre_radius	0.52	m	0.4	0.7	tyre size H44.5x16.5-21, a little flattened
 main_wheel_inertia	36	kg m2	10	100	estimate: two wheels with tyres and brake discs
 nose_stroke	0.37	m	0.2	0.6	estimate
 nose_air_length	0.396	m	0.2	0.7	gives a parked leg pressed in by about 0.28 m
 nose_preload	14000	N	3000	40000	a quarter of the parked load
-nose_damping	15000	N s/m	2000	80000	settles in about two swings
-nose_damping_in	9000	N s2/m2	1000	80000	estimate
-nose_damping_out	40000	N s2/m2	2000	200000	estimate
+nose_damping	26000	N s/m	2000	80000	as the main legs, for the smaller load
+nose_damping_in	2400	N s2/m2	200	80000	as the main legs, for the smaller load
+nose_damping_out	100000	N s2/m2	2000	400000	as the main legs, for the smaller load
 nose_tyre_stiffness	1800000	N/m	400000	4000000	estimate
 nose_tyre_radius	0.32	m	0.2	0.5	tyre size 27x7.75-15, a little flattened
 nose_wheel_inertia	2.4	kg m2	0.5	10	estimate
 air_exponent	1.1	1	1	1.4	air spring that warms a little when pressed
+metering	1.4	1	0	20	estimate: how much more the damper resists when the leg is fully pressed in, because a tapered pin closes its opening
 tyre_cornering	7	1/rad	3	15	NASA R-64, aircraft tyres near their rated load
 brake_force_max	320000	N	150000	600000	estimate: enough for the strongest automatic setting, 4.3 m/s2
 steer_pedal	7	deg	3	12	flight crew operating manual
