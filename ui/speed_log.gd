@@ -1,0 +1,89 @@
+class_name SpeedLog
+extends Node
+## Writes how fast the game draws into a text file, so that a slow spot can be found from afar.
+##
+## Only runs when the start script names a file: report=PATH. It holds no personal data: the graphics chip, the screen,
+## and the time each picture took, for each camera.
+
+## Seconds between two versions of the file.
+const EVERY: float = 15.0
+## Pictures right after a change of camera are left out, because loading makes them slow only once.
+const SETTLE: int = 20
+
+var _path: String
+var _game: Game
+var _loading_seconds: float
+## Microseconds: when the last picture began, and when the file was written last.
+var _last: int = Time.get_ticks_usec()
+var _written: int = Time.get_ticks_usec()
+var _view: StringName = &""
+var _new_view: int = 0
+## Milliseconds of every picture, by camera, and the time the graphics chip needed for it.
+var _pictures: Dictionary[StringName, PackedFloat32Array] = {}
+var _chip: Dictionary[StringName, float] = {}
+var _most_triangles: int = 0
+
+
+func _init(path: String, game: Game, loading_seconds: float) -> void:
+	name = "SpeedLog"
+	_path = path
+	_game = game
+	_loading_seconds = loading_seconds
+
+
+func _ready() -> void:
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+
+
+func _process(_delta: float) -> void:
+	# the engine never reports more than an eighth of a second, so the time is taken here
+	var now: int = Time.get_ticks_usec()
+	var took: float = (now - _last) / 1000.0
+	_last = now
+	if _game.rig.view != _view:
+		_view = _game.rig.view
+		_new_view = SETTLE
+	_new_view -= 1
+	if _new_view < 0 and get_window().has_focus():
+		if not _pictures.has(_view):
+			_pictures[_view] = PackedFloat32Array()
+			_chip[_view] = 0.0
+		_pictures[_view].append(took)
+		_chip[_view] += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+		_most_triangles = maxi(_most_triangles, roundi(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	if now - _written > EVERY * 1e6:
+		_written = now
+		_write()
+
+
+func _write() -> void:
+	var lines: PackedStringArray = [
+		"BNA Airport Simulator, version %s" % ProjectSettings.get_setting("application/config/version", "?"),
+		"Graphics: %s, %s" % [RenderingServer.get_video_adapter_name(), " ".join(OS.get_video_adapter_driver_info())],
+		"Window %s, scaling %.2f, screen %.0f Hz" % [get_window().size, _game.controls.ui_scale(), DisplayServer.screen_get_refresh_rate()],
+		"Loading took %.1f s" % _loading_seconds,
+		"Graphics memory %.0f MB, memory %.0f MB, up to %.1f million triangles" % [
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6, Performance.get_monitor(Performance.MEMORY_STATIC) / 1e6, _most_triangles / 1e6],
+		"", "camera\tpictures\taverage ms\tslowest 1 in 100 ms\tslowest ms\tgraphics chip ms",
+	]
+	for view: StringName in _pictures:
+		var sorted: PackedFloat32Array = _pictures[view].duplicate()
+		sorted.sort()
+		var total: float = 0.0
+		for one: float in sorted:
+			total += one
+		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f" % [
+			view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)], sorted[-1], _chip[view] / sorted.size()])
+	lines.append_array(_errors())
+	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)
+	if file != null:
+		file.store_string("\n".join(lines) + "\n")
+
+
+## Errors that the engine noted since the start.
+func _errors() -> PackedStringArray:
+	var out: PackedStringArray = ["", "Errors:"]
+	for line: String in FileAccess.get_file_as_string("user://logs/godot.log").split("\n"):
+		if line.contains("ERROR") and out.size() < 42:
+			out.append(line.left(300))
+	return out

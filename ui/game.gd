@@ -2,7 +2,9 @@ class_name Game
 extends Node3D
 ## The playable game: the simulation, the airport around it, the cameras and the player's panels.
 ##
-## Arguments after -- help tests: runway=20R, wind="25 kt across", weight=Heavy, surface=Wet, light=Afternoon, grass=0, scale=1.25.
+## Arguments after -- help tests: runway=20R, wind="25 kt across", weight=Heavy, surface=Wet, light=Afternoon, grass=0, scale=1.25,
+## choices=1 or help=1 to open a panel.
+## The start script on the laptop adds report=PATH, see SpeedLog.
 ## Pictures without a player: see PictureRun.
 
 const TYPE: String = "b738"
@@ -14,6 +16,8 @@ const AIM_POINT: float = 420.0
 ## Eyes of the tower camera: east, height above the ground and north. The building model has no cab to stand in yet,
 ## so they are just high enough to see over everything on its roof.
 const TOWER: Vector3 = Vector3(925.0, 73.0, 750.0)
+## Seconds the list of controls stays open after the start.
+const HELP_TIME: float = 25.0
 ## The loudspeakers never get more than this, in dB below full scale.
 const LOUDEST: float = -1.0
 ## How much of the wind along the aircraft a camera hears. Cameras that stand on the ground hear none.
@@ -45,11 +49,13 @@ var _replay_bar: ReplayBar
 var _setup_button: Button
 var _around_button: Button
 var _sound_button: Button
+var _help_button: Button
 var _panels: Control
 var _ready_to_play: bool = false
 
 
 func _ready() -> void:
+	var began: int = Time.get_ticks_msec()
 	get_tree().auto_accept_quit = false
 	for argument: String in OS.get_cmdline_user_args():
 		_options[argument.get_slice("=", 0)] = argument.substr(argument.find("=") + 1)
@@ -72,6 +78,11 @@ func _ready() -> void:
 	loading.queue_free()
 	if _options.has("out"):
 		add_child(PictureRun.new(self))
+	else:
+		_help_button.button_pressed = true
+		get_tree().create_timer(HELP_TIME).timeout.connect(func() -> void: _help_button.button_pressed = false)
+	if _options.has("report"):
+		add_child(SpeedLog.new(_options["report"], self, (Time.get_ticks_msec() - began) / 1000.0))
 
 
 func _process(delta: float) -> void:
@@ -173,6 +184,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			toggle_pause()
 		KEY_N:
 			start_landing()
+		KEY_F11:
+			var full: bool = get_window().mode == Window.MODE_FULLSCREEN
+			get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
+		KEY_H:
+			_help_button.button_pressed = not _help_button.button_pressed
 		KEY_M:
 			_sound_button.button_pressed = not _sound_button.button_pressed
 		KEY_R:
@@ -260,6 +276,18 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_sound_button.button_pressed = true
 	_sound_button.toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
 	row.add_child(_sound_button)
+	_help_button = UiStyle.button("Controls", k, true)
+	row.add_child(_help_button)
+	var help: ControlsHelp = ControlsHelp.new(k)
+	help.visible = false
+	help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	left.add_child(help)
+	_help_button.toggled.connect(func(on: bool) -> void: help.visible = on)
+	# both open below the buttons, so only one at a time
+	var one_of: ButtonGroup = ButtonGroup.new()
+	one_of.allow_unpress = true
+	_setup_button.button_group = one_of
+	_help_button.button_group = one_of
 	setup = LandingSetup.new(k)
 	setup.visible = false
 	left.add_child(setup)
@@ -284,6 +312,7 @@ func _build_panels(layer: CanvasLayer) -> void:
 	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar]:
 		each.resized.connect(_arrange.bind(tops))
 	setup.visibility_changed.connect(_arrange.bind(tops))
+	help.visibility_changed.connect(_arrange.bind(tops))
 	_arrange(tops)
 
 
@@ -294,7 +323,7 @@ func _arrange(tops: Control) -> void:
 	var row: float = 0.0 if _strip.size.x < room else _time_bar.size.y + edge * 0.6
 	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
 	# in the lower row the choices would lie under it
-	_strip.visible = row == 0.0 or not setup.visible
+	_strip.visible = row == 0.0 or not (setup.visible or _help_button.button_pressed)
 	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
 	var bar_top: float = _panels.size.y - (CameraBar.BUTTON.y + 2.0 * CameraBar.PADDING + CameraBar.BOTTOM) * controls.ui_scale()
@@ -307,6 +336,7 @@ func _read_choices() -> void:
 		if _options.has(option):
 			setup.choose(rows[option], _options[option])
 	_setup_button.button_pressed = _options.get("choices", "0") == "1"
+	_help_button.button_pressed = _options.get("help", "0") == "1"
 
 
 func _picture(snapshot: Snapshot) -> FlightPicture:

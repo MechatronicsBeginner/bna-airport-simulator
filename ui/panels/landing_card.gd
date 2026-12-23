@@ -5,7 +5,7 @@ extends PanelContainer
 signal replay_asked()
 
 ## Words for the sink rate at touchdown, up to so many metres per second. The gear is built for 3.05 m/s, 600 feet a minute.
-const VERDICTS: Array[Array] = [[0.6, "Very smooth"], [1.2, "Smooth"], [1.9, "Firm"], [3.05, "Hard"], [INF, "Too hard for the gear"]]
+const VERDICTS: Array[Array] = [[0.6, "Very smooth"], [1.2, "Smooth"], [2.3, "Firm"], [3.05, "Hard"], [INF, "Too hard for the gear"]]
 const GEAR_LIMIT: float = 3.05
 ## The painted touchdown zone in metres past the threshold: 500 to 3,000 feet.
 const ZONE: Vector2 = Vector2(152.0, 914.0)
@@ -57,7 +57,7 @@ func show_notes(notes: Dictionary) -> void:
 	var off: int = Units.feet(notes["off_centre"] as float)
 	_rows["Off the centreline"].text = "0 ft" if off == 0 else "%d ft %s" % [absi(off), "right" if off > 0 else "left"]
 	var nose_time: float = notes["nose_time"]
-	_rows["Nose wheel down"].text = "" if nose_time < 0.0 else "after %.1f s" % nose_time
+	_rows["Nose wheel down"].text = "still up" if nose_time < 0.0 else "after %.1f s" % nose_time
 	_rows["Highest load"].text = "%.2f g" % (notes["hardest"] as float)
 	var bounces: int = notes["bounces"]
 	_rows["Bounces"].text = "none" if bounces == 0 else "%d, up to %.1f ft" % [bounces, (notes["highest_bounce"] as float) / Units.FOOT]

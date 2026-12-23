@@ -22,8 +22,13 @@ float near_share(vec2 place) {
 }
 
 // Air between the camera plane and the ground adds blue. Measured on tyre rubber and white roofs, which are neutral.
+// In deep shadow hardly anything but that blue is left, and taking it away would turn the ground dark red. There only
+// the brightness of the photo counts, with the colour of bare earth.
 vec3 without_air(vec3 color) {
-	return max((color - vec3(0.0, 0.035, 0.047)) * vec3(1.0, 1.05, 1.069), vec3(0.004));
+	vec3 clear = max((color - vec3(0.0, 0.035, 0.047)) * vec3(1.0, 1.05, 1.069), vec3(0.004));
+	float light = dot(color, vec3(0.2126, 0.7152, 0.0722));
+	vec3 shadow = max(light - 0.026, 0.004) * vec3(1.06, 1.0, 0.86);
+	return mix(shadow, clear, smoothstep(0.02, 0.11, light));
 }
 
 vec3 ground_photo(vec2 place) {
