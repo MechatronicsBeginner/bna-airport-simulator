@@ -756,7 +756,6 @@ def jet_bridges(concourses, ground_y_of, satellite, buildings):
     stands += satellite_stands(satellite, unary_union(
         [buildings.difference(satellite.buffer(0.5)), *(aircraft_plan(at, -normal) for _, at, normal in stands)]))
     planes = {name: aircraft_plan(at, -normal) for name, at, normal in stands}
-    parked |= {name for name in planes if name.startswith("S")}
     walls = buildings.buffer(0.3)
     taken, built, missed = [], 0, []
     for name, at, normal in sorted(stands, key=lambda s: s[0] not in parked):
