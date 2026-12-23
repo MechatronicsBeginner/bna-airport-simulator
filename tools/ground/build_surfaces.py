@@ -2,10 +2,10 @@
 
 Run after build_photo.py, build_height.py, build_canopy.py, build_bridges.py and build_tunnel.py:
 python build_surfaces.py GROUND_FOLDER REPOSITORY [outline grade photo map mesh markings fixtures]
-Needs shade.npz from build_shade.py. "outline" must run first, "grade" before "mesh", "photo" before "map", and "mesh" before "markings". The rest can run at the same time.
+Needs shade.npz from build_shade.py, and stands.tsv that build_buildings.py wrote on its last run. "outline" must run first, "grade" before "mesh", "photo" before "map", and "mesh" before "markings". The rest can run at the same time.
 What the photo of 2021 does not show yet comes from the FAA's chart (chart.json, made by read_chart.py) and from paving.json.
 Writes into GROUND_FOLDER:
-  photo_near.jpg   the photo without painted lines, parked aircraft, roofs and their shadows on the pavement
+  photo_near.jpg   the photo without painted lines, parked aircraft, roofs and their shadows on the pavement, with drips on the stands
   ground.png       one pixel a metre. Red: distance to the pavement edge, 0.1 m a step, over 128 is inside. Green: height of trees, 0.2 m a step.
                    Blue: share of concrete, the rest is asphalt
   pavement.json    outlines of all pavement, and which parts are newer than the photo
@@ -18,6 +18,7 @@ Writes into GROUND_FOLDER:
 import json
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import mapbox_earcut
 import numpy as np
@@ -49,6 +50,12 @@ start = time.time()
 
 def say(*words):
     print(f"{time.time() - start:5.1f} s", *words, flush=True)
+
+
+def channels(work, count=3):
+    """Does the same work for each colour channel, all at once, and stacks the results."""
+    with ThreadPoolExecutor(count) as pool:
+        return np.stack(list(pool.map(work, range(count))), -1)
 
 
 def rows(name):
@@ -200,8 +207,7 @@ def shrink(picture, weights, quarter=4):
     """Mean colour of blocks of pixels, counting only pixels with weight, and the share of those in each block."""
     h, w = (n // quarter * quarter for n in weights.shape)
     share = weights[:h, :w].reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3), dtype=np.float32)
-    colors = [(picture[:h, :w, k] * weights[:h, :w]).reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3), dtype=np.float32) / np.maximum(share, 1e-3) for k in range(3)]
-    return np.stack(colors, -1), share
+    return channels(lambda k: (picture[:h, :w, k] * weights[:h, :w]).reshape(h // quarter, quarter, w // quarter, quarter).mean((1, 3), dtype=np.float32) / np.maximum(share, 1e-3)), share
 
 
 def spread(colors, known):
@@ -211,8 +217,7 @@ def spread(colors, known):
         weight = nd.gaussian_filter(known.astype(np.float32), reach)
         fill = ~done & (weight > 0.08)
         if fill.any():
-            for k in range(3):
-                out[..., k][fill] = (nd.gaussian_filter(colors[..., k] * known, reach) / np.maximum(weight, 1e-6))[fill]
+            out[fill] = channels(lambda k: (nd.gaussian_filter(colors[..., k] * known, reach) / np.maximum(weight, 1e-6))[fill])
             done |= fill
     out[~done] = np.median(colors[known], axis=0)
     return out
@@ -238,7 +243,7 @@ def stains(view, full, spots, kind, heading):
     at = [(NORTH - source[:, 1]) * SCALE - top, (source[:, 0] - WEST) * SCALE - left]
     r0, r1, c0, c1 = int(at[0].min()) - 2, int(at[0].max()) + 3, int(at[1].min()) - 2, int(at[1].max()) + 3
     rest = view[r0:r1, c0:c1].astype(np.float32) - full[r0:r1, c0:c1]
-    return np.stack([nd.map_coordinates(np.clip(rest[..., k], -14, 14), [at[0] - r0, at[1] - c0], order=1) for k in range(3)], -1)
+    return channels(lambda k: nd.map_coordinates(np.clip(rest[..., k], -14, 14), [at[0] - r0, at[1] - c0], order=1))
 
 
 def axes(heading):
@@ -256,8 +261,28 @@ def seen_by_scan(name):
 
 
 def enlarge(small, shape):
-    big = np.stack([nd.zoom(small[..., k], 4, order=1) for k in range(small.shape[-1])], -1)
+    big = channels(lambda k: nd.zoom(small[..., k], 4, order=1), small.shape[-1])
     return np.pad(big, ((0, shape[0] - big.shape[0]), (0, shape[1] - big.shape[1]), (0, 0)), mode="edge").astype(np.float32)
+
+
+def drips():
+    """How much darker aircraft have made their stands, in steps of the photo: oil and rubber where wheels and engines stand and roll."""
+    out, noise = np.zeros((bottom - top, right - left), np.float32), np.random.default_rng(3)
+    for stop, ahead in stands():
+        side = np.array([ahead[1], -ahead[0]])
+        c, r = int((stop[0] - WEST) * SCALE) - left, int((NORTH - stop[1]) * SCALE) - top
+        reach = 125
+        rr, cc = np.mgrid[r - reach:r + reach, c - reach:c + reach]
+        e, n = (cc + 0.5 + left) / SCALE + WEST - stop[0], NORTH - (rr + 0.5 + top) / SCALE - stop[1]
+        along, across = e * ahead[0] + n * ahead[1], e * side[0] + n * side[1]
+        uneven = np.clip(1 + 0.9 * nd.gaussian_filter(noise.normal(0, 1, rr.shape), 2.0) * 4, 0.2, 2.2)
+        dirt = 8 * np.exp(-(across / 0.7) ** 2) * np.clip((along + 60) / 45, 0, 1) * (along < 1.5)
+        for back, away, size, dark in ((0, 0, 1.0, 13), (15.6, 2.9, 1.1, 13), (9.6, 4.8, 1.5, 9), (28, 0, 1.3, 9)):
+            for x in {-away, away}:
+                dirt += dark * np.exp(-((along + back) / (1.6 * size)) ** 2 - ((across - x) / size) ** 2)
+        dirt += 5 * np.exp(-((along + 11) / 13) ** 2 - (across / 6) ** 2)
+        out[r - reach:r + reach, c - reach:c + reach] = np.maximum(out[r - reach:r + reach, c - reach:c + reach], dirt * uneven)
+    return out
 
 
 def clean_photo():
@@ -272,8 +297,9 @@ def clean_photo():
     ramps = draw(noted("ramps")) & mask
     hidden = (seen_by_scan("shade") > 0) | (seen_by_scan("tall") > 4)
     hidden = nd.binary_dilation(nd.binary_opening(hidden, iterations=1), iterations=3) & ~wide_runway
-    fresh = {kind: draw([p.buffer(0.4) for p in newer(kind)]) & mask for kind in FRESH}
-    unknown = roofs | hidden | fresh["concrete"] | fresh["asphalt"]
+    # small pieces of new pavement look like what lies beside them
+    fresh = {kind: draw([p.buffer(0.4) for p in newer(kind) if p.area > 2500]) & mask for kind in FRESH}
+    unknown = roofs | hidden | (draw([p.buffer(0.4) for p in newer()]) & mask)
     inside = nd.binary_erosion(mask, iterations=2) & ~unknown
     small_view, share = shrink(view, inside)
     small_ramps = ramps[::4, ::4][:share.shape[0], :share.shape[1]]
@@ -283,7 +309,7 @@ def clean_photo():
         found = []
         for own in (known, known & small_ramps):
             filled = spread(small_view, own)
-            found.append(np.stack([nd.median_filter(filled[..., k], size=13) for k in range(3)], -1))
+            found.append(channels(lambda k: nd.median_filter(filled[..., k], size=13)))
         return np.where((small_ramps & (nd.gaussian_filter((known & small_ramps).astype(np.float32), 5) < 0.75))[..., None], found[1], found[0])
 
     # the second round leaves out what the first one found to be no pavement
@@ -303,7 +329,7 @@ def clean_photo():
     blend[unknown & mask] = 1.0
     blend = blend[..., None]
     # on the runways the dark rubber must stay, so paint there takes the colour of what lies beside it
-    rubber = np.stack([nd.grey_opening(nd.median_filter(view[..., k], 3), size=(21, 21)) for k in range(3)], -1).astype(np.float32)
+    rubber = channels(lambda k: nd.grey_opening(nd.median_filter(view[..., k], 3), size=(21, 21))).astype(np.float32)
     replacement = np.where(on_runway[..., None], rubber + 6, full)
     # the threshold bars are too dense for that: take the bare strip between bars and numbers
     for end in rows("runways"):
@@ -324,7 +350,7 @@ def clean_photo():
         for heading, side in ((HEADING, ~turned), (133.3094, turned)):
             spots = np.nonzero(patterned & where & side)
             replacement[spots] += stains(view, full, spots, kind, heading)
-    view[:] = np.clip(view * (1 - blend) + replacement * blend, 0, 255).astype(np.uint8)
+    view[:] = np.clip(view * (1 - blend) + replacement * blend - (drips() * mask)[..., None], 0, 255).astype(np.uint8)
     Image.fromarray(photo).save(f"{GROUND}/photo_near.jpg", quality=92)
     say("clean photo", f"{blend.mean():.1%} repainted")
 
@@ -723,8 +749,25 @@ def hold_lines():
                     ends = np.array(piece.coords)
                     normal = np.array([-(ends[-1] - ends[0])[1], (ends[-1] - ends[0])[0]])
                     to_runway = 1 if normal @ (-right * side) > 0 else -1
-                    # the end named first has its threshold to the left of who waits there
-                    found.append((to_runway, LineString([ends[0], ends[-1]]), "-".join(name.split("/")[::side])))
+                    # the end named first has its threshold to the left of who waits there. Where takeoffs begin, only that end is named
+                    text, spot = "-".join(name.split("/")[::side]), (middle - a) @ ahead
+                    if min(spot, length - spot) < 75:
+                        text = name.split("/")[0 if spot < 75 else 1]
+                    found.append((to_runway, LineString([ends[0], ends[-1]]), text))
+    return found
+
+
+def stands():
+    """Where aircraft park nose-in: the spot of the nose wheel of a 737 and the unit vector to the wall. Of stands that overlap, the
+    one with an aircraft on it counts."""
+    lines = {name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/{name}") if not line.startswith("#")] for name in ("assets/buildings/stands.tsv", "data/airport/parked.tsv")}
+    taken = {row[lines["data/airport/parked.tsv"][0].index("gate")] for row in lines["data/airport/parked.tsv"][1:]}
+    found = []
+    for _, east, north, heading in sorted(lines["assets/buildings/stands.tsv"][1:], key=lambda row: row[0] not in taken):
+        ahead, _ = axes(float(heading))
+        stop = np.array([float(east), float(north)]) - ahead * 13.9
+        if all(np.hypot(*(stop - other)) > 14 for other, _ in found):
+            found.append((stop, ahead))
     return found
 
 
@@ -789,21 +832,26 @@ def warnings(across, towards, name, centres):
 def stand_paint(free):
     """Yellow lines that lead aircraft to their gates, with a bar where the nose wheel of a 737 stops."""
     out = {"yellow": [], "black": []}
-    stands = [line.rstrip("\n").split("\t") for line in open(f"{REPO}/assets/buildings/stands.tsv") if not line.startswith("#")][1:]
-    taxilanes = unary_union([LineString(ring(t)) for t in items("taxiways")])
-    for _, east, north, heading in stands:
-        ahead, right = axes(float(heading))
-        wall = np.array([float(east), float(north)])
-        stop = wall - ahead * 13.8
-        # as far as the taxilane behind the stand, at most 75 m
-        line = LineString([stop + ahead * 1.0, wall - ahead * 75.0])
-        hits = [stop_at for stop_at in shapely.get_parts(line.intersection(taxilanes)) if stop_at.geom_type == "Point"]
-        if hits:
-            line = LineString([line.coords[0], min(hits, key=lambda h: h.distance(shapely.Point(stop))).coords[0]])
-        bar = LineString([stop - right * 0.6, stop + right * 0.6])
-        for shape, wide in ((line, 0.0762), (bar, 0.10)):
-            out["yellow"].append(shape.buffer(wide, cap_style="flat").intersection(free))
-            out["black"].append(shape.buffer(wide + 0.0762, cap_style="square").intersection(free))
+    lanes = [LineString(ring(t)) for t in items("taxiways")]
+    for stop, ahead in stands():
+        right = np.array([ahead[1], -ahead[0]])
+        # straight back to the taxilane, or 62 m if there is none
+        back = LineString([stop + ahead, stop - ahead * 115.0])
+        hits = [(back.project(hit), hit, lane) for lane in lanes for hit in shapely.get_parts(back.intersection(lane)) if hit.geom_type == "Point"]
+        hits = [hit for hit in hits if hit[0] > 25]
+        far, hit, lane = min(hits, key=lambda h: h[0]) if hits else (63.0, None, None)
+        lines = [LineString([back.coords[0], back.interpolate(far)]), LineString([stop - right * 0.6, stop + right * 0.6])]
+        if hit is not None and far > 45:
+            # and a bend into it from both sides
+            d = lane.project(hit)
+            begin, corner = np.array(back.interpolate(far - 26).coords[0]), np.array(hit.coords[0])
+            for way in (-26, 26):
+                if 0 <= d + way <= lane.length:
+                    end = np.array(lane.interpolate(d + way).coords[0])
+                    lines.append(LineString([(1 - t) ** 2 * begin + 2 * t * (1 - t) * corner + t * t * end for t in np.linspace(0, 1, 14)]))
+        for line in lines:
+            out["yellow"].append(line.buffer(0.0762, cap_style="flat").intersection(free))
+            out["black"].append(line.buffer(0.1524, cap_style="square").intersection(free))
     return out
 
 

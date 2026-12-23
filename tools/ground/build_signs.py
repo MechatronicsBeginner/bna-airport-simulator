@@ -115,24 +115,16 @@ def scan_signs():
 
 # ---------------------------------------------------------------- what the signs say
 
-def runway_text(runway, spot, towards):
-    """'2L-20R' for someone who looks `towards` the runway from `spot`: the end on the left comes first."""
-    left = -right_of(towards)
-    first = (threshold_of(runway.names[0]) - spot) @ left > (threshold_of(runway.names[1]) - spot) @ left
-    a, b = runway.names if first else runway.names[::-1]
-    return f"{a}-{b}"
-
-
 def holding_positions():
     """Each hold line with the runway it guards, the direction towards it and the two edge points of the taxiway."""
     found = []
-    for to_runway, line in surfaces.hold_lines():
+    for to_runway, line, text in surfaces.hold_lines():
         ends = np.array(line.coords)
         along = (ends[-1] - ends[0]) / np.linalg.norm(ends[-1] - ends[0])
         towards = to_runway * np.array([-along[1], along[0]])
         middle = ends.mean(0)
         runway = min(RUNWAYS, key=lambda r: r.line.distance(Point(middle + towards * 60)))
-        found.append({"middle": middle, "towards": towards, "runway": runway, "ends": ends, "name": name_near(middle)})
+        found.append({"middle": middle, "towards": towards, "runway": runway, "ends": ends, "name": name_near(middle), "text": text})
     return found
 
 
@@ -251,7 +243,7 @@ def build_signs():
     # holding positions: left of the taxiway, and on the right as well where the scan shows one there
     for hold in holds:
         left = -right_of(hold["towards"])
-        text = runway_text(hold["runway"], hold["middle"], hold["towards"])
+        text = hold["text"]
         ends = sorted(hold["ends"], key=lambda e: -(e - hold["middle"]) @ left)
         placed = False
         for side, edge in ((1, ends[0]), (-1, ends[-1])):

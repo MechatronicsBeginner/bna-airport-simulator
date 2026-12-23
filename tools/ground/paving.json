@@ -17,13 +17,9 @@
  {"name": "taxiway L beside the satellite, a building site in the photo", "kind": "concrete", "points": [[468,186],[486,199],[530,196],[546,150],[646,40],[660,14],[628,-4],[520,104],[478,132],[460,152]]},
  {"name": "old taxiway behind the satellite", "kind": "asphalt", "points": [[506,240],[548,246],[596,196],[628,150],[606,138],[560,170],[540,166],[528,196],[508,202]]}
 ],
-"centre_lines_note": "Taxilanes that are newer than the map's taxiways, measured on the chart.",
+"centre_lines_note": "A taxilane that the map's taxiways lack, measured on the chart.",
 "centre_lines": [
- {"name": "G4", "points": [[322,372],[352,398],[387,433],[420,487],[443,547],[470,585]]},
- {"name": "Y west of the old yard", "points": [[402,900],[402,840],[399,773],[397,707],[405,653],[430,587],[463,527],[507,467],[560,418]]},
- {"name": "Y3", "points": [[402,840],[420,806],[457,803],[543,790],[597,768],[622,715],[606,640],[577,572],[507,467]]},
- {"name": "W2", "points": [[397,707],[424,698],[557,738],[610,752]]},
- {"name": "W1", "points": [[405,653],[432,640],[563,676],[618,700]]}
+ {"name": "G4", "points": [[322,372],[352,398],[387,433],[415,480],[434,530],[445,580]]}
 ],
 "unpaved_note": "Looks like pavement in the photo, but is something else.",
 "unpaved": [
