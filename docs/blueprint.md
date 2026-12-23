@@ -96,7 +96,7 @@ Grip in the tests was 0.38 dry, 0.20 wet and 0.13 very wet. Automatic brakes slo
 | 125 against 250 steps a second | Results differ by less than 1% |
 | Cost | Under 15 µs per step for each aircraft. The simpler test model took 4 to 5 µs. |
 
-**Result for the 737-800** (December 23, 180 landings in any weather, 150 in a 25 kt crosswind, 150 takeoffs): touchdown speed 0% off through the air and 2% low over the ground (the source does not say which one it measured), braking 5% low, liftoff speed 1% low, takeoff run 4% long, average sink rate 0.95 m/s, hardest 1.8 m/s, never more than 6 m off the centreline, step size effect 0.2%, and about 7 µs a step in the air and 11 µs on the ground on Peter’s laptop. Crews fly 3.5 kt faster than the book on average. That number is an estimate: a [study of airline landings](https://hf.tc.faa.gov/people/andrew-cheng/2007-a-study-of-normal-operational-landing-performance/full_text.pdf) says they do, but not by how much.
+**Result for the 737-800** (December 23, 180 landings in any weather, 150 in a 25 kt crosswind, 150 takeoffs): touchdown speed 0% off through the air and 2% low over the ground (the source does not say which one it measured), braking 5% low, liftoff speed 1% low, takeoff run 5% long, average sink rate 0.95 m/s, hardest 1.8 m/s, never more than 6 m off the centreline, step size effect 0.2%, and about 7 µs a step in the air and 11 µs on the ground on Peter’s laptop. Crews fly 3.5 kt faster than the book on average. That number is an estimate: a [study of airline landings](https://hf.tc.faa.gov/people/andrew-cheng/2007-a-study-of-normal-operational-landing-performance/full_text.pdf) says they do, but not by how much. The oil dampers in the legs get stiffer with compression, as a metering pin does, so the aircraft settles after one swing. Their values are estimates.
 
 **Measured averages** from [OpenAP](https://github.com/junzis/openap) 2.6.2:
 
@@ -206,12 +206,16 @@ All distances are in metres from the airport’s reference point (36.1244753, �
 | Taxiways, gates, buildings, roads, water | Overture Maps, release 2026-12-16.0. A copy is in the project files, `/mnt/project-files/plan/map-data`. | Pavement, buildings, taxi graph |
 | Ground height near the airport | [USGS 1 m lidar, Davidson County 2022](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/TN_DavidsonCounty_D22/TIFF/USGS_1M_16_x52y400_TN_DavidsonCounty_D22.tif), tiles x52 to x53 and y399 to y401 | Terrain inside the fence |
 | Ground height farther out | [USGS 10 m](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/n37w087/USGS_13_n37w087.tif) | Terrain out to 10 nautical miles |
-| Ground colour | Copernicus Sentinel-2, 10 m, October 2026 | Distant ground |
+| Ground colour | [USGS NAIP Plus](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer) aerial photos of December 3, 2021, 0.6 m near the airport and 2.9 m out to 12 km | All ground, the edges of the pavement, tree colours |
+| Tree heights | Meta and World Resources Institute, High Resolution Canopy Height Maps (CC BY 4.0) | Where trees stand and how tall they are |
+| Concrete, asphalt, grass and skies | [Poly Haven](https://polyhaven.com) (CC0) | Close-up detail and light |
 | Runway ends and numbers | [AirNav’s BNA page](https://www.airnav.com/airport/KBNA) | Checked to match the map within 4 ft |
 
-**Known gaps.** The map does not have the gates on the Concourse D extension or the new Concourse A, and it still shows the old Concourse A. Those get drawn from the airport’s published plans. Sharp aerial photos (NAIP) could not be downloaded free from here, so pavement detail is generated instead.
+**Known gaps.** The map does not have the gates on the Concourse D extension or the new Concourse A, and it still shows the old Concourse A. Those get drawn from the airport’s published plans. The aerial photo is from 2021, so it lacks the satellite concourse and shows a construction yard in its place, and Donelson Pike is drawn on its route from before June 2025. The lidar heights count bridges as solid ground, so `build_bridges.py` opens the two tunnels under taxiways J and R again.
 
-Every building site has four states: empty, under construction, open and closed. Runway markings, lights and signs are generated from the standard rules, not placed by hand. A credits screen names Overture, OpenStreetMap, USGS and Copernicus.
+Every building site has four states: empty, under construction, open and closed. Runway markings, lights and signs are generated from the standard rules, not placed by hand. The README names the sources. A credits screen follows before anyone else gets the game.
+
+The scripts in `tools/ground` make all of it, in the order written in their first lines. The real runways are not straight slopes, so wheels and pictures read the same heights, from `data/airport/runway_heights.tsv` and the pavement mesh made in the same run.
 
 ## 10. Aircraft models
 
@@ -229,7 +233,7 @@ Every aircraft goes through the same eight steps, so a helper agent can repeat t
 | Aircraft | Source | Triangles now |
 | --- | --- | --- |
 | A320 | FlightGear FGAddon, `A320-family` | 102,843 |
-| 737-800 | [FGMEMBERS/737-800YV](https://github.com/FGMEMBERS/737-800YV) | 78,958 |
+| 737-800 | Rebuilt by `tools/hangar/b738.py` from measurements of [FGMEMBERS/737-800YV](https://github.com/FGMEMBERS/737-800YV), which was too coarse. Only its fan blades are kept. | 78,958 in the free model |
 | E175 | [YV3399/E-jet-family-YV](https://github.com/YV3399/E-jet-family-YV) | 72,564 |
 | A220 | [GodBoyBr/CSeries](https://github.com/GodBoyBr/CSeries) | 32,048 |
 | 787-8 | FlightGear base data, `787` | 28,759 |
@@ -242,9 +246,9 @@ The free 737 MAX project has no exterior files. The MAX 8 is therefore made from
 Every camera is a small object with a position, a target and a zoom, and one controller moves between them.
 
 - **Two-finger scroll** arrives in Godot as wheel events with a fractional `factor`. Multiply by that factor, or scrolling feels jerky.
-- **Pinch** has no event of its own on Windows. It may arrive as a scroll, in which case it zooms. Milestone 0 finds out on the laptop. No control may depend on it.
+- **Pinch** has no event of its own on Windows. On Peter’s laptop it arrives as a scroll with Ctrl held, in whole steps, so it zooms and gets smoothed. No control may depend on it.
 - **Zoom** goes toward the pointer, and moving speed grows with height above the ground.
-- **Easing** settles within 0.3 seconds. The camera never passes through terrain or buildings.
+- **Easing** settles within 0.3 seconds. The camera never passes through terrain or buildings. It can still pass through jet bridges, trees and other aircraft.
 - **Click targets** are at least 44 pixels across at 125% screen scaling.
 - **Every action** works with one finger, a click and the keyboard. Nothing needs a middle button or a drag with the right button.
 
@@ -259,7 +263,7 @@ Every camera is a small object with a position, a target and a zoom, and one con
 | Memory | 4 GB |
 | Start to playing | 20 seconds |
 | Skipping one season | 10 seconds |
-| Largest build file | 400 MB |
+| Build to send | 400 MB. Version 1 is 290 MB packed and 628 MB unpacked. |
 | Repository | No file over 100 MB, which GitHub blocks, and under about 1 GB in total |
 
 **After every change, in under 5 minutes:** table checks, 90 landings, 100 random taxi days, a save test, and a check that no module uses something it may not. GitHub’s free 2,000 minutes a month cover about 400 such runs.
