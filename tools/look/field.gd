@@ -93,6 +93,9 @@ func _ready() -> void:
 		"localizer": [Vector3(82, 5.0, 1748), Vector3(56, 1.2, 1779), 45.0],
 		"glideslope": [Vector3(-556, 6.0, -440), Vector3(-528, 6.0, -470), 50.0],
 		"windcone": [Vector3(-93, 3.0, -212), Vector3(-101, 4.0, -195), 40.0],
+		"control_tower": [Vector3(160, 12, -832), Vector3(265.5, 30, -889.7), 55.0],
+		"satellite": [Vector3(470, 90, 330), Vector3(590, 0, 190), 50.0],
+		"bridge": [Vector3(686, 6.5, 922), Vector3(656, 3.2, 907), 52.0],
 		"stand": [Vector3(566, 3, 950), Vector3(603, 2.5, 943), 55.0],
 		# Murfreesboro Pike's tunnel, whose road lies about 7 m under the ground above it, and the jet blast deflectors
 		"portal_west": [Vector3(-732, 1.7, -1413), Vector3(-680, 3.0, -1434), 50.0],
