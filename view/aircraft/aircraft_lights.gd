@@ -14,7 +14,7 @@ func _init(type: String) -> void:
 	]
 	var errors: PackedStringArray = PackedStringArray()
 	var sheet: QuadMesh = QuadMesh.new()
-	for row: Dictionary in Tables.load_table("res://data/aircraft/%s_lights.tsv" % type, columns, errors):
+	for row: Dictionary in Tables.load_table("res://data/aircraft_lights/%s.tsv" % type, columns, errors):
 		var material: ShaderMaterial = ShaderMaterial.new()
 		material.shader = preload("res://view/aircraft/light_glow.gdshader")
 		material.set_shader_parameter("light", Vector3(float(row["red"]), float(row["green"]), float(row["blue"])))
