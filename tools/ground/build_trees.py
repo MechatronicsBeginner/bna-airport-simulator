@@ -5,6 +5,9 @@ Writes assets/trees/trees.bin, 12 bytes a tree, little-endian: east (float32, m)
 height (uint8, 0.2 m), kind (uint8, the cell in the tree atlas), tint (uint8), zero (uint8).
 The records are sorted by 500 m tile; assets/trees/tiles.json gives each tile's first record and count.
 
+Reads the ring's outlines from assets/city/outlines.npz, so run build_city.py first. Beside the ring's buildings, out to
+4,500 m, a record is one tree too.
+
 In the near square a record is one tree. Further out it is a card that stands for a small group, and the
 further from the airport, the wider apart the cards are (TreeView widens them to match, from tiles.json).
 """
@@ -27,8 +30,16 @@ CROWN, CLOSEST = 0.42, 4.9
 # far square: (up to this many metres from the airport, east or north, metres between cards)
 RINGS = [(4500.0, 16.0), (6500.0, 29.0), (9500.0, 55.0)]
 ROOM = {"pavement": 6.0, "building": 1.5, "water": 0.0}
+# single trees beside the ring's houses: out to this far, this close to a building, and wider apart than in the near square
+YARD_REACH, YARD_SIDE, YARD_SPREAD = 4500.0, 45.0, 1.5
 
 Image.MAX_IMAGE_PIXELS = None
+
+
+def ring_outlines(repository):
+    """The buildings of the ring under the approaches, from build_city.py."""
+    data = np.load(repository / "assets" / "city" / "outlines.npz")
+    return [shapely.Polygon(ring) for ring in np.split(data["points"].astype(float), np.cumsum(data["counts"])[:-1])]
 
 
 def polygons(path):
@@ -52,9 +63,18 @@ class Ground:
         for name, path in (("pavement", pavement if pavement.exists() else ground / "pavement.json"),
                            ("building", data / "buildings.json"), ("water", data / "water.json")):
             shapes += [s.buffer(ROOM[name], quad_segs=2) if ROOM[name] else s for s in polygons(path)]
+        ring = ring_outlines(repository)
+        self.houses = shapely.STRtree(ring)
+        shapes += [s.buffer(ROOM["building"], quad_segs=2) for s in ring]
         self.taken = shapely.STRtree(shapes)
         self.airfield = shapely.union_all(polygons(data / "boundary.json"))
         shapely.prepare(self.airfield)
+
+    def beside_house(self, east, north, reach):
+        """Which places lie within `reach` metres of a building of the ring."""
+        found = np.zeros(len(east), bool)
+        found[self.houses.query(shapely.points(east, north), predicate="dwithin", distance=reach)[0]] = True
+        return found
 
     def free(self, east, north, height):
         keep = np.ones(len(east), bool)
@@ -166,6 +186,28 @@ def far_trees(ground, land, random, near_box):
     return east[keep], north[keep], tall[keep]
 
 
+def yard_trees(ground, land, random, near_box, room):
+    """Single trees in the yards of the ring, at most `room` of them."""
+    heights, about = canopy(ground, "far")
+    rows, columns = np.nonzero(heights >= 4)
+    east = about["west"] + (columns + random.uniform(0.1, 0.9, len(rows))) * about["step"]
+    north = about["north"] - (rows + random.uniform(0.1, 0.9, len(rows))) * about["step"]
+    inside_near = (east > near_box[0]) & (east < near_box[1]) & (north > near_box[2]) & (north < near_box[3])
+    keep = (np.maximum(np.abs(east), np.abs(north)) < YARD_REACH) & ~inside_near
+    east, north, tall = east[keep], north[keep], heights[rows, columns][keep].astype(float)
+    keep = land.beside_house(east, north, YARD_SIDE)
+    east, north, tall = east[keep], north[keep], tall[keep]
+    # a crown may hang over a roof's edge, but not sit on the house
+    keep = land.free(east, north, tall)
+    keep[land.houses.query(shapely.points(east, north), predicate="dwithin", distance=3.0)[0]] = False
+    east, north, tall = east[keep], north[keep], tall[keep]
+    order = random.permutation(len(east))
+    east, north, tall = east[order], north[order], tall[order]
+    keep = space(east, north, tall * YARD_SPREAD)
+    east, north, tall = east[keep][:room], north[keep][:room], tall[keep][:room]
+    return east, north, tall
+
+
 def colours(photo, east, north):
     """Which places look evergreen, and which carry brown leaves."""
     around = sum(photo.at(east + dx, north + dy) for dx in (-1.5, 1.5) for dy in (-1.5, 1.5)) / 4.0
@@ -221,7 +263,15 @@ def main():
     kind = near_kinds(Photo(ground / "near.jpg", about["west"], about["north"], size, 5120), random, east, north, tall)
     close = len(east)
     far_east, far_north, far_tall = far_trees(ground, land, random, near_box)
+    # in the yards single trees replace the cards of whole groups, which would bury the houses
+    keep = ~((np.maximum(np.abs(far_east), np.abs(far_north)) < YARD_REACH) & land.beside_house(far_east, far_north, 25.0))
+    far_east, far_north, far_tall = far_east[keep], far_north[keep], far_tall[keep]
     far_kind = far_kinds(Photo(ground / "far.jpg", -11900.0, 11900.0, 23800.0, 8192), random, far_east, far_north, far_tall)
+    yard_east, yard_north, yard_tall = yard_trees(ground, land, random, near_box, LIMIT - 500 - close - len(far_east))
+    yard_kind = near_kinds(Photo(ground / "mid.jpg", -6080.0, 5780.0, 12160.0, 8192), random, yard_east, yard_north, yard_tall)
+    print(f"yards {len(yard_east)}")
+    far_east, far_north = np.concatenate([far_east, yard_east]), np.concatenate([far_north, yard_north])
+    far_tall, far_kind = np.concatenate([far_tall, yard_tall]), np.concatenate([far_kind, yard_kind])
     east, north = np.concatenate([east, far_east]), np.concatenate([north, far_north])
     tall, kind = np.concatenate([tall, far_tall]), np.concatenate([kind, far_kind])
     if len(east) > LIMIT:
