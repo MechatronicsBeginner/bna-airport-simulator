@@ -13,7 +13,7 @@ const STATE: PackedStringArray = [
 	"mass", "north", "east", "height", "velocity_north", "velocity_east", "velocity_down",
 	"qw", "qx", "qy", "qz", "roll_rate", "pitch_rate", "yaw_rate",
 	"elevator", "aileron", "rudder", "stabilizer", "spoiler", "flaps", "gear", "reverser", "fan_left", "fan_right",
-	"brake", "steering", "airspeed", "angle_of_attack", "load_factor", "drag", "above_ground",
+	"brake", "steering", "airspeed", "angle_of_attack", "slip_angle", "load_factor", "drag", "thrust", "ground_nose_up", "above_ground",
 ]
 const GRAVITY: float = 9.80665
 ## Above this height no leg can touch, so the ground is left out of the sums. Metres for the centre of gravity.
@@ -89,6 +89,10 @@ var angle_of_attack: float = 0.0
 var slip_angle: float = 0.0
 var load_factor: float = 1.0
 var drag: float = 0.0
+## Both engines together, newtons, negative in reverse.
+var thrust: float = 0.0
+## How hard the wheels turn the nose up, newton metres. Negative while the main wheels carry the weight.
+var ground_nose_up: float = 0.0
 ## Centre of gravity above the ground below it.
 var above_ground: float = 1000.0
 var on_ground: bool = false
@@ -184,6 +188,15 @@ func angle_for_lift(lift: float, density: float, speed: float, at_elevator: floa
 	var wanted: float = lift / pressure / (1.0 - type.lift_loss_spoiler * spoiler)
 	wanted /= 1.0 + type.ground_lift * (1.0 - away_from_ground())
 	return (wanted - _lift_zero + type.lift_per_elevator * at_elevator) / type.lift_slope
+
+
+## The elevator that keeps the nose where it is at this angle of attack, with everything else as it is.
+func elevator_to_hold(angle: float, density: float, speed: float) -> float:
+	var pressure: float = 0.5 * density * speed * speed * type.wing_area
+	var lift_share: float = (_lift_zero + type.lift_slope * angle) * (1.0 - type.lift_loss_spoiler * spoiler)
+	var nose_up: float = type.pitch_per_angle * angle + type.pitch_per_stabilizer * stabilizer + type.pitch_spoiler * spoiler
+	nose_up += type.pitch_ground * lift_share * (1.0 - away_from_ground()) + thrust * type.engine_drop / (pressure * type.chord)
+	return -nose_up / type.pitch_per_elevator
 
 
 ## Drag in newtons for flying at this speed with this much lift.
@@ -287,11 +300,13 @@ func step(air: Air, dt: float) -> void:
 	forward -= reverser * (type.reverse_base + type.reverse_per_speed * u)
 	var left: float = _static_left * forward
 	var right: float = _static_right * forward
-	fx += left + right
-	my += (left + right) * type.engine_drop
+	thrust = left + right
+	fx += thrust
+	my += thrust * type.engine_drop
 	mz += (left - right) * type.engine_side
 
 	on_ground = false
+	ground_nose_up = 0.0
 	if above_ground < LEGS_NEAR and gear > 0.95:
 		# Directions along the heading and to the right of it, level with the ground, in body axes.
 		var level: float = sqrt(r11 * r11 + r21 * r21)
@@ -322,9 +337,10 @@ func step(air: Air, dt: float) -> void:
 			fy += ly
 			fz += lz
 			mx += leg.y * lz - z * ly
-			my += z * lx - leg.x * lz
+			ground_nose_up += z * lx - leg.x * lz
 			mz += leg.x * ly - leg.y * lx
 
+	my += ground_nose_up
 	load_factor = -fz / (mass * GRAVITY)
 	var per_mass: float = dt / mass
 	velocity_north += (r11 * fx + r12 * fy + r13 * fz) * per_mass

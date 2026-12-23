@@ -10,11 +10,11 @@ enum Phase { APPROACH, FLARE, ROLLOUT, STOPPED, LINED_UP, TAKEOFF_ROLL, CLIMB, G
 const PHASE_NAMES: PackedStringArray = ["approach", "flare", "rollout", "stopped", "lined up", "takeoff roll", "climb", "go-around"]
 const STATE: PackedStringArray = [
 	"phase", "landing_flaps", "takeoff_flaps", "target_speed", "time_in_phase", "exit_place", "exit_speed",
-	"_speed", "_drag", "_path_trim", "_across_trim", "_speed_trim", "_pitch_wanted", "_flare_time", "_wobble",
-	"_time_to_wobble", "_autobrake", "_nose_down", "_airborne", "_heading_wanted",
+	"_speed", "_drag", "_path_trim", "_across_trim", "_speed_trim", "_pitch_wanted", "_flare_time", "_flare_fan", "_wobble",
+	"_time_to_wobble", "_autobrake", "_nose_down", "_airborne", "_heading_wanted", "_unstable", "went_around",
 ]
 const HABITS: PackedStringArray = [
-	"speed_error", "height_error", "across_aim", "flare_height", "sink_aim", "straighten_height", "crab_kept", "pace",
+	"speed_error", "height_error", "across_aim", "flare_height", "sink_aim", "idle_height", "straighten_height", "crab_kept", "pace",
 	"comfortable_braking", "full_reverse", "takeoff_fan", "rotation_rate",
 ]
 
@@ -30,8 +30,16 @@ const AUTOBRAKES: PackedFloat64Array = [1.22, 1.52, 2.19, 4.27]
 const PEDALS_BELOW: float = 65.0 * KNOT
 const REVERSE_UNTIL: float = 60.0 * KNOT
 const STOW_BELOW: float = 30.0 * KNOT
-## Seconds the aircraft needs to answer the elevator in the flare.
-const FLARE_LEAD: float = 0.6
+## Below this the approach must be steady, or the crew goes around. Airlines use 500 ft in clear weather.
+const STEADY_BELOW: float = 500.0 * FEET
+## The ground proximity warning calls "sink rate" below this height for the rate: 572 ft less than 0.6035 ft
+## for each foot a minute. That allows 5.1 m/s at the threshold and 7.4 m/s at 300 ft.
+const WARNING_OFFSET: float = 572.0 * FEET
+const WARNING_SLOPE: float = 0.6035 * 60.0
+## Seconds the crew needs to see that something is wrong and act.
+const PATIENCE: float = 0.7
+## Close to the ground the crew stops chasing the glide path and holds the attitude.
+const LOW: float = 200.0 * FEET
 const STRAIGHTEN_RATE: float = 4.5 * PI / 180.0
 const CLIMB_PITCH: float = 15.0 * PI / 180.0
 
@@ -49,12 +57,16 @@ var time_in_phase: float = 0.0
 ## Where the aircraft plans to leave the runway, metres past the threshold, and how fast it may be there.
 var exit_place: float = 0.0
 var exit_speed: float = 15.0 * KNOT
+## Why the crew broke off the landing by itself, or "".
+var went_around: String = ""
 
 var speed_error: float = 0.0
 var height_error: float = 0.0
 var across_aim: float = 0.0
 var flare_height: float = 12.0
-var sink_aim: float = 0.6
+var sink_aim: float = 0.8
+## The engines reach idle here. By the book that is the touchdown itself.
+var idle_height: float = 1.5
 var straighten_height: float = 5.0
 var crab_kept: float = 0.2
 ## Above 1 for a slow crew, below 1 for a quick one.
@@ -71,12 +83,14 @@ var _across_trim: float = 0.0
 var _speed_trim: float = 0.0
 var _pitch_wanted: float = 0.0
 var _flare_time: float = 3.0
+var _flare_fan: float = 0.5
 var _wobble: float = 0.0
 var _time_to_wobble: float = 0.0
 var _autobrake: float = 0.0
 var _nose_down: float = 0.0
 var _airborne: float = 0.0
 var _heading_wanted: float = 0.0
+var _unstable: float = 0.0
 
 
 func _init(p_airframe: Airframe, p_runway: RunwayFrame, p_chance: RandomNumberGenerator) -> void:
@@ -88,11 +102,13 @@ func _init(p_airframe: Airframe, p_runway: RunwayFrame, p_chance: RandomNumberGe
 
 ## Gives this crew its own habits. Without it they fly by the book.
 func draw_habits() -> void:
-	speed_error = chance.randfn(0.0, 1.0)
+	# Crews are seldom slower than planned and often faster (DOT/FAA/AR-07/7, section 4.3). How much is an estimate.
+	speed_error = chance.randfn(1.3, 1.3)
 	height_error = chance.randfn(0.0, 1.0)
 	across_aim = clampf(chance.randfn(0.0, 0.9), -2.5, 2.5)
 	flare_height = clampf(chance.randfn(12.0, 1.8), 7.0, 17.0)
-	sink_aim = clampf(chance.randfn(0.6, 0.22), 0.2, 1.3)
+	sink_aim = clampf(chance.randfn(0.8, 0.25), 0.3, 1.5)
+	idle_height = clampf(chance.randfn(1.5, 1.2), 0.0, 5.0)
 	straighten_height = clampf(chance.randfn(5.0, 0.8), 3.0, 7.0)
 	crab_kept = clampf(chance.randfn(0.2, 0.12), 0.0, 0.5)
 	pace = clampf(chance.randfn(1.0, 0.2), 0.6, 1.6)
@@ -150,12 +166,16 @@ func begin_approach(air: Air, before_threshold: float) -> void:
 	airframe.stabilizer = -nose_down / type.pitch_per_stabilizer
 	airframe.want_stabilizer = airframe.stabilizer
 	airframe.want_brake = 0.0
-	hands.settle(0.0)
+	airframe.angle_of_attack = angle
+	airframe.thrust = thrust
+	hands.settle()
 	_speed = speed
 	_drag = airframe.drag_at(lift, air.density, speed)
 	_path_trim = 0.0
 	_across_trim = 0.0
 	_speed_trim = 0.0
+	_unstable = 0.0
+	went_around = ""
 
 
 ## Puts the aircraft at rest at the start of the runway, ready to go.
@@ -185,7 +205,7 @@ func begin_takeoff(air: Air) -> void:
 	var angle: float = airframe.angle_for_lift(airframe.mass * GRAVITY, AircraftType.SEA_LEVEL_DENSITY, climb_speed(), 0.0)
 	airframe.stabilizer = -type.pitch_per_angle * angle / type.pitch_per_stabilizer * 0.7
 	airframe.want_stabilizer = airframe.stabilizer
-	hands.settle(0.0)
+	hands.settle()
 	for leg: LandingLeg in airframe.legs:
 		leg.strut = 0.75 * leg.stroke
 
@@ -212,7 +232,7 @@ func fly(air: Air, dt: float) -> void:
 	time_in_phase += dt
 	hands.feel(air, dt)
 	# Close to the ground the crew feels every change of speed. Higher up they let gusts pass.
-	_speed += (airframe.airspeed - _speed) * minf(1.0, (2.5 if phase == Phase.FLARE else 0.8) * dt)
+	_speed += (airframe.airspeed - _speed) * minf(1.0, (2.5 if airframe.above_ground < LOW else 0.8) * dt)
 	_drag += (airframe.drag - _drag) * minf(1.0, 0.5 * dt)
 	_shake(dt)
 	match phase:
@@ -287,8 +307,13 @@ func _fly_approach(air: Air, dt: float) -> void:
 	target_speed = _approach_speed(air, -along)
 	var above_threshold: float = airframe.height - airframe.above_ground + wheels - runway.threshold_height
 	var glide_path: float = CROSSING_HEIGHT + height_error - along * tan(GLIDE)
-	var climb: float = -_ground_speed() * tan(GLIDE) + clampf(0.22 * (glide_path - above_threshold), -2.5, 2.5)
-	_hold_climb(air, climb, 0.0, 0.7, dt)
+	var climb: float = -_ground_speed() * tan(GLIDE)
+	if wheels > LOW:
+		climb += clampf(0.22 * (glide_path - above_threshold), -2.5, 2.5)
+		_hold_climb(air, climb, 0.0, 0.7, dt)
+	else:
+		climb += clampf(0.12 * (glide_path - above_threshold), -0.7, 1.5)
+		_hold_climb(air, climb, 0.0, 0.9, dt)
 	_hold_speed(air, climb, dt)
 	if wheels > 100.0:
 		_hold_centreline(0.12, 0.5, deg_to_rad(25.0), dt)
@@ -299,9 +324,31 @@ func _fly_approach(air: Air, dt: float) -> void:
 		hands.trim(dt)
 	if wheels < flare_height and along > -500.0:
 		var sink: float = maxf(airframe.velocity_down, sink_aim + 0.8)
-		_flare_time = clampf((wheels - FLARE_LEAD * sink) / (sink - sink_aim), 1.5, 5.0)
+		_flare_time = clampf(wheels / (sink - sink_aim), 1.5, 5.0)
+		_flare_fan = airframe.want_fan
 		hands.pitch_speed = 2.6
 		_enter(Phase.FLARE)
+	elif wheels < STEADY_BELOW:
+		_watch(wheels, above_threshold - glide_path, dt)
+
+
+## Is this still a steady approach? If not, a good crew does not try to save it.
+func _watch(wheels: float, too_high: float, dt: float) -> void:
+	var problem: String = ""
+	if airframe.velocity_down > (wheels + WARNING_OFFSET) / WARNING_SLOPE:
+		problem = "sinking too fast"
+	elif airframe.airspeed < target_speed - 10.0 * KNOT:
+		problem = "too slow"
+	elif wheels < LOW and airframe.airspeed > target_speed + 20.0 * KNOT:
+		problem = "too fast"
+	elif wheels < LOW and too_high > 9.0:
+		problem = "too high"
+	elif wheels < LOW and absf(_across() - across_aim) > 12.0:
+		problem = "off the centreline"
+	_unstable = _unstable + dt if problem != "" else maxf(_unstable - dt, 0.0)
+	if _unstable > PATIENCE:
+		went_around = problem
+		go_around()
 
 
 ## The sink rate fades with the height that is left, so the aircraft meets the runway gently.
@@ -309,12 +356,11 @@ func _fly_flare(air: Air, dt: float) -> void:
 	var wheels: float = maxf(airframe.main_wheel_height(), 0.0)
 	# A crew that floats too long lets the aircraft settle.
 	var aim: float = sink_aim + 0.25 * maxf(time_in_phase - 6.5, 0.0)
-	# The aircraft answers late, so act on the height it will have by then.
-	var soon: float = maxf(wheels - FLARE_LEAD * airframe.velocity_down, 0.0)
-	var climb: float = -(soon / _flare_time + aim)
-	var pull: float = clampf(airframe.velocity_down, 0.0, 5.0) / _flare_time if soon > 0.0 else 0.0
-	_hold_climb(air, climb, pull * smoothstep(0.0, 1.0, time_in_phase), 0.8, dt)
-	airframe.want_fan = move_toward(airframe.want_fan, airframe.type.fan_idle_air, 0.10 / pace * dt)
+	var climb: float = -(wheels / _flare_time + aim)
+	var pull: float = clampf(airframe.velocity_down, 0.0, 5.0) / _flare_time
+	_hold_climb(air, climb, pull * smoothstep(0.0, 1.0, time_in_phase), 0.5, dt)
+	var power: float = clampf((wheels - idle_height) / maxf(flare_height - idle_height, 1.0), 0.0, 1.0)
+	airframe.want_fan = minf(airframe.want_fan, lerpf(airframe.type.fan_idle_air, _flare_fan, power))
 	_hold_centreline(0.2, 0.8, deg_to_rad(8.0), dt)
 	if wheels < straighten_height:
 		var into_wind: float = asin(clampf(air.steady_wind(airframe.above_ground) * sin(air.weather.wind_from - runway.heading) / _speed, -0.4, 0.4))
@@ -451,7 +497,7 @@ func _take_off(dt: float) -> void:
 	if indicated < rotation_speed():
 		airframe.want_elevator = move_toward(airframe.want_elevator, 0.0, 0.2 * dt)
 		_pitch_wanted = airframe.pitch()
-		hands.settle(airframe.elevator)
+		hands.settle()
 	else:
 		_pitch_wanted = minf(_pitch_wanted + rotation_rate * dt, CLIMB_PITCH)
 		hands.hold_pitch(_pitch_wanted, dt)
