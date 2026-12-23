@@ -1,0 +1,33 @@
+# Runs the quick tests after every push. They take well under five minutes.
+name: Checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GODOT: Godot_v4.8-stable_linux.x86_64
+      GODOT_SHA256: 282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a
+    steps:
+      - uses: actions/checkout@v6
+      - name: Get Godot
+        run: |
+          curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/$GODOT.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP"
+          echo "$GODOT_SHA256  $RUNNER_TEMP/$GODOT" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/$GODOT"
+      - name: Import the project
+        run: timeout 240 "$RUNNER_TEMP/$GODOT" --headless --path . --import
+      - name: Quick tests
+        run: timeout 300 "$RUNNER_TEMP/$GODOT" --headless --path . --script res://tests/run.gd
