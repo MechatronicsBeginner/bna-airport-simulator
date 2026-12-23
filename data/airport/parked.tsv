@@ -1,0 +1,26 @@
+# Aircraft that stand at the gates as scenery until flights fill them. Gates as in assets/buildings/stands.tsv.
+gate	aircraft	livery
+A1	b738	delta
+A3	b738	delta
+A5	b738	delta
+A8	b738	delta
+B3	b738	delta
+B5	b738	delta
+B6	b738	delta
+B7	b738	delta
+B10	b738	delta
+B11	b738	delta
+C2	b738	delta
+C4	b738	delta
+C5	b738	delta
+C7	b738	delta
+C9	b738	delta
+C11	b738	delta
+C14	b738	delta
+C17	b738	delta
+C20	b738	delta
+C22	b738	delta
+C26	b738	delta
+D2	b738	delta
+D4	b738	delta
+D6	b738	delta
