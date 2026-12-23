@@ -7,6 +7,7 @@ render_mode cull_disabled, world_vertex_coords;
 uniform sampler2D heights_near : filter_linear, repeat_disable;
 uniform vec4 height_near_box; // west, north, metres a step, steps along a side
 uniform sampler2D ground_map : filter_linear, repeat_disable;
+uniform sampler2D road_map : filter_linear, repeat_disable; // distance to the road edge
 uniform vec3 eye;
 uniform float pixel = 0.0005; // width of one pixel at one metre from the eye
 uniform float reach = 90.0; // metres from the eye to where the last blade ends
@@ -45,6 +46,9 @@ void vertex() {
 	tall *= COLOR.b > 0.985 ? 1.7 : 1.0;
 	tall *= 1.0 - smoothstep(0.75, 1.0, away / reach + 0.25 * COLOR.g);
 	tall *= 1.0 - smoothstep(-0.35, -0.05, edge + 0.25 * (COLOR.g - 0.5));
+	// none on roads, nor within 30 cm of them
+	float road = (texture(road_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
+	tall *= 1.0 - smoothstep(-0.55, -0.3, road);
 	float heading = COLOR.b * TAU;
 	vec2 lean = vec2(cos(heading), sin(heading));
 	float t = UV.y;

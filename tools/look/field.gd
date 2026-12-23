@@ -23,6 +23,7 @@ func _ready() -> void:
 	var terrain: TerrainView = TerrainView.new()
 	add_child(terrain)
 	add_child(PavementView.new())
+	add_child(RoadView.new())
 	add_child(TreeView.new())
 	add_child(BuildingView.new())
 	add_child(FixtureView.new(_ground.height_at))
@@ -72,6 +73,9 @@ func _ready() -> void:
 		"valley": [Vector3(560, 45, -1830), Vector3(930, -4, -1190), 42.0],
 		"approach_2r": [Vector3(716, 7, -2080), Vector3(935, 2, -1340), 30.0],
 		"tunnel_north": [Vector3(1190, 24, 90), Vector3(1118, 0, -190), 45.0],
+		"interchange": [Vector3(820, 150, 1420), Vector3(1100, 0, 1850), 50.0],
+		"loop": [Vector3(1170, 170, 560), Vector3(850, 0, 990), 50.0],
+		"i40": [Vector3(560, 45, 1760), Vector3(800, 0, 1850), 50.0],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):

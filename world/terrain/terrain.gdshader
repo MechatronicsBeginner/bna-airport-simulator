@@ -7,6 +7,7 @@ render_mode world_vertex_coords;
 uniform sampler2D heights_near : filter_linear, repeat_disable;
 uniform sampler2D heights_far : filter_linear, repeat_disable;
 uniform sampler2D ground_map : filter_linear, repeat_disable; // red: distance to pavement, green: tree height
+uniform sampler2D road_map : filter_linear, repeat_disable; // distance to the road edge
 uniform vec4 height_near_box; // west, north, metres a step, steps along a side
 uniform vec4 height_far_box;
 uniform vec3 eye;
@@ -39,7 +40,9 @@ void vertex() {
 	VERTEX.y = height(place);
 	// pavement has its own mesh, so the ground sinks out of its way
 	float inside = (texture(ground_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
-	VERTEX.y -= 0.5 * smoothstep(0.4, 2.0, inside) * near_share(place);
+	float road = (texture(road_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
+	// roads are narrow, so the ground sinks closer to their edges than to those of the airfield
+	VERTEX.y -= 0.5 * max(smoothstep(0.4, 2.0, inside), smoothstep(0.1, 1.2, road)) * near_share(place);
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 

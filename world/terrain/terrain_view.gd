@@ -31,6 +31,7 @@ func _init() -> void:
 	_material.set_shader_parameter("photo_near", load(FOLDER + "photo_near.jpg"))
 	_material.set_shader_parameter("photo_far", load(FOLDER + "photo_far.jpg"))
 	_material.set_shader_parameter("ground_map", load(FOLDER + "ground.png"))
+	_material.set_shader_parameter("road_map", load("res://assets/roads/road_map.png"))
 	_material.set_shader_parameter("dry_grass", load(FOLDER + "withered_grass_color.jpg"))
 	_material.set_shader_parameter("dry_grass_relief", load(FOLDER + "withered_grass_relief.jpg"))
 	_material.set_shader_parameter("green_grass", load(FOLDER + "grass_ground_color.jpg"))

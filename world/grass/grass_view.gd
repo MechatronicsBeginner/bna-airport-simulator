@@ -25,6 +25,7 @@ func _init(heights: Texture2D, height_box: Vector4) -> void:
 	_material.set_shader_parameter("photo_near", load(FOLDER + "photo_near.jpg"))
 	_material.set_shader_parameter("photo_far", load(FOLDER + "photo_far.jpg"))
 	_material.set_shader_parameter("ground_map", load(FOLDER + "ground.png"))
+	_material.set_shader_parameter("road_map", load("res://assets/roads/road_map.png"))
 	_material.set_shader_parameter("heights_near", heights)
 	_material.set_shader_parameter("height_near_box", height_box)
 	_pattern.transform_format = MultiMesh.TRANSFORM_3D
