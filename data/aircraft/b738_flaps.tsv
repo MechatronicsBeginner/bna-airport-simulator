@@ -1,0 +1,11 @@
+# Flap settings of the 737-800. Lift and drag without landing gear and away from the ground.
+# Highest lift: 30 and 40 come from Boeing's approach speeds (146 kt at 63.5 t, 142 kt at 66.4 t), 1 and 5 from
+# takeoff speeds, the rest lies between. Lift at zero angle: from the pitch the manuals give on approach, at
+# touchdown and at liftoff. Drag: OpenAP for the clean wing, the rest set by the fan speed on approach.
+setting [deg]	lift_zero [1]	lift_max [1]	drag [1]
+0	0.17	1.40	0.019
+1	0.38	1.84	0.025
+5	0.50	1.94	0.030
+15	0.68	2.05	0.045
+30	0.87	2.19	0.075
+40	1.02	2.42	0.105
