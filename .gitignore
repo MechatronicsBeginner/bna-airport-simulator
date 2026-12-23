@@ -3,3 +3,6 @@
 *.tmp
 __pycache__/
 .venv/
+
+# Baked for the one-time laptop check from the FlightGear models. The game makes its own copies.
+/tools/laptop_check/assets/
