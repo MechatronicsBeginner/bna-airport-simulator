@@ -28,6 +28,8 @@ func _ready() -> void:
 	add_child(BuildingView.new())
 	add_child(FixtureView.new(_ground.height_at))
 	add_child(ApproachLightView.new())
+	add_child(VehicleView.new())
+	add_child(TrafficView.new())
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -76,6 +78,8 @@ func _ready() -> void:
 		"interchange": [Vector3(820, 150, 1420), Vector3(1100, 0, 1850), 50.0],
 		"loop": [Vector3(1170, 170, 560), Vector3(850, 0, 990), 50.0],
 		"i40": [Vector3(560, 45, 1760), Vector3(800, 0, 1850), 50.0],
+		"stand": [Vector3(566, 3, 950), Vector3(603, 2.5, 943), 55.0],
+		"garage": [Vector3(700, 60, 1000), Vector3(980, 8, 850), 50.0],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):
