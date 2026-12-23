@@ -5,7 +5,9 @@ extends RefCounted
 ## Every gain comes from the aircraft's own numbers: divide the wanted turning acceleration by what
 ## one radian of control gives at this speed. So each type flies well without tuning by hand.
 
-const STATE: PackedStringArray = ["pitch_speed", "_pitch_trim", "_bank_trim", "_last_pitch", "_pitch_change", "_quick_slip", "slip", "elevator", "_angle", "_weight"]
+const STATE: PackedStringArray = [
+	"pitch_speed", "slip", "elevator", "_pitch_trim", "_bank_trim", "_last_pitch", "_pitch_change", "_quick_slip", "_angle", "_weight",
+]
 ## How quickly each angle is brought back, radians per second, and how well the swing is damped.
 const BANK_SPEED: float = 2.2
 const HEADING_SPEED: float = 1.9

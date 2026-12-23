@@ -2,6 +2,11 @@ class_name RunwayFrame
 extends RefCounted
 ## Places seen from a landing threshold: how far down the runway, and how far right of its centreline.
 
+## The surveyed lines miss the centreline by up to this many metres.
+const ON_CENTRELINE: float = 4.0
+## A line leads off the runway once it is this far from the centreline.
+const LED_OFF: float = 10.0
+
 var name: String
 var threshold_east: float
 var threshold_north: float
@@ -20,7 +25,7 @@ var _sin: float
 var _cos: float
 
 
-static func from_end(end: AirportMap.RunwayEnd, ground: GroundMap) -> RunwayFrame:
+static func from_end(end: AirportMap.RunwayEnd, ground: GroundMap, taxiways: Array[AirportMap.Shape] = []) -> RunwayFrame:
 	var frame := RunwayFrame.new()
 	frame.name = end.name
 	frame.heading = end.heading
@@ -32,6 +37,7 @@ static func from_end(end: AirportMap.RunwayEnd, ground: GroundMap) -> RunwayFram
 	frame.displaced = end.displaced
 	frame.length = end.landing_distance
 	frame.width = end.width
+	frame._find_exits(taxiways)
 	return frame
 
 
@@ -45,6 +51,24 @@ static func straight(p_heading: float, p_length: float) -> RunwayFrame:
 	frame.length = p_length
 	frame.width = 45.72
 	return frame
+
+
+## An exit is a taxiway line that starts on the centreline and does not lead back toward the threshold.
+func _find_exits(taxiways: Array[AirportMap.Shape]) -> void:
+	for way: AirportMap.Shape in taxiways:
+		for reverse: bool in [false, true]:
+			var points: PackedVector2Array = way.points.duplicate()
+			if reverse:
+				points.reverse()
+			var start: float = along(points[0].x, points[0].y)
+			if absf(across(points[0].x, points[0].y)) > ON_CENTRELINE or start < 0.0 or start > length:
+				continue
+			for point: Vector2 in points:
+				if absf(across(point.x, point.y)) > LED_OFF:
+					if along(point.x, point.y) > start - ON_CENTRELINE:
+						exits.append(start)
+					break
+	exits.sort()
 
 
 func along(east: float, north: float) -> float:

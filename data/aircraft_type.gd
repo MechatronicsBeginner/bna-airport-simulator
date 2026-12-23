@@ -124,6 +124,17 @@ var steer_tiller: float
 var approach_margin: float
 
 
+## Every type that has a table, in alphabetical order.
+static func all_ids() -> PackedStringArray:
+	var ids: PackedStringArray = []
+	for file: String in DirAccess.get_files_at(FOLDER):
+		if file.ends_with(".tsv") and not file.ends_with("_flaps.tsv"):
+			ids.append(file.get_basename())
+	ids.sort()
+	return ids
+
+
+
 static func load_type(p_id: String, errors: PackedStringArray) -> AircraftType:
 	var type := AircraftType.new()
 	type.id = p_id

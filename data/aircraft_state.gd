@@ -12,6 +12,8 @@ var type_id: String
 var paint: String
 ## What the crew is doing: a name from Pilot.PHASE_NAMES.
 var phase: String
+## The runway end it lands on or takes off from.
+var runway: String
 
 var east: float
 var north: float

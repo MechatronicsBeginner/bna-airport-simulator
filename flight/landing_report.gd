@@ -104,7 +104,8 @@ func _touch(airframe: Airframe, pilot: Pilot) -> void:
 func _check_strikes(airframe: Airframe) -> void:
 	var type: AircraftType = airframe.type
 	# How far these parts hang below the centre of gravity, level, and how far back or out they are.
-	var tail: float = airframe.above_ground - (airframe.r31 * -(type.main_back() + type.tail_back) + airframe.r33 * (type.cg_height - type.tail_height))
+	var tail_below: float = airframe.r33 * (type.cg_height - type.tail_height) - airframe.r31 * (type.main_back() + type.tail_back)
+	var tail: float = airframe.above_ground - tail_below
 	if tail < 0.0:
 		tail_strike = true
 	var pod_low: float = type.engine_drop + 1.0

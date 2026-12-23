@@ -8,6 +8,8 @@ extends RefCounted
 const STATE: PackedStringArray = ["strut", "tyre", "load", "wheel_speed", "wheel_angle", "skid_power", "steering", "ground"]
 ## Below this sliding speed the wheel counts as rolling, m/s.
 const ROLLING: float = 0.5
+## Brakes and rolling resistance fade in over this speed, so a stopped aircraft does not shake. m/s
+const CREEP: float = 0.05
 ## A free leg drops out this fast, m/s.
 const DROP_SPEED: float = 0.8
 ## Seconds in which a free wheel loses most of its speed.
@@ -100,7 +102,7 @@ func rub(along: float, across: float, brake: float, grip: Surface, dt: float) ->
 	else:
 		wheel_speed = forward / tyre_radius
 		var most: float = grip.braking * load
-		push = -(minf(brake, most) + grip.rolling * load) * clampf(forward / 0.3, -1.0, 1.0)
+		push = -(minf(brake, most) + grip.rolling * load) * clampf(forward / CREEP, -1.0, 1.0)
 		# Braking uses up part of the grip that is left for holding the aircraft sideways.
 		var side_most: float = sqrt(maxf(grip.side * grip.side * load * load - push * push, 0.04 * most * most)) + 1.0
 		var bend: float = cornering * load * side / maxf(absf(forward), 2.0) / side_most

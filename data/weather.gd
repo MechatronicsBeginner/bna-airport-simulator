@@ -23,13 +23,17 @@ func to_dictionary() -> Dictionary:
 	}
 
 
-## Reads what to_dictionary() wrote. Values that are left out keep their defaults.
 static func from_dictionary(values: Dictionary) -> Weather:
 	var weather := Weather.new()
-	for name: String in weather.to_dictionary():
-		if values.has(name):
-			weather.set(name, values[name])
+	weather.change(values)
 	return weather
+
+
+## Takes over the values that are named and keeps the others.
+func change(values: Dictionary) -> void:
+	for name: String in to_dictionary():
+		if values.has(name):
+			set(name, values[name])
 
 
 ## Part of the wind that blows against an aircraft with this heading, m/s.

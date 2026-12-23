@@ -103,7 +103,7 @@ func _init(p_airframe: Airframe, p_runway: RunwayFrame, p_chance: RandomNumberGe
 ## Gives this crew its own habits. Without it they fly by the book.
 func draw_habits() -> void:
 	# Crews are seldom slower than planned and often faster (DOT/FAA/AR-07/7, section 4.3). How much is an estimate.
-	speed_error = chance.randfn(1.3, 1.3)
+	speed_error = chance.randfn(1.8, 1.3)
 	height_error = chance.randfn(0.0, 1.0)
 	across_aim = clampf(chance.randfn(0.0, 0.9), -2.5, 2.5)
 	flare_height = clampf(chance.randfn(12.0, 1.8), 7.0, 17.0)
@@ -363,7 +363,8 @@ func _fly_flare(air: Air, dt: float) -> void:
 	airframe.want_fan = minf(airframe.want_fan, lerpf(airframe.type.fan_idle_air, _flare_fan, power))
 	_hold_centreline(0.2, 0.8, deg_to_rad(8.0), dt)
 	if wheels < straighten_height:
-		var into_wind: float = asin(clampf(air.steady_wind(airframe.above_ground) * sin(air.weather.wind_from - runway.heading) / _speed, -0.4, 0.4))
+		var from_side: float = air.steady_wind(airframe.above_ground) * sin(air.weather.wind_from - runway.heading)
+		var into_wind: float = asin(clampf(from_side / _speed, -0.4, 0.4))
 		var goal: float = angle_difference(_heading_wanted, runway.heading + into_wind * crab_kept)
 		var turn: float = clampf(goal * 1.5, -STRAIGHTEN_RATE, STRAIGHTEN_RATE)
 		_heading_wanted += turn * dt

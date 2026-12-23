@@ -13,7 +13,9 @@ const STATE: PackedStringArray = [
 	"mass", "north", "east", "height", "velocity_north", "velocity_east", "velocity_down",
 	"qw", "qx", "qy", "qz", "roll_rate", "pitch_rate", "yaw_rate",
 	"elevator", "aileron", "rudder", "stabilizer", "spoiler", "flaps", "gear", "reverser", "fan_left", "fan_right",
-	"brake", "steering", "airspeed", "angle_of_attack", "slip_angle", "load_factor", "drag", "thrust", "ground_nose_up", "above_ground",
+	"brake", "steering", "on_ground", "want_elevator", "want_aileron", "want_rudder", "want_stabilizer", "want_spoiler", "want_flaps",
+	"want_gear", "want_reverser", "want_fan", "want_brake", "want_steering",
+	"airspeed", "angle_of_attack", "slip_angle", "load_factor", "drag", "thrust", "ground_nose_up", "above_ground",
 ]
 const GRAVITY: float = 9.80665
 ## Above this height no leg can touch, so the ground is left out of the sums. Metres for the centre of gravity.
@@ -112,7 +114,6 @@ var r33: float = 1.0
 var _lift_zero: float = 0.0
 var _lift_max: float = 1.0
 var _drag_zero: float = 0.0
-var _pitch_zero: float = 0.0
 var _static_left: float = 0.0
 var _static_right: float = 0.0
 
@@ -244,7 +245,6 @@ func refresh(air: Air) -> void:
 
 
 func step(air: Air, dt: float) -> void:
-	update_matrix()
 	# The air as the aircraft meets it, in body axes.
 	var an: float = velocity_north - air.wind_north
 	var ae: float = velocity_east - air.wind_east
@@ -371,6 +371,7 @@ func step(air: Air, dt: float) -> void:
 	qx = x0 * fit
 	qy = y0 * fit
 	qz = z0 * fit
+	update_matrix()
 
 
 ## Reads the ground under the aircraft and under each tyre. Runs once per tick.
