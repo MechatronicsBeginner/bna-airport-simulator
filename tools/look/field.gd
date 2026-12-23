@@ -32,6 +32,8 @@ func _ready() -> void:
 	add_child(PapiView.new(_ground.height_at))
 	add_child(WindConeView.new(_ground.height_at))
 	add_child(AidView.new(_ground.height_at))
+	add_child(VehicleView.new())
+	add_child(TrafficView.new())
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -70,7 +72,7 @@ func _ready() -> void:
 	var places: Dictionary[String, Array] = {
 		"terminal": [Vector3(330, 14, 760), Vector3(700, 6, 860), 40.0],
 		"concourse": [Vector3(455, 5, 1010), Vector3(600, 5, 905), 45.0],
-		"tower": [Vector3(955, 66, 740), Vector3(300, 0, 800), 55.0],
+		"tower": [Vector3(265.5, 48.8, -889.7), Vector3(600, 0, 300), 55.0],
 		"woods": [Vector3(-60, 6, 1420), Vector3(100, 8, 2600), 40.0],
 		"pike": [Vector3(470, 75, -2060), Vector3(900, 0, -950), 50.0],
 		"tunnel": [Vector3(1040, 11.5, -430), Vector3(1106, 5.5, -200), 20.0],
@@ -91,6 +93,8 @@ func _ready() -> void:
 		"localizer": [Vector3(82, 5.0, 1748), Vector3(56, 1.2, 1779), 45.0],
 		"glideslope": [Vector3(-556, 6.0, -440), Vector3(-528, 6.0, -470), 50.0],
 		"windcone": [Vector3(-93, 3.0, -212), Vector3(-101, 4.0, -195), 40.0],
+		"stand": [Vector3(566, 3, 950), Vector3(603, 2.5, 943), 55.0],
+		"garage": [Vector3(700, 60, 1000), Vector3(980, 8, 850), 50.0],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):
