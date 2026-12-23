@@ -1,4 +1,5 @@
-# Runs the quick tests after every push. They take well under five minutes.
+# Runs the quick tests after every push. The first run after a change of pictures takes about ten minutes, because the
+# engine has to pack every picture for the graphics card. Later runs take the packed ones from the cache.
 name: Checks
 
 on:
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     env:
       GODOT: Godot_v4.8-stable_linux.x86_64
       GODOT_SHA256: 282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a
@@ -27,7 +28,13 @@ jobs:
           unzip -q godot.zip -d "$RUNNER_TEMP"
           echo "$GODOT_SHA256  $RUNNER_TEMP/$GODOT" | sha256sum --check
           chmod +x "$RUNNER_TEMP/$GODOT"
+      - name: Packed pictures from an earlier run
+        uses: actions/cache@v5
+        with:
+          path: .godot/imported
+          key: imported-${{ hashFiles('**/*.import') }}
+          restore-keys: imported-
       - name: Import the project
-        run: timeout 240 "$RUNNER_TEMP/$GODOT" --headless --path . --import
+        run: timeout 1200 "$RUNNER_TEMP/$GODOT" --headless --path . --import
       - name: Quick tests
         run: timeout 300 "$RUNNER_TEMP/$GODOT" --headless --path . --script res://tests/run.gd
