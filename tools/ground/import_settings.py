@@ -13,7 +13,8 @@ KINDS = {"color": (2, False, 2), "relief": (2, False, 1), "map": (0, False, 2), 
 def kind_of(path):
     if path.name == "ground.png":
         return "map"
-    if "relief" in path.stem:
+    # the trees keep three directions and shade in one picture, which a normal map has no room for
+    if "relief" in path.stem and "trees" not in path.parts:
         return "relief"
     return "paint" if "aircraft" in path.parts else "color"
 
