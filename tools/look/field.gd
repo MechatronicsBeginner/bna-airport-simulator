@@ -28,6 +28,10 @@ func _ready() -> void:
 	add_child(BuildingView.new())
 	add_child(FixtureView.new(_ground.height_at))
 	add_child(ApproachLightView.new())
+	add_child(SignView.new(_ground.height_at))
+	add_child(PapiView.new(_ground.height_at))
+	add_child(WindConeView.new(_ground.height_at))
+	add_child(AidView.new(_ground.height_at))
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -76,6 +80,17 @@ func _ready() -> void:
 		"interchange": [Vector3(820, 150, 1420), Vector3(1100, 0, 1850), 50.0],
 		"loop": [Vector3(1170, 170, 560), Vector3(850, 0, 990), 50.0],
 		"i40": [Vector3(560, 45, 1760), Vector3(800, 0, 1850), 50.0],
+		# the airfield's signs, lights and aids
+		"signs_2l": [Vector3(-838, 2.6, -696), Vector3(-806, 0.6, -688), 50.0],
+		"sign_close": [Vector3(-825, 1.6, -678), Vector3(-814, 0.7, -680.5), 40.0],
+		"papi": [Vector3(329, 60, 2627), Vector3(-135, 0, 1180), 16.0],
+		"papi_close": [Vector3(-162, 4.4, 1277), Vector3(-184, 0.6, 1211), 30.0],
+		"endlights": [Vector3(-41, 3.0, 1512), Vector3(-40, 0.0, 1475), 65.0],
+		"distance_sign": [Vector3(-221, 2.0, 1024), Vector3(-230, 0.9, 1001), 35.0],
+		"runway_20r": [Vector3(-34.7, 4.0, 1483.2), Vector3(-130, 2.0, 1183), 50.0],
+		"localizer": [Vector3(82, 5.0, 1748), Vector3(56, 1.2, 1779), 45.0],
+		"glideslope": [Vector3(-556, 6.0, -440), Vector3(-528, 6.0, -470), 50.0],
+		"windcone": [Vector3(-93, 3.0, -212), Vector3(-101, 4.0, -195), 40.0],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):
