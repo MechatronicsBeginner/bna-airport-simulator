@@ -1,0 +1,11 @@
+# Runway figures as published, in feet. Source: AirNav (FAA data), read 2026-12-22. All concrete, grooved, high-intensity edge lights.
+# Positions are degrees and minutes. The heading is computed from the two ends, so it is not listed.
+end	opposite	latitude [deg min N]	longitude [deg min W]	elevation [ft]	displaced [ft]	takeoff_run [ft]	takeoff_distance [ft]	stop_distance [ft]	landing_distance [ft]	width [ft]	papi_side	papi_angle [deg]	approach_lights	end_lights	centerline_lights	touchdown_lights
+13	31	36 08.476668	86 41.721333	535.8	801	10288	11029	10288	9487	150	right	3.00	none	1	0	0
+31	13	36 07.229745	86 40.090628	582.2	741	10228	11029	10228	9487	150	right	3.00	none	1	0	0
+2C	20C	36 06.199827	86 41.277650	568.9	0	8001	8001	7601	7601	150	left	3.00	MALSR	1	0	0
+20C	2C	36 07.453995	86 40.775832	571.7	0	8001	8001	8001	8001	150	left	3.00	none	1	0	0
+2R	20L	36 06.762810	86 40.058550	589.5	0	8000	8000	8000	8000	150	left	3.00	ALSF2	0	1	1
+20L	2R	36 08.016928	86 39.556605	540.1	0	8000	8000	8000	8000	150	left	3.00	none	0	1	0
+2L	20R	36 07.060570	86 41.188495	598.7	0	7702	7702	7702	7702	150	right	3.00	ALSF2	0	1	1
+20R	2L	36 08.270537	86 40.713968	555.4	0	7702	7702	7702	7702	150	right	3.00	none	0	1	0
