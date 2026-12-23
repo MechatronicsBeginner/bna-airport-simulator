@@ -7,8 +7,10 @@ signal changed()
 
 const FOLDER: String = "res://assets/aircraft/"
 const STANDS: String = "res://assets/buildings/stands.tsv"
-## From the point on the wall that a stand is named for back to the middle of a parked 737, metres.
-const STAND_DEPTH: float = 29.0
+## Gates where aircraft stand as scenery.
+const PARKED: String = "res://data/airport/parked.tsv"
+## From the point on the wall that a stand is named for back to the middle of a parked 737, metres. Its nose is 9.7 m from the wall.
+const STAND_DEPTH: float = 28.4
 const PARKED_LIGHTS_OFF: Array[String] = ["landing", "taxi", "position", "strobe", "beacon"]
 
 ## Every aircraft that can be selected, flying ones first.
@@ -69,17 +71,26 @@ func number_of(node: Node3D) -> int:
 	return 0
 
 
-## Puts an aircraft at each of these gates.
-func park(type_id: String, gates: PackedStringArray) -> void:
+## Puts the aircraft of the parking table at their gates.
+func park() -> void:
 	var errors: PackedStringArray = []
-	var type: AircraftType = AircraftType.load_type(type_id, errors)
+	var parked: Dictionary[String, String] = {}
+	var types: Dictionary[String, AircraftType] = {}
+	var parking: Array[Tables.Column] = [Tables.text("gate"), Tables.text("aircraft"), Tables.text("livery")]
+	for row: Dictionary in Tables.load_table(PARKED, parking, errors):
+		var kind: String = str(row["aircraft"])
+		parked[str(row["gate"])] = kind
+		if not types.has(kind):
+			types[kind] = AircraftType.load_type(kind, errors)
 	var columns: Array[Tables.Column] = [
 		Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0),
 		Tables.number("heading", "deg", 0.0, 360.0),
 	]
 	for row: Dictionary in Tables.load_table(STANDS, columns, errors):
-		if not gates.has(str(row["gate"])):
+		if not parked.has(str(row["gate"])):
 			continue
+		var type_id: String = parked[str(row["gate"])]
+		var type: AircraftType = types[type_id]
 		var heading: float = deg_to_rad(float(row["heading"]))
 		var state: AircraftState = AircraftState.new()
 		state.type_id = type_id

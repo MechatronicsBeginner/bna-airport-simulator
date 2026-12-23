@@ -165,7 +165,7 @@ func _park() -> void:
 		if not PARKED.has(str(row["gate"])):
 			continue
 		var heading: float = deg_to_rad(float(row["heading"]))
-		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 29.0
+		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 29.5
 		var parked: AircraftView = AircraftView.create("res://assets/aircraft/b738")
 		parked.position = Vector3(middle.x, _ground.height_at(middle.x, middle.y) + WHEELS_BELOW, -middle.y)
 		parked.rotation.y = -heading

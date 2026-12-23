@@ -5,10 +5,12 @@ render_mode world_vertex_coords;
 #include "ground_photo.gdshaderinc"
 
 uniform sampler2D heights_near : filter_linear, repeat_disable;
+uniform sampler2D heights_mid : filter_linear, repeat_disable;
 uniform sampler2D heights_far : filter_linear, repeat_disable;
 uniform sampler2D ground_map : filter_linear, repeat_disable; // red: distance to pavement, green: tree height
 uniform sampler2D road_map : filter_linear, repeat_disable; // distance to the road edge
 uniform vec4 height_near_box; // west, north, metres a step, steps along a side
+uniform vec4 height_mid_box;
 uniform vec4 height_far_box;
 uniform vec3 eye;
 uniform float reach = 128.0; // cells from the eye to where a level ends
@@ -24,10 +26,11 @@ float read_height(sampler2D map, vec4 box, vec2 at) {
 }
 
 float height(vec2 at) {
-	float share = near_share(at);
-	float far_height = share < 1.0 ? read_height(heights_far, height_far_box, at) : 0.0;
-	float near_height = share > 0.0 ? read_height(heights_near, height_near_box, at) : 0.0;
-	return mix(far_height, near_height, share);
+	float near = near_share(at);
+	float mid = mid_share(at);
+	float level = mid < 1.0 ? read_height(heights_far, height_far_box, at) : 0.0;
+	level = near < 1.0 && mid > 0.0 ? mix(level, read_height(heights_mid, height_mid_box, at), mid) : level;
+	return near > 0.0 ? mix(level, read_height(heights_near, height_near_box, at), near) : level;
 }
 
 void vertex() {
@@ -48,7 +51,7 @@ void vertex() {
 
 void fragment() {
 	float away = length(VERTEX);
-	float step_size = mix(20.0, 2.0, near_share(place));
+	float step_size = mix(mix(20.0, 4.0, mid_share(place)), 2.0, near_share(place));
 	vec3 normal = normalize(vec3(height(place - vec2(step_size, 0.0)) - height(place + vec2(step_size, 0.0)), 2.0 * step_size, height(place + vec2(0.0, step_size)) - height(place - vec2(0.0, step_size))));
 	vec3 photo = ground_photo(place);
 	float green = smoothstep(-0.01, 0.035, photo.g - photo.r);

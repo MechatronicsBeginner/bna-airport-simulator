@@ -9,6 +9,8 @@ var _ground: Callable
 var _terrain: TerrainView
 var _grass: GrassView = null
 var _daylight: Daylight
+var _cones: WindConeView
+var _traffic: TrafficView
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -25,7 +27,8 @@ func build(with_grass: bool) -> void:
 		["roads", func() -> void: add_child(RoadView.new())],
 		["trees", func() -> void: add_child(TreeView.new())],
 		["buildings", func() -> void: add_child(BuildingView.new())],
-		["lights", func() -> void: add_child(FixtureView.new(_ground)); add_child(ApproachLightView.new())],
+		["lights and signs", func() -> void: _add_airfield()],
+		["cars and trucks", func() -> void: _add_vehicles()],
 	]
 	if with_grass:
 		steps.append(["grass", func() -> void: _grass = GrassView.new(_terrain.near_heights, _terrain.near_box); add_child(_grass)])
@@ -47,8 +50,32 @@ func set_daylight(sky: String, sun: float, strength: float, wet: bool) -> void:
 	add_child(_daylight)
 
 
-## Keeps the fine ground and the grass around the camera. Call it after the camera has moved.
-func follow(camera: Camera3D) -> void:
+## Turns the wind cones. `from` is the heading the wind comes from in radians, `speed` in metres a second.
+func set_wind(from: float, speed: float) -> void:
+	_cones.set_wind(from, speed)
+
+
+## Keeps the fine ground and the grass around the camera and moves the traffic. Call it after the camera has moved.
+## `moment` is the game time in seconds, so that cars stop, crawl and hurry with the aircraft.
+func follow(camera: Camera3D, moment: float) -> void:
 	_terrain.follow(camera)
+	_traffic.show_at(moment, camera.global_position)
 	if _grass != null:
 		_grass.follow(camera, float(_ground.call(camera.position.x, -camera.position.z)))
+
+
+func _add_airfield() -> void:
+	add_child(FixtureView.new(_ground))
+	add_child(ApproachLightView.new())
+	add_child(SignView.new(_ground))
+	add_child(PapiView.new(_ground))
+	add_child(AidView.new(_ground))
+	_cones = WindConeView.new(_ground)
+	add_child(_cones)
+
+
+func _add_vehicles() -> void:
+	add_child(VehicleView.new())
+	_traffic = TrafficView.new()
+	_traffic.set_process(false)
+	add_child(_traffic)

@@ -6,7 +6,7 @@ const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and
 const RUNWAY_HEADING: float = 197.6515
 
 var _options: Dictionary[String, String] = {
-	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1", "strobe": "0", "parked": "A1,A3,A5,B1,B3,B5,B7,B9,B11", "mirror": "1",
+	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1", "strobe": "0", "parked": "", "mirror": "1",
 }
 var _ground: GroundPoints
 
@@ -135,15 +135,18 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## Aircraft at their gates, nose-in, as far from the wall as a 737 stops.
+## Aircraft at their gates, nose-in, as far from the wall as a 737 stops. Without a list, those of the parking table.
 func _park(gates: PackedStringArray) -> void:
+	if gates.is_empty():
+		for line: String in FileAccess.get_file_as_string("res://data/airport/parked.tsv").split("\n", false).slice(2):
+			gates.append(line.get_slice("\t", 0))
 	var columns: Array[Tables.Column] = [Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0), Tables.number("heading", "deg", 0.0, 360.0)]
 	var errors: PackedStringArray = PackedStringArray()
 	for row: Dictionary in Tables.load_table("res://assets/buildings/stands.tsv", columns, errors):
 		if not gates.has(str(row["gate"])):
 			continue
 		var heading: float = deg_to_rad(float(row["heading"]))
-		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 29.0
+		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 29.5
 		var parked: AircraftView = AircraftView.create("res://assets/aircraft/b738")
 		parked.position = Vector3(middle.x, _ground.height_at(middle.x, middle.y) + 3.07, -middle.y)
 		parked.rotation.y = -heading

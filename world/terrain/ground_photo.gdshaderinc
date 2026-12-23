@@ -2,23 +2,33 @@
 // `place` is east and north in metres from the airport reference point.
 
 const vec3 NEAR_BOX = vec3(-3040.0, 2740.0, 6080.0); // west edge, north edge, size in metres
+const vec3 MID_BOX = vec3(-6080.0, 5780.0, 12160.0);
 const vec3 FAR_BOX = vec3(-11900.0, 11900.0, 23800.0);
 
 global uniform float ground_photo_gain;
 global uniform float ground_wetness; // 0 dry, 1 after rain
 
 uniform sampler2D photo_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D photo_mid : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D photo_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 
 vec2 box_uv(vec3 box, vec2 place) {
 	return vec2(place.x - box.x, box.y - place.y) / box.z;
 }
 
-// 1 well inside the detailed map, 0 at its edge
-float near_share(vec2 place) {
-	vec2 uv = box_uv(NEAR_BOX, place);
+// 1 well inside a map, 0 at its edge and beyond
+float share_of(vec3 box, vec2 place) {
+	vec2 uv = box_uv(box, place);
 	vec2 edge = min(uv, 1.0 - uv);
 	return smoothstep(0.0, 0.02, min(edge.x, edge.y));
+}
+
+float near_share(vec2 place) {
+	return share_of(NEAR_BOX, place);
+}
+
+float mid_share(vec2 place) {
+	return share_of(MID_BOX, place);
 }
 
 // Air between the camera plane and the ground adds blue. Measured on tyre rubber and white roofs, which are neutral.
@@ -33,8 +43,17 @@ vec3 without_air(vec3 color) {
 
 vec3 ground_photo(vec2 place) {
 	vec3 far_color = texture(photo_far, box_uv(FAR_BOX, place)).rgb;
+	vec3 mid_color = texture(photo_mid, box_uv(MID_BOX, place)).rgb;
 	vec3 near_color = texture(photo_near, box_uv(NEAR_BOX, place)).rgb;
-	return without_air(mix(far_color, near_color, near_share(place))) * ground_photo_gain;
+	return without_air(mix(mix(far_color, mid_color, mid_share(place)), near_color, near_share(place))) * ground_photo_gain;
+}
+
+// the same without the finest detail, for shaders that need the colour of a wider spot; `blur` counts halvings of the near photo
+vec3 ground_photo_soft(vec2 place, float blur) {
+	vec3 far_color = textureLod(photo_far, box_uv(FAR_BOX, place), max(blur - 2.0, 0.0)).rgb;
+	vec3 mid_color = textureLod(photo_mid, box_uv(MID_BOX, place), max(blur - 1.0, 0.0)).rgb;
+	vec3 near_color = textureLod(photo_near, box_uv(NEAR_BOX, place), blur).rgb;
+	return without_air(mix(mix(far_color, mid_color, mid_share(place)), near_color, near_share(place))) * ground_photo_gain;
 }
 
 // Water fills the pores of a rough surface: it gets darker and shines. `low` is 1 where puddles stand and 0 on high spots.

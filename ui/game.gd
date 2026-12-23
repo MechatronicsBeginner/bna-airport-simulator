@@ -22,7 +22,6 @@ const HELP_TIME: float = 25.0
 const LOUDEST: float = -1.0
 ## How much of the wind along the aircraft a camera hears. Cameras that stand on the ground hear none.
 const RIDING: Dictionary[StringName, float] = {&"chase": 0.35, &"orbit": 0.35, &"gear": 1.0}
-const PARKED: PackedStringArray = ["A1", "A3", "A5", "B1", "B3", "B5", "B7", "B9", "B11"]
 
 var sim: Sim
 var flights: FlightModule
@@ -142,7 +141,9 @@ func start_landing() -> void:
 	clock.jump(0.0)
 	number = _picture(clock.after).aircraft[-1].number
 	var light: Array = setup.light()
-	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float, _picture(clock.after).weather.surface != "dry")
+	var weather: Weather = _picture(clock.after).weather
+	airport.set_wind(weather.wind_from, weather.wind_speed)
+	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float, weather.surface != "dry")
 	aircraft.show_moment(_picture(clock.before), _picture(clock.after), 1.0, 0.0)
 	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading, runway.length - AIM_POINT)
 	controls.select(aircraft.view_of(number))
@@ -225,10 +226,10 @@ func _build_world(loading: LoadingScreen) -> void:
 	add_child(airport)
 	airport.progressed.connect(loading.show_progress)
 	await airport.build(_options.get("grass", "1") == "1")
-	RenderingServer.frame_pre_draw.connect(func() -> void: airport.follow(rig))
+	RenderingServer.frame_pre_draw.connect(func() -> void: airport.follow(rig, replay.moment if replay.active else clock.moment()))
 	aircraft = FlightsView.new(flights.ground.height_at)
 	add_child(aircraft)
-	aircraft.park(TYPE, PARKED)
+	aircraft.park()
 	puffs = PuffView.new(flights.types, flights.ground.height_at)
 	add_child(puffs)
 	clock.ticked.connect(puffs.record)

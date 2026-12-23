@@ -22,8 +22,7 @@ var _fields: Array[MultiMeshInstance3D] = []
 func _init(heights: Texture2D, height_box: Vector4) -> void:
 	name = "Grass"
 	_material.shader = preload("res://world/grass/grass.gdshader")
-	_material.set_shader_parameter("photo_near", load(FOLDER + "photo_near.jpg"))
-	_material.set_shader_parameter("photo_far", load(FOLDER + "photo_far.jpg"))
+	GroundPhoto.dress(_material)
 	_material.set_shader_parameter("ground_map", load(FOLDER + "ground.png"))
 	_material.set_shader_parameter("road_map", load("res://assets/roads/road_map.png"))
 	_material.set_shader_parameter("heights_near", heights)

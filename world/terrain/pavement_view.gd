@@ -10,8 +10,7 @@ func _init() -> void:
 	name = "Pavement"
 	var surface: ShaderMaterial = ShaderMaterial.new()
 	surface.shader = preload("res://world/terrain/pavement.gdshader")
-	surface.set_shader_parameter("photo_near", load(FOLDER + "photo_near.jpg"))
-	surface.set_shader_parameter("photo_far", load(FOLDER + "photo_far.jpg"))
+	GroundPhoto.dress(surface)
 	for kind: Array in [["asphalt", "asphalt_04"], ["concrete", "asphalt_06"]]:
 		surface.set_shader_parameter(str(kind[0]), load(FOLDER + "%s_color.jpg" % kind[1]))
 		surface.set_shader_parameter("%s_relief" % kind[0], load(FOLDER + "%s_relief.jpg" % kind[1]))
@@ -25,8 +24,7 @@ func _init() -> void:
 	for paint: String in ["black", "yellow", "white"]:
 		var material: ShaderMaterial = ShaderMaterial.new()
 		material.shader = preload("res://world/terrain/marking.gdshader")
-		material.set_shader_parameter("photo_near", load(FOLDER + "photo_near.jpg"))
-		material.set_shader_parameter("photo_far", load(FOLDER + "photo_far.jpg"))
+		GroundPhoto.dress(material)
 		material.set_shader_parameter("paint", PAINTS[paint])
 		material.set_shader_parameter("wear", load(FOLDER + "concrete_floor_color.jpg"))
 		material.render_priority = order

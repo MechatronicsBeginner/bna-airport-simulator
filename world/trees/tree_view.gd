@@ -14,8 +14,8 @@ const SINK: float = 0.3
 ## Floats of one instance: a transform and the custom data.
 const STRIDE: int = 16
 
-var _near: Heights = Heights.new("near")
-var _far: Heights = Heights.new("far")
+## From coarse to fine.
+var _maps: Array[Heights] = [Heights.new("far"), Heights.new("mid"), Heights.new("near")]
 var _kinds: Array = []
 var _about: Dictionary = {}
 
@@ -38,8 +38,7 @@ func _material() -> ShaderMaterial:
 	material.shader = preload("res://world/trees/tree.gdshader")
 	material.set_shader_parameter("colour_atlas", load(FOLDER + "trees_color.png"))
 	material.set_shader_parameter("relief_atlas", load(FOLDER + "trees_relief.png"))
-	material.set_shader_parameter("photo_near", load(GROUND + "photo_near.jpg"))
-	material.set_shader_parameter("photo_far", load(GROUND + "photo_far.jpg"))
+	GroundPhoto.dress(material)
 	var means: PackedVector3Array = PackedVector3Array()
 	for kind: Dictionary in _kinds:
 		var mean: Array = kind["mean"] as Array
@@ -101,13 +100,14 @@ func _tile(records: PackedByteArray, first: int, count: int, card: ArrayMesh, ma
 	return drawing
 
 
-## The ground as the terrain shader draws it: the detailed map, fading into the coarse one at its edge.
+## The ground as the terrain shader draws it: each finer map fades into the next coarser one at its edge.
 func _height(east: float, north: float) -> float:
-	var uv: Vector2 = Vector2(east - _near.west, _near.north - north) / (_near.step * (_near.count - 1))
-	var share: float = smoothstep(0.0, 0.02, minf(minf(uv.x, uv.y), minf(1.0 - uv.x, 1.0 - uv.y)))
-	if share >= 1.0:
-		return _near.at(east, north)
-	return lerpf(_far.at(east, north), _near.at(east, north), share)
+	var level: float = 0.0
+	for map: Heights in _maps:
+		var share: float = map.share(east, north)
+		if share > 0.0:
+			level = lerpf(level, map.at(east, north), share)
+	return level
 
 
 static func _card() -> ArrayMesh:
@@ -121,7 +121,7 @@ static func _card() -> ArrayMesh:
 	return mesh
 
 
-## One of the two height maps.
+## One of the three height maps.
 class Heights:
 	var west: float
 	var north: float
@@ -136,6 +136,13 @@ class Heights:
 		step = float(about["step"])
 		count = int(about["count"])
 		_bytes = FileAccess.get_file_as_bytes(GROUND + "height_%s.r16" % grid)
+
+	## 1 well inside the map, 0 at its edge and beyond.
+	func share(east: float, northing: float) -> float:
+		var size: float = step * (count - 1)
+		var u: float = (east - west) / size
+		var v: float = (north - northing) / size
+		return smoothstep(0.0, 0.02, minf(minf(u, 1.0 - u), minf(v, 1.0 - v)))
 
 	func at(east: float, northing: float) -> float:
 		var x: float = clampf((east - west) / step, 0.0, count - 1.001)

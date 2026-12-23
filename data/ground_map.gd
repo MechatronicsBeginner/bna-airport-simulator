@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## Heights are metres above the field elevation (599 ft), so they are small and can be negative.
 ## Runways come from their own table, smooth and with a crown in the middle. Everything else comes from a
-## laser survey: 2 m squares around the airport, 20 m squares out to 12 km. An empty map is flat.
+## laser survey: 2 m squares around the airport, 4 m squares out to 6 km, 20 m squares out to 12 km. An empty map is flat.
 
 
 ## One runway: rows of heights along it, and in each row one height for each lane across.
@@ -83,12 +83,14 @@ const LANES: PackedFloat64Array = [-22.86, -19.5, -13.0, -6.5, 0.0, 6.5, 13.0, 1
 
 var _strips: Array[Strip] = []
 var _near: Survey
+var _mid: Survey
 var _far: Survey
 
 
 static func at_airport(ends: Array[AirportMap.RunwayEnd], errors: PackedStringArray) -> GroundMap:
 	var map := GroundMap.new()
 	map._near = Survey.read("height_near", errors)
+	map._mid = Survey.read("height_mid", errors)
 	map._far = Survey.read("height_far", errors)
 	var columns: Array[Tables.Column] = [Tables.text("from"), Tables.number("along", "m", 0.0, 5000.0)]
 	for lane: float in LANES:
@@ -129,4 +131,7 @@ func height_at(east: float, north: float) -> float:
 	var share: float = _near.share(east, north)
 	if share >= 1.0:
 		return _near.height_at(east, north)
-	return lerpf(_far.height_at(east, north), _near.height_at(east, north) if share > 0.0 else 0.0, share)
+	var middle: float = _mid.share(east, north)
+	var level: float = _far.height_at(east, north) if middle < 1.0 else 0.0
+	level = lerpf(level, _mid.height_at(east, north) if middle > 0.0 else 0.0, middle)
+	return lerpf(level, _near.height_at(east, north) if share > 0.0 else 0.0, share)

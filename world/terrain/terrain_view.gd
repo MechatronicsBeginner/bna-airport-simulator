@@ -28,15 +28,14 @@ var _found: PackedFloat32Array = PackedFloat32Array()
 func _init() -> void:
 	name = "Terrain"
 	_material.shader = preload("res://world/terrain/terrain.gdshader")
-	_material.set_shader_parameter("photo_near", load(FOLDER + "photo_near.jpg"))
-	_material.set_shader_parameter("photo_far", load(FOLDER + "photo_far.jpg"))
+	GroundPhoto.dress(_material)
 	_material.set_shader_parameter("ground_map", load(FOLDER + "ground.png"))
 	_material.set_shader_parameter("road_map", load("res://assets/roads/road_map.png"))
 	_material.set_shader_parameter("dry_grass", load(FOLDER + "withered_grass_color.jpg"))
 	_material.set_shader_parameter("dry_grass_relief", load(FOLDER + "withered_grass_relief.jpg"))
 	_material.set_shader_parameter("green_grass", load(FOLDER + "grass_ground_color.jpg"))
 	_material.set_shader_parameter("reach", REACH)
-	for grid: String in ["near", "far"]:
+	for grid: String in ["near", "mid", "far"]:
 		var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "height_%s.json" % grid)) as Dictionary
 		var count: int = int(about["count"])
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(FOLDER + "height_%s.r16" % grid)

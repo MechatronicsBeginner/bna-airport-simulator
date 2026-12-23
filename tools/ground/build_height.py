@@ -19,7 +19,8 @@ FIELD = 599 * 0.3048
 S3 = "/vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/"
 LIDAR = [S3 + f"1m/Projects/TN_DavidsonCounty_D22/TIFF/USGS_1M_16_x{x}y{y}_TN_DavidsonCounty_D22.tif" for x in (52, 53) for y in (399, 400, 401)]
 WIDE = [S3 + "13/TIFF/current/n37w087/USGS_13_n37w087.tif"]
-GRIDS = {"near": dict(files=LIDAR, west=-3040.0, south=-3340.0, step=2.0, count=3041), "far": dict(files=WIDE, west=-11900.0, south=-11900.0, step=20.0, count=1191)}
+GRIDS = {"near": dict(files=LIDAR, west=-3040.0, south=-3340.0, step=2.0, count=3041), "mid": dict(files=LIDAR + WIDE, west=-6080.0, south=-6380.0, step=4.0, count=3041),
+         "far": dict(files=WIDE, west=-11900.0, south=-11900.0, step=20.0, count=1191)}
 
 
 def fetch(name):

@@ -49,8 +49,7 @@ void vertex() {
 
 	// the colour of the ground about ten metres around the foot
 	vec2 place = vec2(foot.x, -foot.z);
-	vec3 ground = without_air(mix(textureLod(photo_far, box_uv(FAR_BOX, place), 2.0).rgb, textureLod(photo_near, box_uv(NEAR_BOX, place), 4.0).rgb,
-		near_share(place))) * ground_photo_gain;
+	vec3 ground = ground_photo_soft(place, 4.0);
 	// pulled by the ratio to the kind's mean, so that bark and twigs keep their contrast
 	pull = mix(vec3(1.0), clamp(ground / max(mean_colour[int(kind + 0.5)], vec3(0.01)), vec3(0.3), vec3(2.0)), photo_pull);
 	// no two trees quite alike
