@@ -10,10 +10,13 @@ const TILE: float = 250.0
 const STALL_LONG: float = 5.2
 const LINE_WIDE: float = 0.1
 ## The paint lies this much above the asphalt, in metres.
-const LIFT: float = 0.012
+const LIFT: float = 0.035
 const STALL_REACH: float = 1100.0
 const LAMP_REACH: float = 1800.0
 const STEEL: Color = Color(0.33, 0.34, 0.35)
+## Masts higher than this carry four lamps at the top and two more halfway, as the laser scan shows them, in metres.
+const HIGH_MAST: float = 14.0
+const MIDDLE_LAMPS: float = 9.9
 
 
 func _init() -> void:
@@ -28,7 +31,13 @@ func _init() -> void:
 	lamps.append_array([Tables.number("foot", "m", -100.0, 500.0), Tables.number("height", "m", 1.0, 30.0)])
 	var masts: Array[Dictionary] = Tables.load_table(LAMPS, lamps, errors)
 	_draw(masts, _mast_mesh(), _mast_place, LAMP_REACH, true)
-	_draw(masts, _head_mesh(), _head_place, LAMP_REACH, true)
+	var heads: Array[Dictionary] = []
+	for mast: Dictionary in masts:
+		heads.append(mast.merged({"turn": 0.0}))
+		if float(mast["height"]) > HIGH_MAST:
+			heads.append(mast.merged({"turn": PI / 2.0}))
+			heads.append(mast.merged({"turn": 0.0, "height": MIDDLE_LAMPS}, true))
+	_draw(heads, _head_mesh(), _head_place, LAMP_REACH, true)
 	for error: String in errors:
 		push_error(error)
 
@@ -70,7 +79,7 @@ func _mast_place(row: Dictionary) -> Transform3D:
 
 
 func _head_place(row: Dictionary) -> Transform3D:
-	return Transform3D(Basis.IDENTITY, Vector3(float(row["east"]), float(row["foot"]) + float(row["height"]), -float(row["north"])))
+	return Transform3D(Basis(Vector3.UP, float(row["turn"])), Vector3(float(row["east"]), float(row["foot"]) + float(row["height"]), -float(row["north"])))
 
 
 func _stall_mesh() -> Mesh:

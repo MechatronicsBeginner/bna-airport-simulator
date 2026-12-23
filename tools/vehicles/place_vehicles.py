@@ -335,7 +335,7 @@ def stall_lines(cars):
 
 
 def lamp_masts(shape, scan):
-    """Thin things of 7 to 16 m in a car park: its lights."""
+    """Thin things in a car park that stand alone and carry a flat top: its lights, 8 to 24 m high. A tree's top is ragged."""
     e0, n0, e1, n1 = shape.bounds
     r0, r1 = int((SCAN_NORTH - n1) / CELL), int((SCAN_NORTH - n0) / CELL)
     c0, c1 = int((e0 - SCAN_WEST) / CELL), int((e1 - SCAN_WEST) / CELL)
@@ -343,14 +343,18 @@ def lamp_masts(shape, scan):
         return []
     heights = np.nan_to_num(np.asarray(scan[r0:r1, c0:c1]))
     labels, _ = nd.label(heights > 5.5, np.ones((3, 3)))
+    # how many cells within 8 m hold something higher than a van
+    company = nd.uniform_filter((heights > 3.0).astype(np.float32), 33, mode="constant") * 33 * 33
     out = []
     for k, part in enumerate(nd.find_objects(labels), 1):
         own = labels[part] == k
-        high = float(heights[part][own].max())
-        if own.sum() <= 28 and max(own.shape) <= 9 and 7 < high < 16:
+        levels = heights[part][own]
+        high = float(levels.max())
+        top = levels[levels > high - 3.0]
+        if own.sum() <= 60 and max(own.shape) <= 11 and 8 < high < 24 and top.std() < 0.45 and company[part][own].max() < own.sum() + 24:
             rows, columns = np.nonzero(own)
             spot = np.array([e0 + (part[1].start + columns.mean() + 0.5) * CELL, n1 - (part[0].start + rows.mean() + 0.5) * CELL])
-            if shape.contains(Point(spot)):
+            if shape.buffer(4.0).contains(Point(spot)):
                 out.append((spot, high))
     return out
 
