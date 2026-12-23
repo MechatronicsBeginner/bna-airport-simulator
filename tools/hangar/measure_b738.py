@@ -1,30 +1,29 @@
 """Reads the free 737-800 (FlightGear, 737-800YV) once and stores smooth measurements of it in shapes/b738.npz.
 
 The free model is made of flat pieces. Its corner points lie on the true surface, so a smooth skin through them
-gives a rounder aircraft than the model itself. Run this again only if the source files change.
+gives a rounder aircraft than the model itself. The fan blades are taken over as they are.
+
+Run only if the source files change: python measure_b738.py FOLDER_OF_THE_FREE_MODEL
 """
 import sys
 
 import numpy as np
 from scipy.interpolate import make_lsq_spline
 
-sys.path.insert(0, sys.argv[2] if len(sys.argv) > 2 else "/tmp/work")
-import ac3d  # noqa: E402  the tested AC3D reader
+import ac3d
+from skin import Skin
 
-from skin import Skin  # noqa: E402
-
-SOURCE = sys.argv[1] if len(sys.argv) > 1 else "/tmp/ac/b738yv/"
+SOURCE = sys.argv[1] + "/"
 NOSE, TAIL = -19.83, 18.27
 SIDEWAYS = 0.017  # the free fuselage sits 17 mm off its own middle
 
 
 def load(name):
-    root, _ = ac3d.parse(SOURCE + name)
     out = {}
-    for node, place in ac3d.walk(root):
-        if node["v"] and ac3d.tris(node):
-            faces = [[c[0] for c in s["r"]] for s in node["s"] if (s["f"] & 15) == 0]
-            out.setdefault(node["name"], []).append((np.array(node["v"]) + np.array(place), faces))
+    for node, place in ac3d.walk(ac3d.parse(SOURCE + name)):
+        if ac3d.triangles(node):
+            faces = [[c[0] for c in f["corners"]] for f in node["faces"] if (f["flags"] & 15) == 0]
+            out.setdefault(node["name"], []).append((np.array(node["points"]) + np.array(place), faces))
     return out
 
 
@@ -166,5 +165,7 @@ print("cockpit panes:", len(panes))
 for p in panes:
     if p[:, 2].mean() > 0:
         print("  corners", np.round(p, 2).tolist())
-np.savez_compressed("shapes/b738.npz", nose=NOSE, tail=TAIL, line_s=gs, line_y=axis(place(gs)), body_s=gs, body_t=gt, body_r=grid, bulge_x=fx, bulge_t=ft, bulge_r=np.where(fr > 0, fr, 0),
+fan, faces = max(load("LWing.ac")["fan"], key=lambda part: len(part[1]))
+fan_faces = np.array([(f[0], f[i], f[i + 1]) for f in faces for i in range(1, len(f) - 1)])
+np.savez_compressed("shapes/b738.npz", fan_points=fan, fan_faces=fan_faces, nose=NOSE, tail=TAIL, line_s=gs, line_y=axis(place(gs)), body_s=gs, body_t=gt, body_r=grid, bulge_x=fx, bulge_t=ft, bulge_r=np.where(fr > 0, fr, 0),
                     pod_x=px, pod_t=pt, pod_r=pod(px[:, None], pt[None, :]), windows=windows, panes=np.array(panes, dtype=object), allow_pickle=True)

@@ -122,15 +122,9 @@ def draw_side(side):
     s = Sheet(ac.NOSE, ac.TAIL, -1.75, 2.85, W / LONG * OVER, not left)
     x, y = smooth_curve(BELLY[1:-2])
     s.area("paint", list(zip(x, y)) + [(12.6, -1.75), (-17.3, -1.75)], NAVY)
-    # name and symbol ahead of the wing, above the windows
-    s.text("DELTA", -12.36, 1.42, 0.56, NAVY, spacing=0.17, stretch=1.10)
-    a = -13.60 if left else -8.62 - 0.0
-    if left:
-        base, foot, w, h = -13.56, 1.42, 0.66, 0.60
-    else:
-        base, foot, w, h = -8.70, 1.42, 0.66, 0.60
-        s = redraw_right(s, x, y)
-        base = -8.60
+    # symbol, then name, above the windows ahead of the wing: both sides read from left to right
+    s.text("DELTA", -12.36 if left else -13.60, 1.42, 0.56, NAVY, spacing=0.17, stretch=1.10)
+    base, foot, w, h = -13.56 if left else -8.60, 1.42, 0.66, 0.60
     m = base + w / 2
     s.area("paint", [(m, foot + h), (m - w * 0.245, foot + h * 0.42), (m, foot + h * 0.255), (m + w * 0.245, foot + h * 0.42)], RED)
     s.area("paint", [(m - w * 0.285, foot + h * 0.325), (m - w / 2, foot), (m - 0.02, foot + h * 0.145)], MAROON)
@@ -138,9 +132,7 @@ def draw_side(side):
     s.area("paint", [(m - w * 0.40, foot), (m, foot + h * 0.105), (m + w * 0.40, foot)], RED)
     # registration and flag near the tail
     s.text("N3753", 8.55 if left else 9.35, 1.52, 0.30, NAVY, font="BarlowSemiCondensed-SemiBold", spacing=0.03)
-    fx, fy, fw, fh = (7.55 if left else 8.35), 1.52, 0.57, 0.30
-    if not left:
-        fx = 8.40
+    fx, fy, fw, fh = 7.55 if left else 8.40, 1.52, 0.57, 0.30
     for k in range(13):
         s.area("paint", [(fx, fy + fh * k / 13), (fx + fw, fy + fh * k / 13), (fx + fw, fy + fh * (k + 1) / 13), (fx, fy + fh * (k + 1) / 13)], (178, 34, 52) if k % 2 == 0 else (240, 240, 240))
     # the star field leads: it sits on the side of the nose
@@ -181,7 +173,6 @@ def draw_side(side):
         s.box("paint", x - 0.118, y - 0.165, x + 0.118, y + 0.165, 0.092, GLASS)
         if shade.random() < 0.34:
             low = y + 0.165 - 0.33 * shade.choice([0.35, 0.5, 0.75, 1.0], p=[0.3, 0.3, 0.2, 0.2])
-            clip = Image.new("L", s.size, 0) if False else None
             s.box("paint", x - 0.112, low, x + 0.112, y + 0.160, 0.086, (118, 116, 110))
     # small service panels, static ports and probes
     for x, y, w, h in ((-17.0, -0.35, 0.20, 0.30), (-13.2, -0.62, 0.30, 0.22), (-8.1, -0.75, 0.26, 0.20), (4.9, -0.70, 0.26, 0.24), (9.6, -0.25, 0.30, 0.26), (13.4, 0.35, 0.40, 0.30), (14.9, 0.75, 0.50, 0.32), (-12.0, 0.16, 0.16, 0.16)):
@@ -193,13 +184,6 @@ def draw_side(side):
     # rain gutters over the doors
     for x0, x1, y in ((-15.35, -13.95, 1.98), (11.4, 12.8, 1.90)):
         s.line("raise", [(x0, y - 0.04), ((x0 + x1) / 2, y), (x1, y - 0.04)], 0.02, 255)
-    return s
-
-
-def redraw_right(s, x, y):
-    """The right side reads from tail to nose, so the symbol stands ahead of the name there too."""
-    s.area("paint", [(-14.0, 1.2), (-8.0, 1.2), (-8.0, 2.2), (-14.0, 2.2)], WHITE)
-    s.text("DELTA", -13.60, 1.42, 0.56, NAVY, spacing=0.17, stretch=1.10)
     return s
 
 
@@ -270,7 +254,6 @@ def body_pictures():
         pen["dark"].polygon(c, fill=255)
     flat = {n: np.asarray(v.resize((W, H), Image.BOX)).astype(np.float32) / 255 for n, v in flat.items()}
     mix = lambda base, color, a: base * (1 - a[..., None]) + np.array(color, np.float32) * a[..., None]  # noqa: E731
-    paint = mix(paint, (150, 152, 156), flat["frame"] * (1 - flat["glass"]) * 0.0)
     paint = mix(paint, SEAL, np.clip(flat["seal"] - flat["glass"], 0, 1))
     pane = flat["glass"]
     paint = mix(paint, GLASS, pane)

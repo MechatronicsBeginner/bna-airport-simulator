@@ -192,7 +192,7 @@ def front_curve(z, gap=0.0):
     c = chord(z)[:, None]
     a, b = wing_point(z, SLAT_TOP, 1), wing_point(z, SLAT_LOW, -1)
     shift = np.array([gap, 0, 0])
-    return bend(a, b, a + (wing_point(z, SLAT_TOP - 0.03, 1) - a) * 3.0 - [0, 0, 0] + shift, b + np.c_[-0.045 * c[:, 0], 0.012 * c[:, 0], 0 * z] + shift, 14)
+    return bend(a, b, a + (wing_point(z, SLAT_TOP - 0.03, 1) - a) * 3.0 + shift, b + np.c_[-0.045 * c[:, 0], 0.012 * c[:, 0], 0 * z] + shift, 14)
 
 
 def build_wing():
@@ -556,19 +556,18 @@ def turned(part, material, profile, n=64, flip=False, uv=None):
     part.grid(material, ring(profile[:, :1], profile[:, 1:], t[None]), uv, flip=not flip)
 
 
-def build_engine(inner_parts):
+def build_engine():
     pod = Part("engine_l", (-3.4, FAN_Y, FAN_Z), "wing_l")
     t = np.linspace(-np.pi, np.pi, 97)
     join = -5.06
     outer_join = _pod.ev(join, t)
-    slope = (_pod.ev(join + 0.04, t) - outer_join) / 0.04
     crest = np.interp(np.abs(t), [0, np.pi / 2, np.pi], [0.772, 0.806, 0.768])
     a = np.linspace(0, 1, 15)[:, None]
-    # outside of the lip: leaves the highlight square to the airflow and meets the cowl's slope
+    # outside of the lip: leaves the highlight square to the airflow and ends almost level where the cowl begins
     k = join - LIP
     lip_x = LIP + k * a ** 2
     reach = outer_join - crest
-    lip_r = crest + reach * (a * (2 - a)) * 1.0 + (slope * k * 0.5 - 0) * a ** 2 * (a - 1) * -0.0
+    lip_r = crest + reach * (a * (2 - a))
     x = np.linspace(join, -1.61, 40)[:, None]
     body = ring(x, _pod.ev(np.broadcast_to(x, (40, 97)), np.broadcast_to(t, (40, 97))), t[None])
     uv = np.stack(np.broadcast_arrays((x - LIP) / 3.75, (t + np.pi) / (2 * np.pi)), -1)
@@ -599,8 +598,7 @@ def build_engine(inner_parts):
     turned(pod, "steel", [(-1.5, 0.27), (-1.1, 0.262), (-0.8, 0.22), (-0.55, 0.155), (-0.32, 0.085), (-0.17, 0.035), (-0.13, 0.0)])
     turned(pod, "soot", [(-2.7, 1.0), (-2.72, 0.6)])
     fan = Part("fan_l", (-4.62, FAN_Y, FAN_Z), "engine_l")
-    for points, faces, uv in inner_parts:
-        fan.add("blade", points, faces[:, ::-1], uv, crease=40)
+    fan.add("blade", SHAPES["fan_points"], SHAPES["fan_faces"][:, ::-1], None, crease=40)
     cone = np.array([(-5.03, 0.0), (-5.022, 0.03), (-5.00, 0.066), (-4.95, 0.115), (-4.88, 0.168), (-4.79, 0.215), (-4.70, 0.243), (-4.60, 0.255), (-4.45, 0.26)])
     t = np.linspace(-np.pi, np.pi, 49)
     turned(fan, "spinner", cone, 48, uv=np.stack(np.broadcast_arrays(0.5 + 0.49 * cone[:, 1:] / 0.26 * np.cos(t)[None], 0.5 + 0.49 * cone[:, 1:] / 0.26 * np.sin(t)[None]), -1))
@@ -730,10 +728,9 @@ def build_nose_gear():
         door = Part(f"gear_nose_door_{name}", (-16.2, -1.09, 0.34 * side))
         x = np.linspace(-17.10, -15.34, 12)
         h = np.linspace(0, 1, 7)
-        for sheet, material in ((0.0, "body_plain"), (-0.014, "primer")):
-            top = axis(x) - 1.0 * 0 + 0 * x
+        for sheet, material in ((0.0, "belly"), (-0.014, "primer")):
             y = -1.09 - 0.40 * h
-            points = np.stack([np.repeat(x[:, None], 7, 1), np.repeat(y[None], 12, 0) + 0.03 * ((x + 16.2) / 0.9)[:, None] * 0, side * (0.345 + sheet + 0.045 * np.sin(h * np.pi / 1.6))[None] + 0 * x[:, None]], -1)
+            points = np.stack([np.repeat(x[:, None], 7, 1), np.repeat(y[None], 12, 0), side * (0.345 + sheet + 0.045 * np.sin(h * np.pi / 1.6))[None] + 0 * x[:, None]], -1)
             door.grid(material, points, flip=(side < 0) == (sheet < 0))
         doors.append(door)
     return [gear, turn, axle] + doors
@@ -745,11 +742,11 @@ def other_side(name):
     return name[:-2] + "_r" if name.endswith("_l") else name
 
 
-def build(blades):
+def build():
     body = build_body()
     wing, winglet, aileron = build_wing(), build_winglet(), build_aileron()
     left = [wing, winglet, aileron] + build_slats() + build_flaps() + build_spoilers() + build_tracks()
-    left += list(build_engine(blades)) + list(build_stab()) + list(build_main_gear())
+    left += list(build_engine()) + list(build_stab()) + list(build_main_gear())
     for part in left:
         if part.parent is None:
             part.parent = "body"
@@ -806,22 +803,9 @@ def joints():
     return both
 
 
-def fan_blades(source):
-    """The 24 fan blades of the free model, moved onto our own spinner."""
-    sys.path.insert(0, "/tmp/work")
-    import ac3d
-    root, _ = ac3d.parse(source + "LWing.ac")
-    for node, at in ac3d.walk(root):
-        if node["name"] == "fan" and ac3d.tris(node) > 1000:
-            v = np.array(node["v"]) + np.array(at)
-            faces = np.array([[f["r"][0][0], f["r"][i][0], f["r"][i + 1][0]] for f in node["s"] if (f["f"] & 15) == 0 for i in range(1, len(f["r"]) - 1)])
-            return [(v, faces, None)]
-    return []
-
-
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "b738.glb"
-    built = build(fan_blades(sys.argv[2] if len(sys.argv) > 2 else "/tmp/ac/b738yv/"))
+    built = build()
     count = write_glb(out, built, {})
     with open(out.replace(".glb", "_joints.json"), "w") as file:
         rows = {n: {"axis": to_godot(np.array([a]))[0].round(5).tolist(), "turn": t, "slide": to_godot(np.array([d], float))[0].round(4).tolist()} for n, (a, t, d) in joints().items()}
