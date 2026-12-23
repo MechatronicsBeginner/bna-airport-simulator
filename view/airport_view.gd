@@ -36,11 +36,14 @@ func build(with_grass: bool) -> void:
 	progressed.emit(1.0, "")
 
 
-## Changes sky and sun. The sun's heading is in radians.
-func set_daylight(sky: String, sun: float, strength: float) -> void:
+## Changes sky and sun, and wets the pavement. The sun's heading is in radians.
+func set_daylight(sky: String, sun: float, strength: float, wet: bool) -> void:
+	RenderingServer.global_shader_parameter_set(&"ground_wetness", 1.0 if wet else 0.0)
 	if _daylight != null:
 		_daylight.queue_free()
 	_daylight = Daylight.new(sky, sun, strength, true)
+	# a wet runway mirrors the aircraft
+	_daylight.environment.ssr_enabled = wet
 	add_child(_daylight)
 
 

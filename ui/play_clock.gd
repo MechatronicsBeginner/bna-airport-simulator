@@ -54,6 +54,11 @@ func refresh() -> void:
 	after = _sim.snapshot()
 
 
+## The moment on screen, milliseconds of game time.
+func moment() -> float:
+	return clampf(_shown, before.time, after.time)
+
+
 ## Where the moment on screen lies between the two snapshots, 0 to 1.
 func share() -> float:
 	if after.time <= before.time:

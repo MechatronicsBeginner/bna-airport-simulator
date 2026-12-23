@@ -46,3 +46,7 @@ ground_photo_gain={
 "type": "float",
 "value": 0.62
 }
+ground_wetness={
+"type": "float",
+"value": 0.0
+}

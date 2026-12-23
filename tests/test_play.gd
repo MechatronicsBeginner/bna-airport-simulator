@@ -64,10 +64,18 @@ func test_a_replay_ends_where_the_landing_ended() -> void:
 	var tape := FlightRecorder.new()
 	clock.ticked.connect(tape.add)
 	clock.jump(60.0)
+	near(tape.touchdown_of(2), -1.0, 0.0, "an aircraft that never landed")
+	var touchdown: float = tape.touchdown_of(1)
+	var last_in_air: AircraftState = _only(tape.pictures[tape.index_at(touchdown) - 1])
+	var first_down: AircraftState = _only(tape.pictures[tape.index_at(touchdown) + 2])
+	near(last_in_air.leg_load[0] + last_in_air.leg_load[1], 0.0, 0.0, "no weight on the wheels before the touchdown")
+	check(first_down.leg_load[0] + first_down.leg_load[1] > 0.0, "weight on the wheels after it")
+	# an aircraft that has stopped no longer counts seconds, but the touchdown stays where it was
+	clock.jump(60.0)
+	near(tape.touchdown_of(1), touchdown, 0.01, "the touchdown a minute later")
 	var end: AircraftState = _only(clock.after.parts[&"flight"])
-	var notes: Dictionary = (clock.after.parts[&"flight"] as FlightPicture).landings[1]
 	var replay := Replay.new(tape)
-	replay.start(clock.after.time - float(notes["seconds"]) * 1000.0)
+	replay.start(touchdown)
 	check(replay.active, "the replay runs")
 	near(_only(replay.before()).leg_load[0] + _only(replay.before()).leg_load[1], 0.0, 0.0, "it begins in the air")
 	replay.speed = 0.5

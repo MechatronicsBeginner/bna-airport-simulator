@@ -22,6 +22,12 @@ void fragment() {
 	float wide = texture(wear, place / 17.0).r;
 	ALBEDO = paint * mix(0.82, 1.0, wide);
 	ALPHA = mix(0.93, 1.0 - rubber_cover, rubber) * smoothstep(0.02, 0.30, grain + 0.25 * wide);
-	ROUGHNESS = 0.7;
-	SPECULAR = 0.4;
+	float rough = 0.7;
+	float shine = 0.4;
+	vec3 color = ALBEDO;
+	make_wet(0.2, color, rough, shine);
+	// paint does not soak up water, so it stays brighter than the pavement
+	ALBEDO = mix(ALBEDO, color, 0.5);
+	ROUGHNESS = rough;
+	SPECULAR = shine;
 }

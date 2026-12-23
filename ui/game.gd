@@ -14,6 +14,10 @@ const AIM_POINT: float = 420.0
 ## Eyes of the tower camera: east, height above the ground and north. The building model has no cab to stand in yet,
 ## so they are just high enough to see over everything on its roof.
 const TOWER: Vector3 = Vector3(925.0, 73.0, 750.0)
+## The loudspeakers never get more than this, in dB below full scale.
+const LOUDEST: float = -1.0
+## How much of the wind along the aircraft a camera hears. Cameras that stand on the ground hear none.
+const RIDING: Dictionary[StringName, float] = {&"chase": 0.35, &"orbit": 0.35, &"gear": 1.0}
 const PARKED: PackedStringArray = ["A1", "A3", "A5", "B1", "B3", "B5", "B7", "B9", "B11"]
 
 var sim: Sim
@@ -21,6 +25,8 @@ var flights: FlightModule
 var clock: PlayClock
 var airport: AirportView
 var aircraft: FlightsView
+var puffs: PuffView
+var sounds: FlightSounds
 var rig: CameraRig
 var controls: CameraControls
 var setup: LandingSetup
@@ -38,6 +44,7 @@ var _card: LandingCard
 var _replay_bar: ReplayBar
 var _setup_button: Button
 var _around_button: Button
+var _sound_button: Button
 var _panels: Control
 var _ready_to_play: bool = false
 
@@ -84,6 +91,9 @@ func show_now(passed: float, delta: float) -> void:
 	else:
 		aircraft.show_moment(_picture(clock.before), _picture(clock.after), clock.share(), passed)
 		_time_bar.show_clock(clock.paused, clock.speed)
+	var moment: float = replay.moment if replay.active else clock.moment()
+	puffs.show_time(moment, _picture(clock.after).weather)
+	sounds.play_moment(tape, moment, passed, replay.speed if replay.active else float(clock.speed), rig.position, RIDING.get(rig.view, 0.0))
 	var notes: Dictionary = _picture(clock.after).landings.get(number, {})
 	_card.visible = not notes.is_empty()
 	if _card.visible:
@@ -116,10 +126,12 @@ func start_landing() -> void:
 	var refusal: String = sim.submit(FlightModule.LAND, order)
 	assert(refusal == "", refusal)
 	clock.refresh()
+	puffs.clear(clock.moment())
+	sounds.clear()
 	clock.jump(0.0)
 	number = _picture(clock.after).aircraft[-1].number
 	var light: Array = setup.light()
-	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float)
+	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float, _picture(clock.after).weather.surface != "dry")
 	aircraft.show_moment(_picture(clock.before), _picture(clock.after), 1.0, 0.0)
 	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading)
 	controls.select(aircraft.view_of(number))
@@ -135,8 +147,7 @@ func toggle_pause() -> void:
 
 ## Shows the last landing again from shortly before the touchdown.
 func start_replay() -> void:
-	var notes: Dictionary = _picture(clock.after).landings.get(number, {})
-	var touchdown: float = -1.0 if notes.is_empty() else clock.after.time - float(notes["seconds"]) * 1000.0
+	var touchdown: float = tape.touchdown_of(number)
 	replay.start(touchdown)
 	if not replay.active:
 		return
@@ -162,6 +173,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			toggle_pause()
 		KEY_N:
 			start_landing()
+		KEY_M:
+			_sound_button.button_pressed = not _sound_button.button_pressed
 		KEY_R:
 			if replay.active:
 				stop_replay()
@@ -200,6 +213,15 @@ func _build_world(loading: LoadingScreen) -> void:
 	aircraft = FlightsView.new()
 	add_child(aircraft)
 	aircraft.park(TYPE, PARKED, flights.ground.height_at)
+	puffs = PuffView.new(flights.types, flights.ground.height_at)
+	add_child(puffs)
+	clock.ticked.connect(puffs.record)
+	sounds = FlightSounds.new()
+	add_child(sounds)
+	clock.ticked.connect(sounds.record)
+	var limiter: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
+	limiter.ceiling_db = LOUDEST
+	AudioServer.add_bus_effect(0, limiter)
 	_roofs = RoofMap.new()
 	rig = CameraRig.new(flights.ground.height_at, _roofs.height_at)
 	rig.near = 1.0
@@ -234,6 +256,10 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_around_button = UiStyle.button("Go around", k)
 	_around_button.pressed.connect(func() -> void: sim.submit(FlightModule.GO_AROUND, {"number": number}))
 	row.add_child(_around_button)
+	_sound_button = UiStyle.button("Sound", k, true)
+	_sound_button.button_pressed = true
+	_sound_button.toggled.connect(func(on: bool) -> void: AudioServer.set_bus_mute(0, not on))
+	row.add_child(_sound_button)
 	setup = LandingSetup.new(k)
 	setup.visible = false
 	left.add_child(setup)

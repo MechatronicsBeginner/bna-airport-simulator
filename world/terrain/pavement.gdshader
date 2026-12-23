@@ -25,9 +25,15 @@ void fragment() {
 	ALBEDO = photo * mix(vec3(1.0), grain, 0.8);
 	vec3 bump = mix(texture(asphalt_relief, place / 3.1).rgb, texture(concrete_relief, place / 4.3).rgb, bare) * 2.0 - 1.0;
 	vec3 lean = (VIEW_MATRIX * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz;
-	NORMAL = normalize(NORMAL + lean * 0.35 * exp(-length(VERTEX) / 60.0));
+	NORMAL = normalize(NORMAL + lean * 0.35 * (1.0 - 0.8 * ground_wetness) * exp(-length(VERTEX) / 60.0));
 	float light = dot(photo, vec3(0.2126, 0.7152, 0.0722));
 	// rubber is smoother than the bare surface
-	ROUGHNESS = mix(0.62, 0.88, smoothstep(0.03, 0.15, light));
-	SPECULAR = 0.35;
+	float rough = mix(0.62, 0.88, smoothstep(0.03, 0.15, light));
+	float shine = 0.35;
+	vec3 color = ALBEDO;
+	float wide = dot(textureLod(concrete, place / 61.0, 5.0).rgb / textureLod(concrete, vec2(0.5), 20.0).rgb, vec3(0.333));
+	make_wet(smoothstep(1.02, 0.86, wide), color, rough, shine);
+	ALBEDO = color;
+	ROUGHNESS = rough;
+	SPECULAR = shine;
 }

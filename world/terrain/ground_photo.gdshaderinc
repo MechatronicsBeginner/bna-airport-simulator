@@ -5,6 +5,7 @@ const vec3 NEAR_BOX = vec3(-3040.0, 2740.0, 6080.0); // west edge, north edge, s
 const vec3 FAR_BOX = vec3(-11900.0, 11900.0, 23800.0);
 
 global uniform float ground_photo_gain;
+global uniform float ground_wetness; // 0 dry, 1 after rain
 
 uniform sampler2D photo_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D photo_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -29,6 +30,13 @@ vec3 ground_photo(vec2 place) {
 	vec3 far_color = texture(photo_far, box_uv(FAR_BOX, place)).rgb;
 	vec3 near_color = texture(photo_near, box_uv(NEAR_BOX, place)).rgb;
 	return without_air(mix(far_color, near_color, near_share(place))) * ground_photo_gain;
+}
+
+// Water fills the pores of a rough surface: it gets darker and shines. `low` is 1 where puddles stand and 0 on high spots.
+void make_wet(float low, inout vec3 color, inout float roughness, inout float specular) {
+	color *= mix(1.0, 0.5, ground_wetness);
+	roughness = mix(roughness, mix(0.42, 0.12, low), ground_wetness);
+	specular = mix(specular, 0.5, ground_wetness);
 }
 
 // a photographed surface as a multiplier around 1, mixed from two sizes so that the tiles do not show

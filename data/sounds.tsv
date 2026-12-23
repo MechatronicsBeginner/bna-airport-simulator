@@ -1,0 +1,15 @@
+# How loud each sound of an aircraft is, and which way it goes. All chosen by ear-sized rules, not measured on a 737:
+# engines and wind follow the usual laws for how noise grows with speed, and the loudness of each is set against the others.
+# Level: 100 m away, at the working point named in view/sound/flight_sounds.gd. A full-scale tone has -3 dB.
+# Lost: what the air swallows on the way, on top of the spreading. High sounds lose much more than low ones.
+# Ahead and behind: how much quieter it is in front of the aircraft and behind it.
+sound	level [dB]	lost [dB/km]	ahead [dB]	behind [dB]
+whine	-22	14	0	-10
+buzz	-22	10	0	-16
+fan_air	-25	22	0	-5
+jet	-13	2.5	-9	0
+airframe	-22	7	0	0
+reverse	-11	5	0	-3
+rolling	-25	5	0	0
+skid	-17	9	0	0
+thump	-26	3	0	0
