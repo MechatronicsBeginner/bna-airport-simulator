@@ -1,6 +1,6 @@
 """Finds the real edges of BNA's pavement in the aerial photo and makes the drawn ground from them.
 
-Run after build_photo.py, build_height.py and build_canopy.py: python build_surfaces.py GROUND_FOLDER REPOSITORY [outline photo map mesh markings]
+Run after build_photo.py, build_height.py and build_canopy.py: python build_surfaces.py GROUND_FOLDER REPOSITORY [outline photo map mesh markings fixtures]
 "outline" must run first, and "mesh" before "markings". The rest can run at the same time.
 Writes into GROUND_FOLDER:
   photo_near.jpg   the photo without painted lines, parked aircraft and their shadows on the pavement
@@ -8,6 +8,7 @@ Writes into GROUND_FOLDER:
   pavement.json    outlines of all pavement
   pavement.glb     the pavement as a mesh on the measured heights
   markings.glb     painted lines, cut so that they lie exactly on that mesh
+  fixtures.tsv     places of runway and taxiway lights
 """
 import json
 import sys
@@ -27,7 +28,7 @@ import meshes  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO = sys.argv[1], sys.argv[2]
-STAGES = sys.argv[3:] or ["outline", "photo", "map", "mesh", "markings"]
+STAGES = sys.argv[3:] or ["outline", "photo", "map", "mesh", "markings", "fixtures"]
 WEST, NORTH, SIZE = -3040.0, 2740.0, 6080.0
 # only the airfield is searched for pavement: east from, east to, north from, north to
 FIELD = (-1750.0, 1950.0, -2650.0, 2150.0)
@@ -382,6 +383,76 @@ def box_at(along, across, long, wide):
     return shapely.box(along, across, along + long, across + wide)
 
 
+HOLD = 86.5  # metres from the middle of the runway to the hold lines, measured in the photo of 2L/20R
+
+
+def hold_lines():
+    """Where taxiways meet a runway: the line across the taxiway, and the side (1 or -1) on which the runway lies."""
+    area = unary_union(paving())
+    found = []
+    for a, b in runways().values():
+        length = np.hypot(*(b - a))
+        ahead = (b - a) / length
+        right = np.array([ahead[1], -ahead[0]])
+        inner = LineString([a, b]).buffer(35, cap_style="flat")
+        for side in (-1, 1):
+            wait = LineString([a + right * side * HOLD - ahead * 60, b + right * side * HOLD + ahead * 60])
+            for taxiway in items("taxiways"):
+                line = LineString(ring(taxiway))
+                if not line.intersects(inner):
+                    continue
+                for hit in getattr(line.intersection(wait), "geoms", [line.intersection(wait)]):
+                    if hit.geom_type != "Point" or any(hit.distance(f[1]) < 25 for f in found):
+                        continue
+                    d = line.project(hit)
+                    p, q = (np.array(line.interpolate(np.clip(d + k, 0, line.length)).coords[0]) for k in (-2, 2))
+                    along = (q - p) / np.hypot(*(q - p))
+                    over = np.array([along[1], -along[0]])
+                    middle = np.array(hit.coords[0])
+                    cut_line = LineString([middle - over * 45, middle + over * 45]).intersection(area)
+                    piece = min(getattr(cut_line, "geoms", [cut_line]), key=lambda g: g.distance(hit))
+                    if not 14 < piece.length < 75:
+                        continue
+                    ends = np.array(piece.coords)
+                    normal = np.array([-(ends[-1] - ends[0])[1], (ends[-1] - ends[0])[0]])
+                    to_runway = 1 if normal @ (-right * side) > 0 else -1
+                    found.append((to_runway, LineString([ends[0], ends[-1]])))
+    return found
+
+
+def make_fixtures():
+    """Places of lights: one row each with kind, east, north and heading in degrees."""
+    out = []
+    strips = [LineString([a, b]).buffer(24, cap_style="square") for a, b in runways().values()]
+    for name, (a, b) in runways().items():
+        length = np.hypot(*(b - a))
+        ahead = (b - a) / length
+        right = np.array([ahead[1], -ahead[0]])
+        heading = np.degrees(np.arctan2(*ahead)) % 360
+        count = int(round(length / 60.0))
+        others = [s for s, n in zip(strips, runways()) if n != name]
+        for k in range(count + 1):
+            for side in (-1, 1):
+                spot = a + ahead * length * k / count + right * side * 26.4
+                if not any(o.contains(shapely.Point(spot)) for o in others):
+                    out.append(("runway", spot, heading))
+    area = unary_union(paving())
+    lit = unary_union([LineString(ring(t)).buffer(34) for t in items("taxiways")])
+    dark = unary_union([LineString([a, b]).buffer(37, cap_style="flat") for a, b in runways().values()])
+    for part in polygons(area.buffer(-2.0)):
+        for edge in [part.exterior, *part.interiors]:
+            for d in np.arange(10, edge.length, 38.0):
+                spot = edge.interpolate(d)
+                if lit.contains(spot) and not dark.contains(spot):
+                    out.append(("taxiway", np.array(spot.coords[0]), 0.0))
+    with open(f"{GROUND}/fixtures.tsv", "w") as file:
+        file.write("# Lights beside runways and taxiways. Made by tools/ground/build_surfaces.py; do not edit.\n")
+        file.write("kind\teast [m]\tnorth [m]\theading [deg]\n")
+        for kind, spot, heading in out:
+            file.write(f"{kind}\t{spot[0]:.2f}\t{spot[1]:.2f}\t{heading:.1f}\n")
+    say("fixtures", len(out))
+
+
 def make_markings():
     triangles = np.load(f"{GROUND}/pavement_triangles.npy").astype(float)
     tree = shapely.STRtree(shapely.polygons(triangles[..., :2]))
@@ -423,6 +494,19 @@ def make_markings():
         line = LineString(ring(taxiway))
         paint["yellow"].append(line.buffer(0.15, cap_style="flat").intersection(all_paving).difference(crossing))
         paint["black"].append(line.buffer(0.30, cap_style="flat").intersection(all_paving).difference(crossing))
+    for line, across in hold_lines():
+        field = across.buffer(1.4, cap_style="flat").intersection(all_paving)
+        paint["black"].append(field)
+        ahead = np.array(across.coords[1]) - np.array(across.coords[0])
+        ahead = ahead / np.hypot(*ahead)
+        towards = line * np.array([-ahead[1], ahead[0]])
+        # two solid lines on the side where aircraft wait, two broken ones on the runway side
+        for k in range(4):
+            shift = (-0.9144 + k * 0.6096) * towards
+            stroke = shapely.transform(across, lambda q, shift=shift: q + shift)
+            if k >= 2:
+                stroke = unary_union([LineString([stroke.interpolate(d), stroke.interpolate(min(d + 0.9144, stroke.length))]) for d in np.arange(0, stroke.length, 1.8288)])
+            paint["yellow"].append(stroke.buffer(0.1524, cap_style="flat").intersection(field))
     model = []
     for color, lift in (("black", 0.006), ("yellow", 0.010), ("white", 0.010)):
         shape = unary_union([p for q in paint[color] for p in polygons(q)])
@@ -452,4 +536,4 @@ def make_markings():
 
 if __name__ == "__main__":
     for stage in STAGES:
-        {"outline": make_outline, "photo": clean_photo, "map": make_map, "mesh": make_mesh, "markings": make_markings}[stage]()
+        {"outline": make_outline, "photo": clean_photo, "map": make_map, "mesh": make_mesh, "markings": make_markings, "fixtures": make_fixtures}[stage]()

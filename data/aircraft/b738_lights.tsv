@@ -1,0 +1,14 @@
+# Lights of the 737-800. Places are in the axes of the drawn model: right, up and back from its middle. Beams point heading degrees right of the nose.
+name	right [m]	up [m]	back [m]	heading [deg]	pitch [deg]	red	green	blue	strength	spread [deg]	size [m]	circuit
+landing_left	-2.45	-0.55	-4.46	0	-3	1.00	0.93	0.80	60	26	0.30	landing
+landing_right	2.45	-0.55	-4.46	0	-3	1.00	0.93	0.80	60	26	0.30	landing
+taxi	0.00	-1.72	-15.80	0	-4	1.00	0.93	0.80	30	30	0.20	taxi
+position_left	-17.02	1.05	3.60	-55	0	1.00	0.05	0.03	10	75	0.12	position
+position_right	17.02	1.05	3.60	55	0	0.05	1.00	0.35	10	75	0.12	position
+position_tail_left	-17.05	1.05	5.45	180	0	1.00	0.93	0.80	8	75	0.12	position
+position_tail_right	17.05	1.05	5.45	180	0	1.00	0.93	0.80	8	75	0.12	position
+strobe_left	-17.02	1.05	3.70	-70	0	1.00	1.00	1.00	80	90	0.20	strobe
+strobe_right	17.02	1.05	3.70	70	0	1.00	1.00	1.00	80	90	0.20	strobe
+strobe_tail	0.00	1.35	18.30	180	0	1.00	1.00	1.00	80	90	0.20	strobe
+beacon_top	0.00	2.62	0.60	0	90	1.00	0.06	0.03	14	90	0.16	beacon
+beacon_belly	0.00	-1.66	0.60	0	-90	1.00	0.06	0.03	14	90	0.16	beacon

@@ -4,6 +4,8 @@ extends Node3D
 
 const RIPPLE_TILES: Dictionary[String, Vector2] = {"body": Vector2(18.0, 6.0), "tail": Vector2(9.0, 9.0), "pod": Vector2(4.0, 5.0), "wing": Vector2(12.0, 12.0)}
 
+var lights: AircraftLights
+
 var _parts: Dictionary[StringName, Node3D] = {}
 var _rest: Dictionary[StringName, Transform3D] = {}
 var _joints: Dictionary = {}
@@ -26,6 +28,8 @@ static func create(folder: String) -> AircraftView:
 				var known: String = part.mesh.surface_get_material(surface).resource_name
 				if materials.has(known):
 					part.set_surface_override_material(surface, materials[known])
+	view.lights = AircraftLights.new(type)
+	view.add_child(view.lights)
 	return view
 
 

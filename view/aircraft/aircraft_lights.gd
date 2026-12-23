@@ -1,0 +1,43 @@
+class_name AircraftLights
+extends Node3D
+## The lamps of one aircraft, switched in circuits: landing, taxi, position, strobe and beacon.
+
+var _circuits: Dictionary[String, Array] = {}
+
+
+func _init(type: String) -> void:
+	name = "Lights"
+	var columns: Array[Tables.Column] = [
+		Tables.text("name"), Tables.number("right", "m", -45.0, 45.0), Tables.number("up", "m", -8.0, 20.0), Tables.number("back", "m", -45.0, 45.0),
+		Tables.number("heading", "deg", -180.0, 180.0), Tables.number("pitch", "deg", -90.0, 90.0), Tables.number("red", "", 0.0, 1.0), Tables.number("green", "", 0.0, 1.0),
+		Tables.number("blue", "", 0.0, 1.0), Tables.number("strength", "", 0.0, 500.0), Tables.number("spread", "deg", 1.0, 90.0), Tables.number("size", "m", 0.01, 2.0), Tables.text("circuit"),
+	]
+	var errors: PackedStringArray = PackedStringArray()
+	var sheet: QuadMesh = QuadMesh.new()
+	for row: Dictionary in Tables.load_table("res://data/aircraft/%s_lights.tsv" % type, columns, errors):
+		var material: ShaderMaterial = ShaderMaterial.new()
+		material.shader = preload("res://view/aircraft/light_glow.gdshader")
+		material.set_shader_parameter("light", Vector3(float(row["red"]), float(row["green"]), float(row["blue"])))
+		material.set_shader_parameter("strength", float(row["strength"]))
+		material.set_shader_parameter("beam", cos(deg_to_rad(float(row["spread"]) / 2.0)))
+		material.set_shader_parameter("size", float(row["size"]))
+		var lamp: MeshInstance3D = MeshInstance3D.new()
+		lamp.name = str(row["name"])
+		lamp.mesh = sheet
+		lamp.material_override = material
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lamp.extra_cull_margin = 5.0
+		lamp.position = Vector3(float(row["right"]), float(row["up"]), float(row["back"]))
+		lamp.rotation = Vector3(deg_to_rad(float(row["pitch"])), -deg_to_rad(float(row["heading"])), 0.0)
+		add_child(lamp)
+		var circuit: String = str(row["circuit"])
+		if not _circuits.has(circuit):
+			_circuits[circuit] = []
+		_circuits[circuit].append(lamp)
+	for error: String in errors:
+		push_error(error)
+
+
+func switch(circuit: String, on: bool) -> void:
+	for lamp: MeshInstance3D in _circuits.get(circuit, []):
+		lamp.visible = on

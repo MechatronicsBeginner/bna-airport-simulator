@@ -19,6 +19,9 @@ void fragment() {
 	vec3 photo = ground_photo(UV);
 	float bare = smoothstep(0.012, 0.045, photo.r - photo.b); // concrete is warmer than asphalt
 	vec3 grain = mix(detail(asphalt, place, 3.1), detail(concrete, place, 4.3), bare);
+	// sealed shoulders mirrored the blue sky in the photo, their own colour is grey
+	float grey = dot(photo, vec3(0.6, 0.35, 0.05));
+	photo = mix(photo, grey * vec3(1.02, 1.0, 0.96), mix(0.15, 1.0, smoothstep(0.0, 0.03, photo.b - photo.r)));
 	ALBEDO = photo * mix(vec3(1.0), grain, 0.8);
 	vec3 bump = mix(texture(asphalt_relief, place / 3.1).rgb, texture(concrete_relief, place / 4.3).rgb, bare) * 2.0 - 1.0;
 	vec3 lean = (VIEW_MATRIX * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz;

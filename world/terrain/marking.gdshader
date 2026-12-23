@@ -5,7 +5,7 @@ shader_type spatial;
 
 uniform vec3 paint : source_color = vec3(0.9);
 uniform sampler2D wear : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float rubber_cover = 0.85;
+uniform float rubber_cover = 0.6;
 
 varying vec3 spot;
 

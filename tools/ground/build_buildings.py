@@ -465,6 +465,7 @@ def jet_bridges(concourses, ground_y_of):
     gates = [(r[0], np.array([float(r[2]), float(r[3])])) for r in lines[1:]]
     everything = unary_union([c for c in concourses])
     taken = []
+    stands = []
     built = 0
     for name, spot in gates:
         shape = min(concourses, key=lambda c: c.exterior.distance(Point(spot)))
@@ -476,6 +477,7 @@ def jet_bridges(concourses, ground_y_of):
         if shape.contains(Point(at + normal * 1.0)):
             normal = -normal
         hub = at + normal * 3.8
+        stands.append((name, at, normal))
         choice = None
         for length, angle in [(x, y) for x in (23.0, 18.0, 13.0, 8.0) for y in (48, -48, 25, -25, 68, -68, 0, 80, -80)]:
             t = np.radians(angle)
@@ -491,6 +493,11 @@ def jet_bridges(concourses, ground_y_of):
         taken += [path, Point(hub).buffer(2.4)]
         bridge(node("gates"), at, hub, normal, way, length, ground_y_of(shape), float(ground(hub + way * length * 0.8)[0]))
         built += 1
+    with open(f"{REPO}/assets/buildings/stands.tsv", "w") as file:
+        file.write("# Where aircraft park nose-in: a point on the wall and the direction the nose points. Made by build_buildings.py; do not edit.\n")
+        file.write("gate\teast [m]\tnorth [m]\theading [deg]\n")
+        for name, at, normal in stands:
+            file.write(f"{name}\t{at[0]:.2f}\t{at[1]:.2f}\t{np.degrees(np.arctan2(-normal[0], -normal[1])) % 360:.1f}\n")
     return built, len(gates)
 
 

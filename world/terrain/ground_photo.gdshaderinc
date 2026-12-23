@@ -20,10 +20,15 @@ float near_share(vec2 place) {
 	return smoothstep(0.0, 0.02, min(edge.x, edge.y));
 }
 
+// Air between the camera plane and the ground adds blue. Measured on tyre rubber and white roofs, which are neutral.
+vec3 without_air(vec3 color) {
+	return max((color - vec3(0.0, 0.035, 0.047)) * vec3(1.0, 1.05, 1.069), vec3(0.004));
+}
+
 vec3 ground_photo(vec2 place) {
 	vec3 far_color = texture(photo_far, box_uv(FAR_BOX, place)).rgb;
 	vec3 near_color = texture(photo_near, box_uv(NEAR_BOX, place)).rgb;
-	return mix(far_color, near_color, near_share(place)) * ground_photo_gain;
+	return without_air(mix(far_color, near_color, near_share(place))) * ground_photo_gain;
 }
 
 // a photographed surface as a multiplier around 1, mixed from two sizes so that the tiles do not show

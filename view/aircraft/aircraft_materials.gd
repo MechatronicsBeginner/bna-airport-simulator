@@ -6,6 +6,7 @@ const PAINT: Shader = preload("res://view/aircraft/aircraft_paint.gdshader")
 ## name: colour, roughness, metal
 const PLAIN: Dictionary[String, Array] = {
 	"body_plain": [Color(0.79, 0.80, 0.81), 0.25, 0.0],
+	"belly": [Color("0c1b42"), 0.25, 0.0],
 	"white": [Color(0.80, 0.81, 0.82), 0.30, 0.0],
 	"bare": [Color(0.76, 0.77, 0.78), 0.30, 0.95],
 	"lip": [Color(0.88, 0.88, 0.89), 0.13, 1.0],

@@ -11,7 +11,8 @@ var sun: DirectionalLight3D = DirectionalLight3D.new()
 
 
 ## `heading` is where the sun stands, in radians from north. `strength` is the exposure of the photograph.
-func _init(sky_name: String, heading: float, strength: float) -> void:
+## `mirrored` shows the photograph the other way round, which gives a second set of clouds for the same sun.
+func _init(sky_name: String, heading: float, strength: float, mirrored: bool = false) -> void:
 	name = "Daylight"
 	var row: Dictionary = _find(sky_name)
 	var column: float = float(row["sun_column"])
@@ -21,7 +22,9 @@ func _init(sky_name: String, heading: float, strength: float) -> void:
 	var material: ShaderMaterial = ShaderMaterial.new()
 	material.shader = preload("res://view/sky/photo_sky.gdshader")
 	material.set_shader_parameter("photo", load(FOLDER + str(row["file"])))
-	material.set_shader_parameter("turn", (column - rad_to_deg(heading)) / 360.0 - 0.5)
+	material.set_shader_parameter("sun_column", column / 360.0)
+	material.set_shader_parameter("sun_heading", heading / TAU)
+	material.set_shader_parameter("side", -1.0 if mirrored else 1.0)
 	material.set_shader_parameter("strength", strength)
 	material.set_shader_parameter("haze", haze)
 	var sky: Sky = Sky.new()
@@ -32,15 +35,16 @@ func _init(sky_name: String, heading: float, strength: float) -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.tonemap_exposure = 1.15
+	environment.tonemap_exposure = 1.5
+	environment.tonemap_agx_contrast = 1.45
+	environment.tonemap_agx_white = 8.0
 	environment.ssao_enabled = true
 	environment.ssao_radius = 1.6
 	environment.ssao_intensity = 2.2
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.35
 	environment.adjustment_enabled = true
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 1.12
+	environment.adjustment_saturation = 1.1
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	environment.fog_light_color = Color(haze.x, haze.y, haze.z).linear_to_srgb()
