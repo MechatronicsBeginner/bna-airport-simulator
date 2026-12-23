@@ -167,8 +167,8 @@ def cuboid(mesh, center, way, length, width, y0, y1, color, finish=PAINTED, rib=
     side = np.array([-way[1], way[0]])
     center = np.asarray(center, float)
     a, b = center - way * length / 2, center + way * length / 2
-    c = [(*(a - side * width / 2), y0), (*(b - side * width / 2), y0 + lift), (*(b + side * width / 2), y0 + lift), (*(a + side * width / 2), y0),
-         (*(a - side * width / 2), y1), (*(b - side * width / 2), y1 + lift), (*(b + side * width / 2), y1 + lift), (*(a + side * width / 2), y1)]
+    plan = [a - side * width / 2, b - side * width / 2, b + side * width / 2, a + side * width / 2]
+    c = [(*p, level + rise) for level in (y0, y1) for p, rise in zip(plan, (0.0, lift, lift, 0.0))]
     h = y1 - y0
     for quad, normal, long in (((0, 1, 5, 4), (*(-side), 0), length), ((2, 3, 7, 6), (*side, 0), length),
                                ((1, 2, 6, 5), (*way, 0), width), ((3, 0, 4, 7), (*(-way), 0), width)):
@@ -344,7 +344,8 @@ def hangar_doors(here, middle, way, side, length, width, ground_y, eave):
         cuboid(here["metal"], p, way, leaf - 0.12, 0.16, ground_y, ground_y + tall, (shade, shade + 0.02, shade + 0.05), rib=0.9)
         cuboid(here["metal"], p + side * face * 0.1, way, leaf - 1.5, 0.05, ground_y + tall * 0.62, ground_y + tall * 0.72,
                (0.15, 0.2, 0.26), GLASS)
-    cuboid(here["metal"], middle + side * face * (width / 2 + 0.25), way, wide + 1.0, 0.5, ground_y + tall, ground_y + tall + 0.6, (0.3, 0.32, 0.35))
+    head = middle + side * face * (width / 2 + 0.25)
+    cuboid(here["metal"], head, way, wide + 1.0, 0.5, ground_y + tall, ground_y + tall + 0.6, (0.3, 0.32, 0.35))
 
 
 def concourse(here, shape, number, floor, foot, roof, photo_share, rng):
@@ -476,7 +477,7 @@ def jet_bridges(concourses, ground_y_of):
             normal = -normal
         hub = at + normal * 3.8
         choice = None
-        for length, angle in [(x, y) for x in (23.0, 18.0, 13.0) for y in (48, -48, 25, -25, 68, -68, 0)]:
+        for length, angle in [(x, y) for x in (23.0, 18.0, 13.0, 8.0) for y in (48, -48, 25, -25, 68, -68, 0, 80, -80)]:
             t = np.radians(angle)
             way = np.array([normal[0] * np.cos(t) - normal[1] * np.sin(t), normal[0] * np.sin(t) + normal[1] * np.cos(t)])
             path = LineString([hub + way * 2.5, hub + way * (length + 2.5)]).buffer(2.3, cap_style="flat")
@@ -484,6 +485,7 @@ def jet_bridges(concourses, ground_y_of):
                 choice = (length, way, path)
                 break
         if choice is None:
+            say("no room for a bridge at gate", name)
             continue
         length, way, path = choice
         taken += [path, Point(hub).buffer(2.4)]
@@ -517,7 +519,7 @@ def bridge(here, at, hub, normal, way, length, floor, apron):
     cuboid(metal, cab, way, 3.4, 3.6, y - 0.1, y + 3.0, white)
     cuboid(metal, cab + way * 0.05, way, 3.45, 3.66, y + 1.25, y + 2.25, (0.10, 0.15, 0.20), GLASS, bottom=False)
     cuboid(metal, cab, way, 3.6, 3.8, y + 3.0, y + 3.2, grey)
-    cuboid(metal, hub + way * (end + 3.65), way, 0.7, 3.2, y, y + 2.9, dark, RUBBER, rib=0.18)
+    cuboid(metal, hub + way * (end + 3.55), way, 0.5, 2.7, y + 0.1, y + 2.7, (0.30, 0.31, 0.33), RUBBER, rib=0.18)
     # the driven leg with its wheels
     s = first + (end - first) * 0.82
     leg = hub + way * s
@@ -537,7 +539,8 @@ def bridge(here, at, hub, normal, way, length, floor, apron):
 
 def light_masts(terminal_shapes):
     """High masts along the edge of the terminal apron, clear of taxiways, runways and buildings."""
-    aprons = [Polygon(np.array(i["points"]).reshape(-1, 2)).buffer(0) for i in json.load(open(f"{REPO}/data/airport/aprons.json"))["items"]]
+    outlines = json.load(open(f"{REPO}/data/airport/aprons.json"))["items"]
+    aprons = [Polygon(np.array(i["points"]).reshape(-1, 2)).buffer(0) for i in outlines]
     ways = unary_union([LineString(np.array(i["points"]).reshape(-1, 2))
                         for i in json.load(open(f"{REPO}/data/airport/taxiways.json"))["items"]])
     buildings = unary_union(terminal_shapes)
@@ -643,7 +646,7 @@ def building(item, number, shape, photo):
         else:
             rise = min(short * 0.28, height * 0.4)
             gabled(here, shape, floor, foot, top - rise, top, number, HOUSE, pick(HOUSE_WALLS), pick(HOUSE_ROOFS), 0.4)
-    elif works or kind == "roof" or (shape.area > 2500 and height < 13 and rng.random() < 0.5):
+    elif works or kind == "roof" or (shape.area > 2500 and height < 13 and (shape.area > 4000 or rng.random() < 0.5)):
         flat_building(here, shape, floor, foot, top, number, METAL_WALL, pick(SHEETS), roof, share, rng, "works")
     else:
         flat_building(here, shape, floor, foot, top, number, BRICK, pick(BRICKS), roof, share, rng, "shop")
@@ -658,7 +661,8 @@ def write_glb(path):
             blob.append(0)
         views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": array.nbytes, "target": target})
         blob.extend(array.tobytes())
-        entry = {"bufferView": len(views) - 1, "componentType": component, "count": array.size if kind == "SCALAR" else len(array), "type": kind}
+        count = array.size if kind == "SCALAR" else len(array)
+        entry = {"bufferView": len(views) - 1, "componentType": component, "count": count, "type": kind}
         if extra:
             entry.update(extra)
         accessors.append(entry)
