@@ -1,6 +1,6 @@
 extends Node3D
 ## The airfield as the player will see it, from fixed cameras, one picture a file.
-## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0
+## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0 at=EAST,NORTH,HEADING
 
 const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
 const RUNWAY_HEADING: float = 197.6515
@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(TreeView.new())
 	add_child(BuildingView.new())
 	add_child(FixtureView.new(_ground.height_at))
+	add_child(ApproachLightView.new())
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -37,6 +38,11 @@ func _ready() -> void:
 	# the wheels hang 3.07 m below the model's zero line
 	aircraft.position = spot + Vector3.UP * (3.07 + float(_options["height"]))
 	aircraft.rotation = Vector3(deg_to_rad(float(_options["pitch"])), -deg_to_rad(RUNWAY_HEADING), 0.0)
+	if _options.has("at"):
+		# standing on its wheels: east, north and heading in degrees
+		var stand: PackedStringArray = _options["at"].split(",")
+		aircraft.position = _on_ground(Vector3(float(stand[0]), 3.07, float(stand[1])))
+		aircraft.rotation = Vector3(0.0, -deg_to_rad(float(stand[2])), 0.0)
 	aircraft.set_flaps(float(_options["flaps"]))
 	aircraft.lights.switch("strobe", _options["strobe"] == "1")
 	_park(_options["parked"].split(",", false))
@@ -61,6 +67,11 @@ func _ready() -> void:
 		"concourse": [Vector3(455, 5, 1010), Vector3(600, 5, 905), 45.0],
 		"tower": [Vector3(955, 66, 740), Vector3(300, 0, 800), 55.0],
 		"woods": [Vector3(-60, 6, 1420), Vector3(100, 8, 2600), 40.0],
+		"pike": [Vector3(470, 75, -2060), Vector3(900, 0, -950), 50.0],
+		"tunnel": [Vector3(1040, 11.5, -430), Vector3(1106, 5.5, -200), 20.0],
+		"valley": [Vector3(560, 45, -1830), Vector3(930, -4, -1190), 42.0],
+		"approach_2r": [Vector3(716, 7, -2080), Vector3(935, 2, -1340), 30.0],
+		"tunnel_north": [Vector3(1190, 24, 90), Vector3(1118, 0, -190), 45.0],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):

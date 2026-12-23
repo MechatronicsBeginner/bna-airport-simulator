@@ -39,3 +39,14 @@ vec3 detail(sampler2D picture, vec2 place, float size) {
 	vec3 wide = texture(picture, turned / (size * 5.3)).rgb / middle;
 	return close * mix(vec3(1.0), wide, 0.55);
 }
+
+// Clumps of a third of a metre to a few metres. Seen low across a field they break up the photo, whose pixels
+// would smear into streaks there, and they stand in for the blades beyond the last drawn grass.
+float clumps(sampler2D picture, vec2 place) {
+	vec2 turned = vec2(place.x * 0.6 + place.y * 0.8, place.y * 0.6 - place.x * 0.8);
+	vec3 even = vec3(0.333);
+	float middle = dot(textureLod(picture, vec2(0.5), 20.0).rgb, even);
+	float small = dot(texture(picture, place / 8.3).rgb, even) / middle;
+	float large = dot(texture(picture, turned / 29.0).rgb, even) / middle;
+	return pow(small, 1.6) * pow(large, 1.4);
+}

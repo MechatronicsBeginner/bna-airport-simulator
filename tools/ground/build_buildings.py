@@ -34,6 +34,8 @@ CONCOURSE_IDS = ("b3104", "b1025")
 NEW_SINCE_PHOTO = {"b1025": (0.30, 0.31, 0.32), "hall": (0.72, 0.73, 0.72), "b4637": (0.66, 0.67, 0.68)}
 GARAGES = ("b3695", "b5143", "b3124", "b1671")
 TOWERS = ("b4391",)
+TANKS = ("b0732", "b1393", "b3729", "b4825", "b4881", "b5002")  # the fuel farm beside Donelson Pike
+DOMES = ("b2020",)
 
 CONCOURSE, CURTAIN, GARAGE, METAL_WALL, BRICK, HOUSE, PLAIN, OFFICE = range(8)
 PAINTED, GLASS, RUBBER = 0.0, 1.0, 2.0
@@ -459,6 +461,53 @@ def tower(here, shape, floor, top):
         flat(here["metal"], part, top + 4.0, (0.0, PAINTED), (0.55, 0.56, 0.57))
 
 
+def tank(here, shape, floor, top):
+    """A fuel tank: a welded shell, a shallow cone, a stiffening ring, a rail and a stair that winds up the side."""
+    mesh, (east, north), radius = here["metal"], shape.centroid.coords[0], float(shapely.minimum_bounding_radius(shape))
+    white, steel, sides = (0.82, 0.82, 0.79), (0.62, 0.63, 0.62), 72
+    around = lambda turn, out, y: (east + np.cos(turn) * out, north + np.sin(turn) * out, y)  # noqa: E731
+    tube(mesh, (east, north, floor - 1.0), (east, north, top), radius, radius, sides, white, caps=False)
+    peak, turns = top + radius * 0.07, np.linspace(0, 2 * np.pi, sides + 1)
+    for a, b in zip(turns, turns[1:]):
+        lean = [unit(np.array([np.cos(t) * 0.07, np.sin(t) * 0.07, 1.0])) for t in (a, b, (a + b) / 2)]
+        mesh.face([around(a, radius, top), around(b, radius, top), (east, north, peak)], lean[2], [(0, 0), (1, 0), (0, 1)], (0.0, PAINTED), white,
+                  normals=[lean[0], lean[1], lean[2]])
+    # the plates are welded in courses, which show as faint lines
+    for y in np.arange(floor + 2.4, top - 1.5, 2.4):
+        tube(mesh, (east, north, y), (east, north, y + 0.04), radius + 0.025, radius + 0.025, sides, steel, caps=False)
+    tube(mesh, (east, north, top - 0.9), (east, north, top - 0.65), radius + 0.35, radius + 0.35, sides, white)
+    for a, b in zip(turns[::3], turns[3::3]):
+        tube(mesh, around(a, radius - 0.1, top), around(a, radius - 0.1, top + 1.1), 0.03, 0.03, 4, steel)
+        for rail in (0.6, 1.1):
+            tube(mesh, around(a, radius - 0.1, top + rail), around(b, radius - 0.1, top + rail), 0.025, 0.025, 4, steel, caps=False)
+    climb = top - floor
+    steps = int(climb / 0.2)
+    start = np.arctan2(-north, -east)
+    turn = [start + 0.27 * k / radius for k in range(steps + 1)]
+    for k, t in enumerate(turn):
+        out = np.array([np.cos(t), np.sin(t)])
+        cuboid(mesh, (east + out[0] * (radius + 0.45), north + out[1] * (radius + 0.45)), out, 0.8, 0.28, floor + 0.2 * k, floor + 0.2 * k + 0.04, steel)
+        if k % 5 == 0 and k + 5 <= steps:
+            y, ahead = floor + 0.2 * k, turn[k + 5]
+            tube(mesh, around(t, radius + 0.85, y), around(t, radius + 0.85, y + 1.1), 0.025, 0.025, 4, steel)
+            for rail in (0.0, 1.1):
+                tube(mesh, around(t, radius + 0.85, y + rail), around(ahead, radius + 0.85, y + 1.0 + rail), 0.03, 0.03, 4, steel, caps=False)
+
+
+def dome(here, shape, floor, top):
+    """A round house with a half ball on top."""
+    mesh, (east, north), radius = here["metal"], shape.centroid.coords[0], float(shapely.minimum_bounding_radius(shape))
+    white, sides, bands = (0.84, 0.84, 0.82), 48, 12
+    spring = max(top - radius, floor + 1.0)
+    tube(mesh, (east, north, floor - 1.0), (east, north, spring), radius, radius, sides, white, caps=False)
+    ball = lambda t, up: np.array([np.cos(t) * np.cos(up), np.sin(t) * np.cos(up), np.sin(up)])  # noqa: E731
+    turns, ups = np.linspace(0, 2 * np.pi, sides + 1), np.linspace(0, np.pi / 2, bands + 1)
+    for a, b in zip(turns, turns[1:]):
+        for low, high in zip(ups, ups[1:]):
+            out = [ball(a, low), ball(b, low), ball(b, high), ball(a, high)]
+            mesh.face([np.array([east, north, spring]) + o * (radius, radius, top - spring) for o in out], unit(sum(out)), [(0, 0)] * 4, (0.0, PAINTED), white, normals=out)
+
+
 def jet_bridges(concourses, ground_y_of):
     """One bridge at each gate, parked back at an angle so that no two cross."""
     lines = [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/airport/gates.tsv") if not line.startswith("#")]
@@ -621,6 +670,10 @@ def building(item, number, shape, photo):
             hall(here, part, number, floor, foot, floor + height, rng)
     elif bid == "b1025":
         concourse(here, shape, number, floor, foot, roof, share, rng)
+    elif bid in TANKS:
+        tank(here, shape, floor, top)
+    elif bid in DOMES:
+        dome(here, shape, floor, top)
     elif bid in GARAGES or kind == "parking":
         paint = (0.73, 0.70, 0.64) if bid != "b3695" else (0.80, 0.78, 0.73)
         wall(here["wall"], shape, foot, top, floor, number * 16 + GARAGE, paint)

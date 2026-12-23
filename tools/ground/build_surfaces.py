@@ -1,6 +1,6 @@
 """Finds the real edges of BNA's pavement in the aerial photo and makes the drawn ground from them.
 
-Run after build_photo.py, build_height.py and build_canopy.py: python build_surfaces.py GROUND_FOLDER REPOSITORY [outline photo map mesh markings fixtures]
+Run after build_photo.py, build_height.py, build_canopy.py and build_bridges.py: python build_surfaces.py GROUND_FOLDER REPOSITORY [outline photo map mesh markings fixtures]
 "outline" must run first, and "mesh" before "markings". The rest can run at the same time.
 Writes into GROUND_FOLDER:
   photo_near.jpg   the photo without painted lines, parked aircraft and their shadows on the pavement
@@ -203,7 +203,7 @@ def make_map():
 
 
 GRID = json.load(open(f"{GROUND}/height_near.json"))
-HEIGHTS = np.fromfile(f"{GROUND}/height_near.r16", "<u2").reshape(GRID["count"], -1) * GRID["scale"] + GRID["offset"]
+HEIGHTS = np.fromfile(f"{GROUND}/height_drive.r16", "<u2").reshape(GRID["count"], -1) * GRID["scale"] + GRID["offset"]
 
 
 def height(points):
@@ -297,7 +297,8 @@ def make_mesh():
         part.add("runway", body(flat, up), faces, uv=seen, normals=normal / np.linalg.norm(normal, axis=1)[:, None])
         model.append(part)
         surface.append((flat, up, faces))
-    rest = unary_union(paving()).difference(unary_union([s.outline.buffer(-0.6, join_style="mitre") for s in strips]))
+    openings = [Polygon(p) for p in json.load(open(f"{GROUND}/openings.json"))]
+    rest = unary_union(paving()).difference(unary_union([s.outline.buffer(-0.6, join_style="mitre") for s in strips] + openings))
     cells = []
     for part in polygons(rest):
         e0, n0, e1, n1 = part.bounds

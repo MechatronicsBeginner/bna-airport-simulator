@@ -53,6 +53,7 @@ void fragment() {
 	vec3 close = mix(detail(dry_grass, place, 2.6), detail(green_grass, place, 2.6), green);
 	float near_view = exp(-away / 900.0);
 	ALBEDO = photo * mix(vec3(1.0), close, 0.75 * near_view * mix(0.35, 1.0, grass));
+	ALBEDO *= mix(1.0, clumps(dry_grass, place), exp(-away / 2500.0) * mix(0.25, 1.0, grass));
 	vec3 bump = texture(dry_grass_relief, place / 2.6).rgb * 2.0 - 1.0;
 	normal = normalize(normal + vec3(bump.x, 0.0, -bump.y) * 0.55 * near_view);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);

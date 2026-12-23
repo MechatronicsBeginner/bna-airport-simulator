@@ -39,6 +39,8 @@ func _init() -> void:
 		var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "height_%s.json" % grid)) as Dictionary
 		var count: int = int(about["count"])
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(FOLDER + "height_%s.r16" % grid)
+		if grid == "near":
+			_dig(bytes, count)
 		var image: Image = Image.create_from_data(count, count, false, Image.FORMAT_R16, bytes)
 		var texture: ImageTexture = ImageTexture.create_from_image(image)
 		var box: Vector4 = Vector4(float(about["west"]), float(about["north"]), float(about["step"]), count)
@@ -55,6 +57,14 @@ func _init() -> void:
 	drawing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	drawing.custom_aabb = AABB(Vector3(-13000.0, LOWEST, -13000.0), Vector3(26000.0, HIGHEST - LOWEST, 26000.0))
 	add_child(drawing)
+
+
+## Roads under bridges. The map holds the decks, because wheels roll on them, but the drawn ground lies below.
+static func _dig(bytes: PackedByteArray, count: int) -> void:
+	var cuttings: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "cuttings.json")) as Dictionary
+	var cells: Array = cuttings["cells"] as Array
+	for at: int in range(0, cells.size(), 3):
+		bytes.encode_u16((int(cells[at]) * count + int(cells[at + 1])) * 2, int(cells[at + 2]))
 
 
 ## Chooses the squares for this camera. Call it whenever the camera has moved.

@@ -1,0 +1,12 @@
+# Approach light systems: rows of lamps, measured outward from the landing threshold along the extended centre line.
+# FAA Order 6850.2 and AIM figure 2-1-1. "across" is the middle of the row; rows that do not lie on the centre line stand on both sides.
+# The aerial photo of BNA shows the foundations at these distances for 2L, 2R and 2C.
+system	row	from [m]	to [m]	step [m]	across [m]	lamps	gap [m]	colour
+ALSF2	centre	30.48	731.52	30.48	0.00	5	1.03	white
+ALSF2	side	30.48	274.32	30.48	12.50	3	1.52	red
+ALSF2	halfway	152.40	152.40	30.48	6.52	4	1.52	white
+ALSF2	decision	304.80	304.80	30.48	9.91	8	1.52	white
+ALSF2	flasher	304.80	731.52	30.48	0.00	1	0.00	flash
+MALSR	centre	60.96	426.72	60.96	0.00	5	0.76	white
+MALSR	decision	304.80	304.80	60.96	8.53	5	0.76	white
+MALSR	flasher	487.68	731.52	60.96	0.00	1	0.00	flash
