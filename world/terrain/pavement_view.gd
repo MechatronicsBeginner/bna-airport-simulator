@@ -1,6 +1,6 @@
 class_name PavementView
 extends Node3D
-## Runways, taxiways and aprons with their paint, and the bridges that carry them over a road.
+## Runways, taxiways and aprons with their paint, with the bridges and tunnels that take roads under them, and the jet blast deflectors.
 
 const FOLDER: String = "res://assets/ground/"
 const PAINTS: Dictionary[String, Color] = {"white": Color(0.93, 0.93, 0.90), "yellow": Color(0.92, 0.72, 0.14), "black": Color(0.09, 0.09, 0.09)}
@@ -18,7 +18,10 @@ func _init() -> void:
 	var concrete: ShaderMaterial = ShaderMaterial.new()
 	concrete.shader = preload("res://world/terrain/concrete.gdshader")
 	concrete.set_shader_parameter("grain", load(FOLDER + "asphalt_06_color.jpg"))
-	_add("bridges.glb", {"deck": surface, "concrete": concrete}, true)
+	var wire: ShaderMaterial = ShaderMaterial.new()
+	wire.shader = preload("res://world/terrain/fence.gdshader")
+	for file: String in ["bridges", "tunnel", "deflectors"]:
+		_add(file + ".glb", {"deck": surface, "concrete": concrete, "fence": wire}, true)
 	var paints: Dictionary[String, Material] = {}
 	var order: int = 0
 	for paint: String in ["black", "yellow", "white"]:

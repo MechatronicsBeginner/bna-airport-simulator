@@ -1,0 +1,25 @@
+{
+	"about": "Tunnel mouths, where the drawn ground opens. `tilt` is the slope of the ground above, to the right of the way in. Made by tools/ground/build_tunnel.py; do not edit.",
+	"mouths": [
+		{
+			"east": -676.89,
+			"north": -1435.95,
+			"into_east": 0.88735,
+			"into_north": -0.4611,
+			"half": 17.2,
+			"road": -11.72,
+			"top": -4.78,
+			"tilt": -0.0075
+		},
+		{
+			"east": -403.45,
+			"north": -1578.03,
+			"into_east": -0.88735,
+			"into_north": 0.4611,
+			"half": 17.2,
+			"road": -13.49,
+			"top": -5.58,
+			"tilt": 0.0392
+		}
+	]
+}

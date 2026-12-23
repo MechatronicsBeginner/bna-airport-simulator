@@ -36,6 +36,7 @@ GARAGES = ("b3695", "b5143", "b3124", "b1671")
 TOWERS = ("b4391",)
 TANKS = ("b0732", "b1393", "b3729", "b4825", "b4881", "b5002")  # the fuel farm beside Donelson Pike
 DOMES = ("b2020",)
+TUNNEL_BLOCKS = ("b2961", "b6064")  # beside the mouth of Murfreesboro Pike's tunnel, drawn by build_tunnel.py
 
 CONCOURSE, CURTAIN, GARAGE, METAL_WALL, BRICK, HOUSE, PLAIN, OFFICE = range(8)
 PAINTED, GLASS, RUBBER = 0.0, 1.0, 2.0
@@ -767,7 +768,7 @@ def main():
         points = np.array(item["points"]).reshape(-1, 2)
         holes = [np.array(h).reshape(-1, 2) for h in item.get("holes", [])]
         shape = Polygon(points, holes)
-        if shape.distance(Point(0, 0)) > RADIUS:
+        if shape.distance(Point(0, 0)) > RADIUS or item["id"] in TUNNEL_BLOCKS:
             continue
         shape = shape.buffer(0).simplify(0.15)
         for part in polygons(shape):

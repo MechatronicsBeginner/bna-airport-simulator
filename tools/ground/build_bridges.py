@@ -14,21 +14,21 @@ import json
 import sys
 
 import numpy as np
-from scipy import ndimage as nd
 
 sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/hangar")
 import meshes  # noqa: E402
+from masonry import ASPHALT, CONCRETE, WHITE, WORN, YELLOW, Survey, block, sheet, steps  # noqa: E402
 
 GROUND, REPO = sys.argv[1], sys.argv[2]
-GRID = json.load(open(f"{GROUND}/height_near.json"))
-SURVEY = np.fromfile(f"{GROUND}/height_near.r16", "<u2").reshape(GRID["count"], -1) * GRID["scale"] + GRID["offset"]
+SURVEY = Survey(GROUND)
+GRID = SURVEY.grid
+survey = SURVEY.at
 
 DECK = 1.1  # metres from the top of a deck to its underside
 BEAM = 0.9  # beams hang this far below it
 KERB = 0.9
 DIG = 2.2  # the digging reaches this far behind the walls, a little more than one cell of the map
 EDGE = 4.0  # the survey blurs an edge over this distance
-CONCRETE, ASPHALT, WHITE, YELLOW, WORN = 0.0, 1.0, 2.0, 3.0, 4.0
 
 
 class Crossing:
@@ -91,40 +91,6 @@ class Crossing:
         for first, last in self.DECKS:
             inside = np.maximum(inside, np.minimum(s - first, last - s))
         return 0.05 + 0.95 * np.exp(-np.maximum(inside, 0) / 6.0)
-
-
-def survey(points):
-    return nd.map_coordinates(SURVEY, [(GRID["north"] - points[..., 1]) / GRID["step"], (points[..., 0] - GRID["west"]) / GRID["step"]], order=1)
-
-
-def sheet(part, crossing, s, t, up, looks, tint, light=None):
-    """A surface from arrays of the same shape, turned so that it is seen from the side `looks` points to (along, across, up)."""
-    s, t, up = np.broadcast_arrays(np.asarray(s, float), np.asarray(t, float), np.asarray(up, float))
-    flat = crossing.CORNER + s[..., None] * crossing.ALONG + t[..., None] * crossing.ACROSS
-    points = np.stack([-flat[..., 1], up, -flat[..., 0]], -1)
-    side = crossing.ALONG * looks[0] + crossing.ACROSS * looks[1]
-    seen = np.array([-side[1], looks[2], -side[0]])
-    turned = np.cross(points[-1, 0] - points[0, 0], points[0, -1] - points[0, 0]) @ seen < 0
-    light = crossing.daylight(s) if light is None else light
-    if tint is None:
-        part.grid("deck", points, uv=flat, flip=turned)
-    else:
-        part.grid("concrete", points, uv=np.stack(np.broadcast_arrays(light, tint + 0 * s), -1), flip=turned)
-
-
-def block(part, crossing, s0, s1, t0, t1, low, high, tint=CONCRETE, light=None):
-    """A box that follows the slope of the ground: `low` and `high` are functions of s and t."""
-    s, t = np.meshgrid(np.array([s0, s1]), np.linspace(t0, t1, max(2, int(abs(t1 - t0) / 4) + 1)), indexing="ij")
-    sheet(part, crossing, s, t, high(s, t), (0, 0, 1), tint, light)
-    sheet(part, crossing, s, t, low(s, t), (0, 0, -1), tint, light)
-    for k, looks in ((0, -1), (1, 1)):
-        sheet(part, crossing, np.stack([s[k], s[k]]), np.stack([t[k], t[k]]), np.stack([low(s[k], t[k]), high(s[k], t[k])]), (looks, 0, 0), tint, light)
-    for k, looks in ((0, -1), (-1, 1)):
-        sheet(part, crossing, np.stack([s[:, k], s[:, k]]), np.stack([t[:, k], t[:, k]]), np.stack([low(s[:, k], t[:, k]), high(s[:, k], t[:, k])]), (0, looks, 0), tint, light)
-
-
-def steps(first, last, size):
-    return np.linspace(first, last, max(2, int(np.ceil((last - first) / size)) + 1))
 
 
 def build(crossing):
@@ -194,7 +160,7 @@ def main():
     near = (np.abs(GRID["west"] + columns * GRID["step"] - crossing.CORNER[0]) < 200) & (np.abs(GRID["north"] - rows * GRID["step"] - crossing.CORNER[1]) < 220)
     rows, columns = rows[near], columns[near]
     s, t = crossing.find(np.c_[GRID["west"] + columns * GRID["step"], GRID["north"] - rows * GRID["step"]])
-    drive = SURVEY.copy()
+    drive = SURVEY.cells.copy()
     first, last = crossing.EDGES[0], crossing.EDGES[-1]
     for a, b in crossing.DECKS:
         on = (s > a - EDGE) & (s < b + EDGE) & (t > -6) & (t < 46)

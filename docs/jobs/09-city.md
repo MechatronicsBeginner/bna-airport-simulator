@@ -14,7 +14,7 @@ Buildings stop 3 km from the airport, so for most of an approach the aircraft fl
 
 - `/tmp/work/wide/building.parquet`: 57,746 buildings of Overture Maps from about 6.5 km west to 6.5 km east, same north to south (WKB in longitude and latitude, `height`, `num_floors`, `subtype`, `class`; many heights are missing). Project with `+proj=aeqd +lat_0=36.1244753 +lon_0=-86.6781806 +datum=WGS84 +units=m`. Leave out those already in `data/airport/buildings.json`.
 - Ground: `tools/ground/heights.py`, `Ground("/tmp/work/ground").at(points)`, the same blend of three maps that the game draws.
-- Photos: `/tmp/work/ground/near.jpg` (0.594 m a pixel, west -3040, north 2740, 10240 px) and `/tmp/work/ground/mid.jpg` (1.1875 m a pixel, west -6080, north 5780, 10240 px; it is still being downloaded when you start and will appear in some minutes; until then use `far.jpg`, 2.9053 m a pixel, west -11900, north 11900, 8192 px). December 2021. The game has them as `photo_near`, `photo_mid`, `photo_far` in `world/terrain/ground_photo.gdshaderinc` (`GroundPhoto.dress(material)` hands them over).
+- Photos: `/tmp/work/ground/near.jpg` (0.594 m a pixel, west -3040, north 2740, 10240 px) and `/tmp/work/ground/mid.jpg` (1.1875 m a pixel, west -6080, north 5780, 10240 px). December 2021. The game has them as `photo_near`, `photo_mid`, `photo_far` in `world/terrain/ground_photo.gdshaderinc` (`GroundPhoto.dress(material)` hands them over).
 - Tree heights: `/tmp/work/ground/canopy_far.r8` with `.json` (5 m a cell).
 
 ## Make

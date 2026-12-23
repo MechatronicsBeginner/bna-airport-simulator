@@ -649,14 +649,12 @@ def directed_edges():
         road = "I-40" if s.kind == "motorway" and not s.name else s.name
         if s.link or s.id not in lanes or road not in ROADS:
             continue
-        forward, backward, left, right = lanes[s.id]
-        middle, half = (right - left) / 2, (forward + backward) * build_roads.LANE / 2
-        for way, many in ((1, forward), (-1, backward)):
+        s.forward, s.backward, s.left, s.right = lanes[s.id]
+        for way, many in ((1, s.forward), (-1, s.backward)):
             if many == 0:
                 continue
             points = np.array(s.line.coords)[::way]
-            # lane 0 is the one at the right hand kerb; offsets are to the right of the map line
-            offsets = [middle + way * (half - (k + 0.5) * build_roads.LANE) for k in range(many)]
+            offsets = [s.lane(k, way) for k in range(many)]
             edges.setdefault(road, []).append({"line": points, "map": s.line, "way": way, "offsets": offsets, "bridge": s.bridge,
                                                  "speed": SPEEDS.get(s.kind, 18.0)})
     return edges
@@ -681,7 +679,7 @@ def chains(edges):
             bend = turn(out, on)
             return bend if bend < 0.8 else None
         # across a tunnel, or where the map's line was replaced
-        if away < 260.0 and turn(out, on) < 0.35 and turn(out, heading_of(a["line"][-1], b["line"][0])) < 0.3:
+        if away < 330.0 and turn(out, on) < 0.35 and turn(out, heading_of(a["line"][-1], b["line"][0])) < 0.3:
             return 1.0 + away / 1000.0
         return None
 
@@ -712,7 +710,8 @@ def lane_points(chain, lane, surfaces):
         centre = shapely.get_coordinates(shapely.line_interpolate_point(line, at))
         ahead = np.gradient(centre, axis=0)
         ahead /= np.maximum(np.linalg.norm(ahead, axis=1), 1e-9)[:, None]
-        here = centre + np.c_[ahead[:, 1], -ahead[:, 0]] * offset
+        right = np.c_[ahead[:, 1], -ahead[:, 0]]
+        here = centre + right * (offset(centre, right)[:, None] if callable(offset) else offset)
         here = here[::edge["way"]]
         z = surfaces.heights(here, "bridge" if edge["bridge"] else "road")
         if edge["bridge"]:

@@ -13,5 +13,5 @@ Private project. Airline names and logos belong to their owners, and parts of th
 - Map: Overture Maps Foundation and OpenStreetMap contributors (ODbL)
 - Aerial photo: USDA NAIP, December 3, 2021, and ground heights: USGS 3D Elevation Program, both from the U.S. Geological Survey (public domain)
 - Tree heights: Meta and World Resources Institute, High Resolution Canopy Height Maps (CC BY 4.0)
-- Skies, asphalt and grass close up: Poly Haven (CC0)
+- Skies, asphalt, rock and grass close up: Poly Haven (CC0)
 - 737-800: our own shape in `tools/hangar`, measured on FlightGear's 737-800YV, whose fan blades it keeps (GPL)

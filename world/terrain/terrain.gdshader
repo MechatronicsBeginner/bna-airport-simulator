@@ -18,7 +18,16 @@ uniform sampler2D dry_grass : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D dry_grass_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D green_grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 
+uniform vec4 mouth_place[2]; // tunnel mouths: east and north, and the way in
+uniform vec4 mouth_size[2]; // half width, level of the road, level of the ground above, its slope to the right
+uniform sampler2D rock : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+
+const float ROCK_SIZE = 5.75; // metres that the picture of the rock shows
+const vec3 LIMESTONE = vec3(0.30, 0.285, 0.25);
+
 varying vec2 place;
+varying float ground_level;
+varying flat float cell_size;
 
 float read_height(sampler2D map, vec4 box, vec2 at) {
 	vec2 cell = vec2(at.x - box.x, box.y - at.y) / box.z;
@@ -41,15 +50,51 @@ void vertex() {
 	VERTEX.xz -= odd * cell * morph;
 	place = vec2(VERTEX.x, -VERTEX.z);
 	VERTEX.y = height(place);
+	cell_size = cell;
 	// pavement has its own mesh, so the ground sinks out of its way
 	float inside = (texture(ground_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
 	float road = (texture(road_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
 	// roads are narrow, so the ground sinks closer to their edges than to those of the airfield
 	VERTEX.y -= 0.5 * max(smoothstep(0.4, 2.0, inside), smoothstep(0.1, 1.2, road)) * near_share(place);
+	ground_level = VERTEX.y;
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
+// The height map cannot fold back over itself, so it climbs steeply where a road goes underground. That climb is left out.
+bool in_mouth() {
+	for (int i = 0; i < 2; i++) {
+		vec2 away = place - mouth_place[i].xy;
+		vec2 into = mouth_place[i].zw;
+		float deep = dot(away, into);
+		float right = dot(away, vec2(into.y, -into.x));
+		if (abs(right) < mouth_size[i].x && deep > -3.5 - cell_size && deep < 4.0 && ground_level > mouth_size[i].y - 0.35
+				&& (deep < 0.4 || ground_level < mouth_size[i].z + mouth_size[i].w * right - 0.25)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Road cuts and quarries: beds of limestone, seen from the side.
+vec3 rock_face(vec3 normal, vec2 flat_x, vec2 flat_y, vec2 rise) {
+	bool facing_east = abs(normal.x) > abs(normal.z);
+	vec2 spot = vec2(facing_east ? place.y : place.x, -ground_level) / ROCK_SIZE;
+	vec2 across = vec2(facing_east ? flat_x.y : flat_x.x, -rise.x) / ROCK_SIZE;
+	vec2 down = vec2(facing_east ? flat_y.y : flat_y.x, -rise.y) / ROCK_SIZE;
+	vec3 even = vec3(0.333);
+	float middle = dot(textureLod(rock, vec2(0.5), 20.0).rgb, even);
+	vec3 close = textureGrad(rock, spot, across, down).rgb / middle;
+	// beds run level for a long way
+	vec2 beds = vec2(0.13, 0.6);
+	float bed = dot(textureGrad(rock, spot * beds + 0.37, across * beds, down * beds).rgb, even) / middle;
+	vec3 stone = mix(vec3(dot(close, even)), close, 0.35);
+	return LIMESTONE * pow(stone, vec3(1.25)) * pow(bed, 1.5);
+}
+
 void fragment() {
+	if (in_mouth()) {
+		discard;
+	}
 	float away = length(VERTEX);
 	float step_size = mix(mix(20.0, 4.0, mid_share(place)), 2.0, near_share(place));
 	vec3 normal = normalize(vec3(height(place - vec2(step_size, 0.0)) - height(place + vec2(step_size, 0.0)), 2.0 * step_size, height(place + vec2(0.0, step_size)) - height(place - vec2(0.0, step_size))));
@@ -60,6 +105,13 @@ void fragment() {
 	float near_view = exp(-away / 900.0);
 	ALBEDO = photo * mix(vec3(1.0), close, 0.75 * near_view * mix(0.35, 1.0, grass));
 	ALBEDO *= mix(1.0, clumps(dry_grass, place), exp(-away / 2500.0) * mix(0.25, 1.0, grass));
+	float steep = smoothstep(0.76, 0.58, normal.y);
+	vec2 flat_x = dFdx(place);
+	vec2 flat_y = dFdy(place);
+	vec2 rise = vec2(dFdx(ground_level), dFdy(ground_level));
+	if (steep > 0.0) {
+		ALBEDO = mix(ALBEDO, rock_face(normal, flat_x, flat_y, rise), steep);
+	}
 	vec3 bump = texture(dry_grass_relief, place / 2.6).rgb * 2.0 - 1.0;
 	normal = normalize(normal + vec3(bump.x, 0.0, -bump.y) * 0.55 * near_view);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);

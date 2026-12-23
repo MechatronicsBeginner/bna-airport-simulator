@@ -94,6 +94,16 @@ func _ready() -> void:
 		"glideslope": [Vector3(-556, 6.0, -440), Vector3(-528, 6.0, -470), 50.0],
 		"windcone": [Vector3(-93, 3.0, -212), Vector3(-101, 4.0, -195), 40.0],
 		"stand": [Vector3(566, 3, 950), Vector3(603, 2.5, 943), 55.0],
+		# Murfreesboro Pike's tunnel, whose road lies about 7 m under the ground above it, and the jet blast deflectors
+		"portal_west": [Vector3(-732, 1.7, -1413), Vector3(-680, 3.0, -1434), 50.0],
+		"portal_east": [Vector3(-345.8, 1.7, -1602.4), Vector3(-400, 3.0, -1580), 50.0],
+		"portal_inside": [Vector3(-662, -5.6, -1452), Vector3(-560, -5.6, -1503), 60.0],
+		"portal_over": [Vector3(-790, 38, -1330), Vector3(-650, 0, -1450), 45.0],
+		"portal_over_east": [Vector3(-280, 38, -1560), Vector3(-410, 0, -1575), 45.0],
+		"blast_i40": [Vector3(-1552, 2.5, 1872), Vector3(-1632, 4.0, 1945), 40.0],
+		"blast_i40_back": [Vector3(-1690, 6, 2010), Vector3(-1632, 4.0, 1935), 50.0],
+		"blast_h6": [Vector3(1545, 2.5, 985), Vector3(1455, 1.5, 985), 50.0],
+		"blast_31": [Vector3(925, 2.5, -462), Vector3(980, 1.5, -505), 45.0],
 		"garage": [Vector3(700, 60, 1000), Vector3(980, 8, 850), 50.0],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])

@@ -743,8 +743,8 @@ id	name	class	oneway	forward	backward	turn	left [m]	right [m]	source
 2c59ea68-5d7c-1		secondary	1	2	0	0	3.65	4.55	measured
 2c693ba0-d9f1-0		service	1	1	0	0	2.75	2.75	class
 2c715548-e6f7-0		service	0	1	1	0	2.75	2.75	class
-2ca95d76-3099-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-2ca95d76-3099-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+2ca95d76-3099-0	Murfreesboro Pike	primary	0	3	3	0	13.78	14.20	traced
+2ca95d76-3099-1	Murfreesboro Pike	primary	0	3	3	0	13.02	14.40	traced
 2cbe7117-3620-0		service	0	1	1	0	2.75	2.75	class
 2cbe7117-3620-1		service	0	1	1	0	2.75	2.75	class
 2cc91e32-0b1b-0		motorway_link	1	1	0	0	3.00	3.00	class
@@ -1270,8 +1270,8 @@ id	name	class	oneway	forward	backward	turn	left [m]	right [m]	source
 4e239a2c-7598-1	McGavock Pike	service	0	1	1	0	2.10	3.60	measured
 4e239a2c-7598-2	McGavock Pike	service	0	1	1	0	2.75	2.75	class
 4e239a2c-7598-3	McGavock Pike	service	0	1	1	0	2.75	2.75	class
-4e89af8d-88a3-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-4e89af8d-88a3-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+4e89af8d-88a3-0	Murfreesboro Pike	primary	0	3	3	0	14.20	15.80	traced
+4e89af8d-88a3-1	Murfreesboro Pike	primary	0	3	3	0	14.85	15.00	traced
 4e9d3ec5-9a80-0		unknown	0	1	1	0	2.25	2.25	class
 4ea29405-062e-0		service	1	1	0	0	2.75	2.75	class
 4ea823e5-b86c-0	Knapp Boulevard	unclassified	0	1	1	0	3.25	3.25	class
@@ -1580,7 +1580,7 @@ id	name	class	oneway	forward	backward	turn	left [m]	right [m]	source
 5ee97759-80c2-2	Antioch Pike	secondary	0	1	1	0	4.10	4.10	class
 5ee97759-80c2-3	Antioch Pike	secondary	0	2	1	1	6.05	5.75	measured
 5ee97759-80c2-4	Antioch Pike	secondary	0	2	1	1	6.73	5.08	measured
-5ef0f80c-7290-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+5ef0f80c-7290-0	Murfreesboro Pike	primary	0	3	3	0	13.00	14.40	traced
 5f25cb21-a241-0	Airport Center Drive	unclassified	0	1	1	0	3.25	3.25	class
 5f25cb21-a241-1	Airport Center Drive	unclassified	0	1	1	0	3.25	3.25	class
 5f25cb21-a241-2	Airport Center Drive	unclassified	0	1	1	0	3.25	3.25	class
@@ -2759,8 +2759,8 @@ a0d78b7a-cbfc-4		service	0	1	1	0	2.75	2.75	class
 a0d78b7a-cbfc-5		service	0	1	1	0	2.75	2.75	class
 a0d78b7a-cbfc-6		service	0	1	1	0	2.75	2.75	class
 a0e444f8-5a0b-0		primary_link	1	1	0	0	3.00	3.00	class
-a0e73ee1-4580-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-a0e73ee1-4580-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+a0e73ee1-4580-0	Murfreesboro Pike	primary	0	3	3	0	20.15	6.58	traced
+a0e73ee1-4580-1	Murfreesboro Pike	primary	0	3	3	0	17.82	8.95	traced
 a12254e2-98ce-0	Century Boulevard	unclassified	1	1	0	0	3.25	3.25	class
 a12254e2-98ce-1	Century Boulevard	unclassified	1	1	0	0	3.07	5.32	measured
 a12254e2-98ce-2	Century Boulevard	unclassified	1	1	0	0	3.25	3.25	class
@@ -2993,16 +2993,16 @@ ab7c7429-e977-2		service	0	1	1	0	2.10	3.90	measured
 ab7c7429-e977-3		service	0	1	1	0	2.75	2.75	class
 ab7c7429-e977-4		service	0	1	1	0	4.35	3.45	measured
 ab7c7429-e977-5		service	0	1	1	0	2.75	2.75	class
-ab82af69-3c8b-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-2	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-3	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-4	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-5	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-6	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-7	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-8	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-ab82af69-3c8b-9	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+ab82af69-3c8b-0	Murfreesboro Pike	primary	0	3	3	0	9.92	16.90	traced
+ab82af69-3c8b-1	Murfreesboro Pike	primary	0	3	3	0	10.03	16.78	traced
+ab82af69-3c8b-2	Murfreesboro Pike	primary	0	3	3	0	10.08	16.74	traced
+ab82af69-3c8b-3	Murfreesboro Pike	primary	0	3	3	0	10.17	16.67	traced
+ab82af69-3c8b-4	Murfreesboro Pike	primary	0	3	3	0	10.49	16.41	traced
+ab82af69-3c8b-5	Murfreesboro Pike	primary	0	3	3	0	10.84	16.06	traced
+ab82af69-3c8b-6	Murfreesboro Pike	primary	0	3	3	0	10.98	15.92	traced
+ab82af69-3c8b-7	Murfreesboro Pike	primary	0	3	3	0	11.60	15.25	traced
+ab82af69-3c8b-8	Murfreesboro Pike	primary	0	3	3	0	12.19	14.70	traced
+ab82af69-3c8b-9	Murfreesboro Pike	primary	0	3	3	0	14.08	15.04	traced
 aba37f07-33be-0	Arbor Creek Way	service	0	1	1	0	2.75	2.75	class
 aba37f07-33be-1	Arbor Creek Way	service	0	1	1	0	2.75	2.75	class
 aba37f07-33be-2	Arbor Creek Way	service	0	1	1	0	2.75	2.75	class
@@ -3030,8 +3030,8 @@ ac77ac2d-ed1e-10		service	0	1	1	0	2.75	2.75	class
 acc5209b-35f6-0		unknown	0	1	1	0	2.25	2.25	class
 accdece2-ca55-0	Southwind Drive	residential	0	1	1	0	3.25	3.25	class
 ace996dc-b6cd-0		service	0	1	1	0	2.75	2.75	class
-acee104c-73e0-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-acee104c-73e0-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+acee104c-73e0-0	Murfreesboro Pike	primary	0	3	3	0	16.42	13.58	traced
+acee104c-73e0-1	Murfreesboro Pike	primary	0	3	3	0	14.89	13.93	traced
 acf5d723-8518-0		trunk_link	1	1	0	0	3.00	3.00	class
 acff5434-4776-0		unknown	0	1	1	0	2.25	2.25	class
 ad3686b8-978e-0		motorway	1	4	0	0	9.70	9.70	class
@@ -3563,10 +3563,10 @@ cc2269b8-1a6f-0	Elm Hill Pike	secondary	0	2	2	0	6.88	8.53	by hand
 cc2269b8-1a6f-1	Elm Hill Pike	secondary	0	2	2	0	7.85	7.55	by hand
 cc4d3a1c-9660-25	Elm Hill Pike	secondary	0	2	2	0	7.70	7.70	by hand
 cc4d3a1c-9660-26	Elm Hill Pike	secondary	0	2	2	0	7.70	7.70	by hand
-cc668044-04d9-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-cc668044-04d9-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-cc668044-04d9-2	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-cc668044-04d9-3	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+cc668044-04d9-0	Murfreesboro Pike	primary	0	3	3	0	15.91	10.89	traced
+cc668044-04d9-1	Murfreesboro Pike	primary	0	3	3	0	14.64	12.16	traced
+cc668044-04d9-2	Murfreesboro Pike	primary	0	3	3	0	12.75	14.05	traced
+cc668044-04d9-3	Murfreesboro Pike	primary	0	3	3	0	10.32	16.48	traced
 cc983a88-00b0-0		service	0	1	1	0	3.75	2.85	measured
 cc983a88-00b0-1		service	0	1	1	0	3.60	2.70	measured
 cc983a88-00b0-2		service	0	1	1	0	3.90	2.70	measured
@@ -3607,7 +3607,7 @@ cf3d504f-2c19-1	Murfreesboro Pike	primary	1	3	0	0	5.05	7.15	by hand
 cf3d504f-2c19-2	Murfreesboro Pike	primary	1	3	0	0	6.10	6.10	by hand
 cf8ccd7c-1830-0		service	0	1	1	0	2.75	2.75	class
 cf8ccd7c-1830-1		service	0	1	1	0	2.75	2.75	class
-cfa447e7-de2a-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+cfa447e7-de2a-0	Murfreesboro Pike	primary	0	3	3	0	15.96	14.96	traced
 cfafec94-9de1-0		service	0	1	1	0	2.75	2.75	class
 cfafec94-9de1-1		service	0	1	1	0	2.75	2.75	class
 cfafec94-9de1-2		service	0	1	1	0	2.75	2.75	class
@@ -3713,22 +3713,22 @@ d632d5e7-84af-6		service	1	1	0	0	2.75	2.75	class
 d632d5e7-84af-7		service	1	1	0	0	2.75	2.75	class
 d632d5e7-84af-8		service	1	1	0	0	2.75	2.75	class
 d6931488-4e25-0	Donelson Pike	primary	0	2	2	0	8.00	8.00	by hand
-d6c6debc-e9e7-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d6c6debc-e9e7-2	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d6c6debc-e9e7-3	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d6c6debc-e9e7-4	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+d6c6debc-e9e7-0	Murfreesboro Pike	primary	0	3	3	0	15.62	14.87	traced
+d6c6debc-e9e7-2	Murfreesboro Pike	primary	0	3	3	0	13.98	13.43	traced
+d6c6debc-e9e7-3	Murfreesboro Pike	primary	0	3	3	0	13.93	12.96	traced
+d6c6debc-e9e7-4	Murfreesboro Pike	primary	0	3	3	0	14.20	15.00	traced
 d6da7a08-da27-0	Donelson Pike	primary	1	2	0	0	4.30	4.30	by hand
 d6f9a927-e750-0		service	0	1	1	0	2.75	2.75	class
 d75080e2-d1f7-0		service	0	1	1	0	2.75	2.75	class
-d785cac8-8234-0	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-1	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-2	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-3	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-4	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-5	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-6	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-7	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
-d785cac8-8234-8	Murfreesboro Pike	primary	0	3	3	0	11.60	11.60	by hand
+d785cac8-8234-0	Murfreesboro Pike	primary	0	3	3	0	8.87	17.93	traced
+d785cac8-8234-1	Murfreesboro Pike	primary	0	3	3	0	8.47	18.33	traced
+d785cac8-8234-2	Murfreesboro Pike	primary	0	3	3	0	8.35	18.45	traced
+d785cac8-8234-3	Murfreesboro Pike	primary	0	3	3	0	8.43	18.37	traced
+d785cac8-8234-4	Murfreesboro Pike	primary	0	3	3	0	8.69	18.11	traced
+d785cac8-8234-5	Murfreesboro Pike	primary	0	3	3	0	9.08	17.73	traced
+d785cac8-8234-6	Murfreesboro Pike	primary	0	3	3	0	9.35	17.50	traced
+d785cac8-8234-7	Murfreesboro Pike	primary	0	3	3	0	9.44	17.43	traced
+d785cac8-8234-8	Murfreesboro Pike	primary	0	3	3	0	9.67	17.20	traced
 d7982685-24bf-0		service	0	1	1	0	2.75	2.75	class
 d7982685-24bf-1		service	0	1	1	0	2.75	2.75	class
 d7982685-24bf-2		service	0	1	1	0	2.75	2.75	class

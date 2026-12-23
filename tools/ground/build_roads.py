@@ -24,8 +24,10 @@ from shapely.ops import substring, unary_union
 HERE = __file__.rsplit("/", 2)[0]
 sys.path.insert(0, HERE + "/hangar")
 sys.path.insert(0, HERE + "/map")
+sys.path.insert(0, HERE + "/ground")
 import meshes  # noqa: E402
 from build_tables import named, project  # noqa: E402
+from build_tunnel import Lanes, Tunnel  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO = sys.argv[1], sys.argv[2]
@@ -67,6 +69,11 @@ OLD_PIKE_NORTH = [(1135, 1572), (1190, 1495), (1222, 1450), (1258, 1390), (1288,
                   (1161, 70), (1158, 27), (1155.7, -1), (1153, -44), (1149, -67), (1144.3, -96), (1141.3, -129), (1133.8, -152.8)]
 OLD_PIKE_SOUTH = [(1088.4, -275.8), (1069, -338), (1050, -399), (1013, -520), (976, -645)]
 REPLACED = ("e6038452", "b82da69e")
+
+
+TUNNEL, LANES = Tunnel(None), Lanes()
+HATCHED = [(-245.0, 0.0), (307.0, 552.0)]  # where bars fill the strip between the yellow lines, and wherever that is wider than a turn lane
+TURN_LANE = 4.4
 
 
 class Crossing:
@@ -143,9 +150,17 @@ def stations(line, step):
 
 
 def shifted(line, offset, step=4.0):
-    """The line moved `offset` metres to the right, one point for each of its own."""
+    """The line moved `offset` metres to the right. The offset may also be a function of the points and their directions to the right."""
     _, points, right = stations(line, step)
-    return LineString(points + right * offset)
+    return LineString(points + right * (offset(points, right)[:, None] if callable(offset) else offset))
+
+
+def traced(place):
+    """An offset for shifted(), from the place across Murfreesboro Pike as a function of the distance along it."""
+    def offset(points, right):
+        s, t = TUNNEL.find(points)
+        return (place(s) - t) * np.sign(right @ TUNNEL.ACROSS)
+    return offset
 
 
 class Stretch:
@@ -159,6 +174,8 @@ class Stretch:
         self.turn = False
         self.left = self.right = 0.0
         self.source = "class"
+        s, t = TUNNEL.find(np.array(line.coords))
+        self.traced = self.name == "Murfreesboro Pike" and not one_way and s.min() > LANES.FROM - 2 and s.max() < LANES.TO + 2 and np.abs(t).max() < 12
 
     @property
     def middle(self):
@@ -168,7 +185,20 @@ class Stretch:
     def width(self):
         return self.right + self.left
 
+    def lane(self, number, way):
+        """The offset of a lane's middle. Lane 0 is the one at the right hand kerb, `way` is -1 for lanes against the map line."""
+        if self.traced:
+            def offset(points, right):
+                side = np.sign(right[0] @ TUNNEL.ACROSS) * way
+                column = LANES.YELLOW_RIGHT if side > 0 else LANES.YELLOW_LEFT
+                return traced(lambda s: LANES.at(column, s) + side * (LANES.EACH_WAY - number - 0.5) * LANES.WIDTH)(points, right)
+            return offset
+        return self.middle + way * ((self.forward + self.backward) / 2 - number - 0.5) * LANE
+
     def outline(self):
+        if self.traced:
+            sides = [np.array(shifted(self.line, traced(lambda s, c=c: LANES.at(c, s))).coords) for c in (LANES.EDGE_LEFT, LANES.EDGE_RIGHT)]
+            return Polygon(np.vstack([sides[0], sides[1][::-1]])).buffer(0.05, join_style="mitre")
         return shifted(self.line, self.middle).buffer(self.width / 2, quad_segs=2, cap_style="round" if not self.bridge else "flat")
 
 
@@ -269,6 +299,12 @@ def measure(stretches, yellow, light):
                 s.forward, s.backward = hand
                 s.source = "by hand"
             total = s.forward + s.backward
+            if s.traced:
+                s_along = TUNNEL.find(points)[0]
+                edges = [LANES.at(c, s_along).mean() for c in (LANES.EDGE_LEFT, LANES.EDGE_RIGHT)]
+                s.left, s.right, s.source = round(-edges[0], 2), round(edges[1], 2), "traced"
+                keep.append(s)
+                continue
             width = total * LANE + shoulder
             limit = 2.5 if s.kind != "motorway" else 3.5
             shift = float(np.clip(shift, -limit, limit)) if measured else 0.0
@@ -385,7 +421,7 @@ def road_maps(area, photo):
     return inside
 
 
-def road_heights(survey, inside, crossing):
+def road_heights(survey, inside, crossing, tunnel):
     """The survey smoothed over about 20 m, using only what lies on a road, so that banks do not bleed in."""
     mask = nd.maximum_filter(inside[1::2, 1::2], 3)
     mask = np.pad(mask, ((0, 1), (0, 1)), mode="edge").astype(float)
@@ -397,7 +433,11 @@ def road_heights(survey, inside, crossing):
     along = np.clip(1 - np.maximum(np.maximum(-12 - s, s - 143), 0) / 25.0, 0, 1)
     across = np.clip(1 - np.maximum(np.maximum(-6 - t, t - 46), 0) / 8.0, 0, 1)
     share = along * across
-    return smooth * (1 - share) + (crossing.road(s, t) + 0.05 - RAISE) * share
+    smooth = smooth * (1 - share) + (crossing.road(s, t) + 0.05 - RAISE) * share
+    # Murfreesboro Pike meets the floor of its tunnel, which lies 3 cm under build_tunnel.py's own line
+    s, t = tunnel.find(np.stack([WEST + columns * 2.0, NORTH - rows * 2.0], -1))
+    share = np.clip(1 - (np.maximum(np.maximum(tunnel.FIRST - s, s - tunnel.LAST), 0) - 4.0) / 45.0, 0, 1) * np.clip(1 - (np.abs(t) - 18.0) / 6.0, 0, 1)
+    return smooth * (1 - share) + (tunnel.road(s, t) - 0.03 - RAISE) * share
 
 
 def chains(stretches):
@@ -673,6 +713,29 @@ def layout(s):
     return out
 
 
+def painted_lines(s):
+    """The painted lines of a stretch: (line, colour, broken, width in metres)."""
+    if not s.traced:
+        return [(shifted(s.line, offset, 4.0).simplify(0.04), colour, broken, 0.12) for offset, colour, broken in layout(s)]
+    out = [(shifted(s.line, traced(place), 4.0).simplify(0.04), colour, broken, 0.12) for place, colour, broken in LANES.lines()]
+    ends = np.sort(TUNNEL.find(np.array(s.line.coords)[[0, -1]])[0])
+    left, right = (lambda along, c=c: LANES.at(c, along) for c in (LANES.YELLOW_LEFT, LANES.YELLOW_RIGHT))
+    turn = []
+    for along in np.arange(np.ceil(ends[0] / 8.0) * 8.0, ends[1], 8.0):
+        wide = right(along) - left(along)
+        if wide > TURN_LANE or any(a <= along <= b for a, b in HATCHED):
+            bar = TUNNEL.place(np.array([along - wide / 2, along + wide / 2]), np.array([left(along) + 0.1, right(along) - 0.1]))
+            out.append((LineString(bar), "yellow", False, 0.3))
+        else:
+            turn.append(along)
+    for first, last in ((a, a + 8.0) for a in turn):
+        # a lane for turning left from both directions: broken lines inside the solid ones
+        for place, inwards in ((left, 0.24), (right, -0.24)):
+            where = np.array([first + 1.0, first + 4.05])
+            out.append((LineString(TUNNEL.place(where, place(where) + inwards)), "yellow", False, 0.12))
+    return out
+
+
 def paint_shapes(stretches, nodes, extra):
     """All paint of the given stretches as polygons by colour. `extra` collects stop lines and arrows."""
     outlines = {id(s): s.outline() for s in stretches if not s.bridge and s.rank >= 2}
@@ -696,8 +759,7 @@ def paint_shapes(stretches, nodes, extra):
     cross_tree = shapely.STRtree(crossings)
     paint = {"white": [], "yellow": []}
     for s in stretches:
-        for offset, colour, broken in layout(s):
-            line = shifted(s.line, offset, 4.0).simplify(0.04)
+        for line, colour, broken, wide in painted_lines(s):
             if not s.bridge:
                 higher = [outlines[keys[i]] for i in tree.query(line, predicate="intersects") if ranks[keys[i]] > s.rank]
                 holes = [crossings[i] for i in cross_tree.query(line, predicate="intersects")]
@@ -708,7 +770,7 @@ def paint_shapes(stretches, nodes, extra):
                     runs = [substring(piece, d, min(d + 3.05, piece.length)) for d in np.arange(1.5, piece.length, 12.19)]
                 else:
                     runs = [piece]
-                paint[colour] += [r.buffer(0.06, cap_style="flat", join_style="mitre", mitre_limit=2) for r in runs if r.length > 0.2]
+                paint[colour] += [r.buffer(wide / 2, cap_style="flat", join_style="mitre", mitre_limit=2) for r in runs if r.length > 0.2]
     for spot, radius, meeting in big:
         for s, k in meeting:
             if s.rank < 2 or s.bridge or s.kind == "motorway":
@@ -724,11 +786,14 @@ def paint_shapes(stretches, nodes, extra):
             # in the direction of travel the map line's offsets change sign with the direction
             middle = s.middle if k == 1 else -s.middle
             half = (s.forward + s.backward) * LANE / 2
-            inner = middle + half - lanes * LANE
-            line = LineString([here + right * inner, here + right * (middle + half)])
+            inner, wide = middle + half - lanes * LANE, LANE
+            if s.traced:
+                column = LANES.YELLOW_RIGHT if right @ TUNNEL.ACROSS > 0 else LANES.YELLOW_LEFT
+                inner, wide = float(traced(lambda along: LANES.at(column, along))(here[None], right[None])[0]), LANES.WIDTH
+            line = LineString([here + right * inner, here + right * (inner + lanes * wide)])
             extra["white"].append(line.buffer(0.3, cap_style="flat"))
             for lane in range(lanes):
-                centre = here - ahead * 11.0 + right * (inner + (lane + 0.5) * LANE)
+                centre = here - ahead * 11.0 + right * (inner + (lane + 0.5) * wide)
                 extra["white"] += arrow(centre, ahead, -1 if lane == 0 and lanes > 1 else 0)
     return paint
 
@@ -775,10 +840,12 @@ def main():
     nodes = junctions(stretches)
     pavement = [Polygon(np.array(p["points"]).reshape(-1, 2), [np.array(h).reshape(-1, 2) for h in p["holes"]]) for p in json.load(open(f"{GROUND}/pavement.json"))["items"]]
     openings = unary_union([Polygon(p) for p in json.load(open(f"{GROUND}/openings.json"))])
-    cut_away = shapely.set_precision(unary_union(pavement).difference(openings).union(crossing.inside()).intersection(NEAR), 0.01)
+    first, last, half = TUNNEL.FIRST - TUNNEL.OUTSIDE, TUNNEL.LAST + TUNNEL.OUTSIDE, TUNNEL.HALF
+    tunnel = Polygon(TUNNEL.place(np.array([first, first, last, last]), np.array([-half, half, half, -half])))
+    cut_away = shapely.set_precision(unary_union(pavement).difference(openings).union(crossing.inside()).union(tunnel).intersection(NEAR), 0.01)
     shapes, area = ground_shapes(stretches, nodes, cut_away)
     inside = road_maps(area, photo)
-    heights = road_heights(survey, inside, crossing)
+    heights = road_heights(survey, inside, crossing, TUNNEL)
     bridges = [Bridge(chain, heights, area) for chain in chains(stretches)]
     heights = raise_approaches(bridges, heights)
     say("bridges", len(bridges), "raised", [(b.stretch.name or b.stretch.kind, round(b.raised, 1)) for b in bridges if b.raised > 0.3])

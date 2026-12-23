@@ -34,6 +34,7 @@ func _init() -> void:
 	_material.set_shader_parameter("dry_grass", load(FOLDER + "withered_grass_color.jpg"))
 	_material.set_shader_parameter("dry_grass_relief", load(FOLDER + "withered_grass_relief.jpg"))
 	_material.set_shader_parameter("green_grass", load(FOLDER + "grass_ground_color.jpg"))
+	_material.set_shader_parameter("rock", load(FOLDER + "marble_cliff_03_color.jpg"))
 	_material.set_shader_parameter("reach", REACH)
 	for grid: String in ["near", "mid", "far"]:
 		var about: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "height_%s.json" % grid)) as Dictionary
@@ -49,6 +50,7 @@ func _init() -> void:
 		if grid == "near":
 			near_heights = texture
 			near_box = box
+	_open_mouths()
 	_squares.transform_format = MultiMesh.TRANSFORM_3D
 	_squares.mesh = _grid()
 	var drawing: MultiMeshInstance3D = MultiMeshInstance3D.new()
@@ -65,6 +67,17 @@ static func _dig(bytes: PackedByteArray, count: int) -> void:
 	var cells: Array = cuttings["cells"] as Array
 	for at: int in range(0, cells.size(), 3):
 		bytes.encode_u16((int(cells[at]) * count + int(cells[at + 1])) * 2, int(cells[at + 2]))
+
+
+## Tells the shader where tunnels begin.
+func _open_mouths() -> void:
+	var places: Array[Vector4] = []
+	var sizes: Array[Vector4] = []
+	for mouth: Dictionary in (JSON.parse_string(FileAccess.get_file_as_string(FOLDER + "mouths.json")) as Dictionary)["mouths"] as Array:
+		places.append(Vector4(float(mouth["east"]), float(mouth["north"]), float(mouth["into_east"]), float(mouth["into_north"])))
+		sizes.append(Vector4(float(mouth["half"]), float(mouth["road"]), float(mouth["top"]), float(mouth["tilt"])))
+	_material.set_shader_parameter("mouth_place", places)
+	_material.set_shader_parameter("mouth_size", sizes)
 
 
 ## Chooses the squares for this camera. Call it whenever the camera has moved.
