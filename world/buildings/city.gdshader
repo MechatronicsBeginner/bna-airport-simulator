@@ -45,7 +45,7 @@ void fragment() {
 		paint = mix(paint, vec3(0.45, 0.43, 0.40), band(v, -3.0, 0.35, dv));
 		glass = window * (1.0 - door);
 	} else if (style == 2) { // shingled slope
-		paint *= 1.0 - 0.2 * stripes(v, 0.55, 0.0, 0.12, dv);
+		paint *= 1.0 - 0.09 * stripes(v, 0.55, 0.0, 0.12, dv);
 		paint *= 0.9 + 0.2 * mix(0.5, soft_noise(vec2(u * 1.3, v * 2.0) + seed * 40.0), clamp(1.5 - du, 0.0, 1.0));
 		rough = 0.92;
 	} else if (style == 3) { // flat roof: membrane seams and stains

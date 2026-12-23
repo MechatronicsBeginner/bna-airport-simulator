@@ -35,7 +35,7 @@ SEED = 615
 
 PLAIN, HOUSE, SHINGLE, FLAT, RIBBED, SHOP, OFFICE, PANEL = range(8)
 
-BRICK = [(0.56, 0.29, 0.22), (0.47, 0.25, 0.20), (0.62, 0.38, 0.28), (0.40, 0.27, 0.21), (0.66, 0.50, 0.38)]
+BRICK = [(0.52, 0.33, 0.27), (0.45, 0.29, 0.24), (0.58, 0.42, 0.34), (0.40, 0.31, 0.26), (0.66, 0.54, 0.43)]
 SIDING = [(0.86, 0.85, 0.81), (0.80, 0.73, 0.60), (0.73, 0.68, 0.57), (0.57, 0.63, 0.68), (0.62, 0.65, 0.56), (0.88, 0.83, 0.68)]
 CONCRETE = [(0.68, 0.66, 0.62), (0.74, 0.69, 0.60), (0.58, 0.58, 0.57), (0.80, 0.79, 0.76)]
 SHEET = [(0.82, 0.83, 0.82), (0.72, 0.68, 0.58), (0.55, 0.60, 0.66), (0.62, 0.63, 0.64), (0.78, 0.76, 0.70)]
@@ -238,7 +238,7 @@ def pitched(mesh, middle, way, length, width, eave, rise, hip, paint, roof, styl
 
 def house(mesh, shape, high, roof, seed, number, shed):
     """One or two storeys under pitched roofs, with a garage wing or porch where the outline has one."""
-    brick = random.random() < 0.45
+    brick = random.random() < 0.4
     paint = pick(BRICK if brick else SIDING)
     way, parts = rectangles(shape, 3)
     hip = random.random() < 0.35
@@ -308,7 +308,7 @@ def building(meshes, key, shape, kind, high, floors, seen, number):
         if seen is None or (seen[1] > seen[0] * 1.04 and seen[1] > seen[2] * 1.04) or grey < 0.16:
             roof = pick(SHINGLES)
         else:
-            roof = np.clip((seen * 0.8 + grey * 0.2) * random.uniform(0.9, 1.08), 0.14, 0.9)
+            roof = np.clip((seen * 0.8 + grey * 0.2) * random.uniform(0.95, 1.25), 0.18, 0.9)
         if kind == "roof":
             box(mesh, np.array(shape.centroid.coords[0]), frame(shape)[1], area ** 0.5, area ** 0.5, 3.0, 3.3, roof, PLAIN, seed, number)
             return "canopy"
