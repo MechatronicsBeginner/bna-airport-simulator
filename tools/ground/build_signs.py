@@ -84,8 +84,8 @@ def name_near(point):
 
 
 def off_pavement(point, away, half):
-    """Moves a sign along `away` until it, half as wide, stands clear of the pavement. None if 14 m are not enough."""
-    for _ in range(15):
+    """Moves a sign along `away` until it, half as wide, stands clear of the pavement. None if 34 m are not enough."""
+    for _ in range(35):
         if not PAVED.intersects(LineString([point - away * half, point + away * half]).buffer(0.6)):
             return point
         point = point + away * 1.0
