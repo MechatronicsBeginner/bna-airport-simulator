@@ -26,6 +26,7 @@ func _ready() -> void:
 	add_child(RoadView.new())
 	add_child(TreeView.new())
 	add_child(BuildingView.new())
+	add_child(CityView.new())
 	add_child(FixtureView.new(_ground.height_at))
 	add_child(ApproachLightView.new())
 	add_child(SignView.new(_ground.height_at))
@@ -106,13 +107,21 @@ func _ready() -> void:
 		"blast_31": [Vector3(925, 2.5, -462), Vector3(980, 1.5, -505), 45.0],
 		"garage": [Vector3(700, 60, 1000), Vector3(980, 8, 850), 50.0],
 	}
+	# from and to as east, metres above the airport's 599 ft and north: these look out beyond the near height map
+	var aloft: Dictionary[String, Array] = {
+		"final_20r": [Vector3(592, 117, 3445), Vector3(289, 65, 2492), 45.0],
+		"final_2r": [Vector3(-440, 233, -5585), Vector3(949, -3, -1305), 45.0],
+		"suburb": [Vector3(-120, 126, 3520), Vector3(180, -30, 3960), 50.0],
+	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):
-		var view: Array = views.get(view_name, places.get(view_name))
+		var view: Array = views.get(view_name, places.get(view_name, aloft.get(view_name)))
 		var from: Vector3 = view[0] as Vector3
 		var to: Vector3 = view[1] as Vector3
 		camera.fov = float(view[2])
-		if views.has(view_name):
+		if aloft.has(view_name):
+			camera.look_at_from_position(Vector3(from.x, from.y, -from.z), Vector3(to.x, to.y, -to.z))
+		elif views.has(view_name):
 			camera.look_at_from_position(_on_runway(along + from.x, from.y) + Vector3.UP * from.z, _on_runway(along + to.x, to.y) + Vector3.UP * to.z)
 		else:
 			camera.look_at_from_position(_on_ground(from), _on_ground(to))
