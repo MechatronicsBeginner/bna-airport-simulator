@@ -29,6 +29,7 @@ A personal airport simulator for Windows, modelled on Nashville International (B
 $G --headless --path . --import                                  # after adding files or class names
 $G --headless --path . --script res://tests/run.gd               # quick tests, all
 $G --headless --path . --script res://tests/run.gd -- flight     # only files with "flight" in the name
+tools/test_side_by_side.sh                                       # quick tests, one program per file, much faster
 tools/render.sh res://path/to/scene.tscn out.png                 # picture without a screen (slow, software drawing)
 ```
 

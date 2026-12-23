@@ -42,7 +42,7 @@ The snapshot is a read-only copy of positions, states and counts, published afte
 
 The clock counts whole milliseconds from the start of the game, so times never drift or round.
 
-- **Watching.** The clock follows real time at 1 to 8 times speed. Physics moves every aircraft that is on a runway, taking off, or within 10 nautical miles, at 120 steps a second. Everything else follows its schedule.
+- **Watching.** The clock follows real time at 1 to 8 times speed. Physics moves every aircraft that is on a runway, taking off, or within 10 nautical miles, at 125 steps a second. Two steps make one tick of 16 ms, in which the crew looks once and moves the controls once. Everything else follows its schedule.
 - **Skipping.** The clock jumps from event to event. Timing tables stand in for the physics. They are made earlier by running that same physics.
 - **Handing over.** Every activity (approach, rollout, taxi, ground job, takeoff) has a start, an end and a function `state_at(t)` that returns position, speed and attitude. That function lets a skipped flight become a watched one at any moment.
   - Skip to watch: build each nearby aircraft from `state_at(now)`. One that is in its flare or rollout finishes on its table, because the springs in its landing gear have no history to start from.
@@ -83,7 +83,7 @@ The autopilot uses the same numbers as the aircraft model, so it works for each 
 
 Grip in the tests was 0.38 dry, 0.20 wet and 0.13 very wet. Automatic brakes slowed the aircraft at 1.2 to 2.2 m/s².
 
-**To add in milestone 1:** side force, roll and yaw; three separate gear legs; steering by rudder and nosewheel; the crosswind technique of flying in at an angle and straightening before touchdown; takeoff; go-around.
+**Built in milestone 1** (`flight/`): six degrees of freedom, three gear legs with an air spring, an oil damper and a tyre each, wheels that spin up and slide, steering by rudder and nose wheels, wind that grows with height, gusts, the crab in a crosswind, braking for a chosen exit, takeoff and go-around. A crew (`pilot.gd`) decides, hands (`hands.gd`) move the controls, and every crew has its own habits. `FlightModule` runs all flights on one event every 16 ms. Commands: `flight.land`, `flight.take_off`, `flight.go_around`, `flight.remove`, `flight.weather`. The picture comes as a `FlightPicture`.
 
 | Pass mark | Limit |
 | --- | --- |
@@ -93,8 +93,10 @@ Grip in the tests was 0.38 dry, 0.20 wet and 0.13 very wet. Automatic brakes slo
 | Types without measured flights | Landing and takeoff runway lengths within 10% of the maker’s manual: [Embraer 175](https://www.embraercommercialaviation.com/wp-content/uploads/2017/06/E175-APM_APM_175-1.pdf), [737 MAX 8](https://www.boeing.com/content/dam/boeing/boeingdotcom/commercial/airports/acaps/737MAX_RevK.pdf), [A220](https://aircraft.airbus.com/sites/g/files/jlcbta126/files/2023-11/A220-100APP-Issue032-00-19Oct2023.pdf) |
 | Average sink rate at touchdown | 0.5 to 1.7 m/s, and never above 3.05 m/s in normal weather |
 | Landing in a 25 kt crosswind | Main wheels stay within 8 m of the centreline |
-| 120 against 240 steps a second | Results differ by less than 1% |
+| 125 against 250 steps a second | Results differ by less than 1% |
 | Cost | Under 15 µs per step for each aircraft. The simpler test model took 4 to 5 µs. |
+
+**Result for the 737-800** (December 23, 180 landings in any weather, 150 in a 25 kt crosswind, 150 takeoffs): touchdown speed 0% off through the air and 2% low over the ground (the source does not say which one it measured), braking 5% low, liftoff speed 1% low, takeoff run 4% long, average sink rate 0.93 m/s, hardest 1.8 m/s, never more than 6 m off the centreline, step size effect 0.2%, and about 7 µs a step in the air and 11 µs on the ground on Peter’s laptop. Crews fly 3.5 kt faster than the book on average. That number is an estimate: a [study of airline landings](https://hf.tc.faa.gov/people/andrew-cheng/2007-a-study-of-normal-operational-landing-performance/full_text.pdf) says they do, but not by how much.
 
 **Measured averages** from [OpenAP](https://github.com/junzis/openap) 2.6.2:
 

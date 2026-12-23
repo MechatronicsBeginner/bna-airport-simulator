@@ -1,0 +1,94 @@
+# Boeing 737-800 with CFM56-7B26 engines. One number per line, checked by data/aircraft_type.gd.
+# "estimate" means nobody publishes the number, so it was chosen to make the aircraft behave as the note says.
+# Controls are positive when they turn the aircraft the positive way: nose up, right wing down, nose right.
+name	value	unit	low	high	source
+length	39.47	m	35	45	OpenAP 2.6.2
+span	34.32	m	30	40	Boeing approach speed sheet, wing without winglets
+wing_area	124.6	m2	110	140	OpenAP 2.6.2
+chord	4.17	m	3	5	Jenkinson, Civil Jet Aircraft Design, data set A
+wheelbase	15.6	m	14	17	Boeing 737 airport planning manual
+track	5.72	m	5	7	Boeing 737 airport planning manual
+nose_share	0.09	1	0.05	0.15	estimate: share of the weight on the nose wheels, middle of the usual 8 to 10%
+cg_height	3.1	m	2	4	estimate: centre of gravity above the ground when parked
+wing_height	2.6	m	1.5	4	estimate: middle of the wing above the ground when parked
+engine_side	4.83	m	4	6	Boeing 737 airport planning manual
+engine_drop	1.6	m	0.5	2.5	engine centre 1.5 m above the ground, from the same manual, below cg_height
+tail_back	11.5	m	8	14	from the two tail strike angles, 9.2 deg with legs pressed in and 11 deg with legs out
+tail_height	1.86	m	1	3	from the same two angles
+mass_empty	41413	kg	38000	45000	OpenAP 2.6.2
+mass_max_landing	66361	kg	60000	70000	Boeing approach speed sheet, 146300 lb
+mass_max_takeoff	79016	kg	70000	85000	OpenAP 2.6.2
+mass_landing	62000	kg	50000	66361	estimate: empty weight, 165 travellers at 100 kg with bags, 4.1 t of fuel
+mass_landing_spread	2900	kg	0	6000	estimate
+mass_takeoff	70500	kg	55000	79016	estimate: the landing weight plus 8.5 t of fuel for a flight of three hours
+mass_takeoff_spread	4000	kg	0	8000	estimate
+gyration_roll	0.248	1	0.2	0.35	Raymer, Aircraft Design, jet transport with engines on the wing
+gyration_pitch	0.382	1	0.3	0.45	Raymer, same table
+gyration_yaw	0.456	1	0.4	0.55	Raymer, same table
+lift_slope	5.5	1/rad	4	7	DATCOM formula for this wing, plus body and tail
+lift_per_elevator	0.38	1/rad	0.1	0.8	tail size and arm from Jenkinson
+ground_lift	0.08	1	0	0.2	estimate: extra lift share right at the ground
+drag_per_lift2	0.042	1	0.03	0.06	OpenAP 2.6.2
+drag_gear	0.017	1	0.01	0.03	OpenAP 2.6.2
+drag_spoiler	0.075	1	0.03	0.12	estimate: ground spoilers up
+lift_loss_spoiler	0.75	1	0.4	0.95	estimate: share of the lift that raised ground spoilers destroy
+pitch_per_angle	-1.0	1/rad	-2.5	-0.3	between JSBSim's 737 (-0.6) and a centre of gravity 22% of the chord ahead of neutral (-1.2)
+pitch_per_rate	-40	1/rad	-60	-15	JSBSim's 737: -27 for turning and -16 for the lag of the air at the tail
+pitch_per_elevator	1.6	1/rad	0.8	2.5	tail size and arm from Jenkinson
+pitch_per_stabilizer	4.2	1/rad	2.5	6	tail size and arm from Jenkinson
+pitch_ground	-0.2	1	-0.4	0	estimate: the ground bends the air less at the tail, which pushes the nose down
+pitch_spoiler	0.04	1	0	0.1	estimate: spoilers tip the nose up a little
+side_per_slip	-0.95	1/rad	-1.5	-0.5	JSBSim's 737
+side_per_rudder	-0.2	1/rad	-0.4	-0.1	tail size from Jenkinson
+roll_per_slip	-0.06	1/rad	-0.2	0	estimate: wing sweep and dihedral without lift
+roll_per_slip_lift	-0.075	1/rad	-0.2	0	what lift adds on a swept wing; together near the 747's -0.17 to -0.28 on approach
+roll_per_rate	-0.42	1/rad	-0.6	-0.3	JSBSim's 737
+roll_per_yaw_lift	0.18	1/rad	0.05	0.3	Nelson, Flight Stability and Automatic Control, 747 on approach
+roll_per_aileron	0.055	1	0.03	0.09	estimate: full wheel rolls the aircraft at about 25 deg/s on approach
+roll_per_rudder	-0.012	1/rad	-0.04	0	JSBSim's 737
+yaw_per_slip	0.2	1/rad	0.1	0.3	between JSBSim's 737 (0.26) and the 747 (0.18)
+yaw_per_rate	-0.33	1/rad	-0.5	-0.15	JSBSim's 737
+yaw_per_roll_lift	-0.08	1/rad	-0.25	0	Nelson, 747 on approach, halved for the smaller span
+yaw_per_rudder	0.11	1/rad	0.05	0.25	Nelson, 747 on approach
+yaw_per_aileron	-0.004	1	-0.02	0.02	estimate: a little yaw the wrong way
+elevator_limit	20	deg	10	30	estimate
+rudder_limit	26	deg	15	35	estimate
+stabilizer_limit	14	deg	5	20	estimate
+thrust_max	116990	N	100000	130000	OpenAP 2.6.2, CFM56-7B26, each engine
+thrust_exponent	2.6	1	2	3.5	fits a fan speed near 56% on a three degree approach at 60 t
+thrust_loss_mach	0.96	1	0.5	1.3	Bartel and Young's formula for bypass ratio 5.1
+thrust_loss_mach2	0.66	1	0.2	1	Bartel and Young's formula for bypass ratio 5.1
+fan_idle_air	0.31	1	0.2	0.45	estimate: higher idle kept until touchdown
+fan_idle_ground	0.21	1	0.15	0.3	estimate
+fan_takeoff	0.98	1	0.9	1.05	estimate: full rated thrust
+fan_up_base	0.04	1/s	0.01	0.1	idle to takeoff thrust in about 5 s, near the certification limit
+fan_up_gain	0.22	1/s	0.1	0.4	same
+fan_down	0.13	1/s	0.05	0.3	estimate
+reverse_base	0.3	1	0.1	0.5	estimate: share of the static thrust that comes out forward
+reverse_per_speed	0.003	s/m	0	0.01	estimate: about 25 kN from each engine at touchdown speed
+reverse_fan	0.74	1	0.5	0.9	estimate: normal reverse, second detent
+reverse_time	1.8	s	0.5	4	estimate: doors open or shut
+main_stroke	0.36	m	0.2	0.6	estimate
+main_air_length	0.384	m	0.2	0.7	gives a parked leg pressed in by about 0.28 m
+main_preload	65000	N	20000	120000	a quarter of the parked load
+main_damping	68000	N s/m	10000	200000	settles in about two swings
+main_damping_in	40000	N s2/m2	5000	200000	leg load near 400 kN at the 3.05 m/s design landing
+main_damping_out	200000	N s2/m2	10000	600000	estimate: stronger on the way out, so the aircraft does not hop
+main_tyre_stiffness	4000000	N/m	1000000	9000000	estimate: two tyres sink about 7 cm under the parked load
+main_tyre_radius	0.52	m	0.4	0.7	tyre size H44.5x16.5-21, a little flattened
+main_wheel_inertia	36	kg m2	10	100	estimate: two wheels with tyres and brake discs
+nose_stroke	0.37	m	0.2	0.6	estimate
+nose_air_length	0.396	m	0.2	0.7	gives a parked leg pressed in by about 0.28 m
+nose_preload	14000	N	3000	40000	a quarter of the parked load
+nose_damping	15000	N s/m	2000	80000	settles in about two swings
+nose_damping_in	9000	N s2/m2	1000	80000	estimate
+nose_damping_out	40000	N s2/m2	2000	200000	estimate
+nose_tyre_stiffness	1800000	N/m	400000	4000000	estimate
+nose_tyre_radius	0.32	m	0.2	0.5	tyre size 27x7.75-15, a little flattened
+nose_wheel_inertia	2.4	kg m2	0.5	10	estimate
+air_exponent	1.1	1	1	1.4	air spring that warms a little when pressed
+tyre_cornering	7	1/rad	3	15	NASA R-64, aircraft tyres near their rated load
+brake_force_max	320000	N	150000	600000	estimate: enough for the strongest automatic setting, 4.3 m/s2
+steer_pedal	7	deg	3	12	flight crew operating manual
+steer_tiller	78	deg	45	80	flight crew operating manual
+approach_margin	1.23	1	1.2	1.35	14 CFR 25.125, approach speed over stall speed

@@ -1,0 +1,7 @@
+# How well tyres hold on each surface. Braking: what the automatic anti-skid gets out of the tyre.
+# Side: grip against sliding sideways. Sliding: a wheel that does not turn yet, as in the first moment after touchdown.
+surface	braking [1]	side [1]	sliding [1]	rolling [1]
+dry	0.38	0.60	0.50	0.015
+wet	0.20	0.40	0.30	0.016
+very wet	0.13	0.25	0.18	0.020
+grass	0.20	0.35	0.30	0.080
