@@ -36,7 +36,8 @@ def front_y(z):
 
 # ---------------------------------------------------------------- the cab
 
-def cab(m, front, unit, stripe):
+def cab(m, front, unit, stripe, antenna=True):
+    """The whole cab. A truck whose body reaches over the roof goes without the antenna."""
     with m.frame(at(0, front, 0)):
         posts(m)
         roof(m)
@@ -49,7 +50,7 @@ def cab(m, front, unit, stripe):
         interior(m)
         mirrors(m)
         bumper(m)
-        roof_gear(m)
+        roof_gear(m, antenna)
         aprons(m)
 
 
@@ -347,14 +348,15 @@ def bumper(m):
     m.label("plate", (0, 0.1215, 0.685), (0, 1, 0), 0.20)
 
 
-def roof_gear(m):
+def roof_gear(m, antenna):
     m.box("coat", DARK, -0.45, 0.45, -0.55, -0.43, 2.445, 2.475, 0.008, 1)
     for x in (-0.33, 0.33):
         beacon(m, (x, -0.49, 2.473), 0.055, 0.085)
     for x in (-0.82, -0.12, 0.0, 0.12, 0.82):
         z = 2.395 if abs(x) > 0.5 else 2.405
         marker(m, (x, -0.252, z), (0, 1, 0.5))
-    m.pipe("coat", BLACK, [(0.72, -1.55, 2.44), (0.72, -1.56, 2.50), (0.72, -1.70, 2.98)], 0.005, 6)
+    if antenna:
+        m.pipe("coat", BLACK, [(0.72, -1.55, 2.44), (0.72, -1.56, 2.50), (0.72, -1.70, 2.98)], 0.005, 6)
 
 
 # ---------------------------------------------------------------- frame, axles, wheels
