@@ -118,7 +118,8 @@ func show_at(time: float, eye: Vector3) -> void:
 		var along: float = fposmod(_start[index] + _speed[lane] * time, (points.size() - 1) * STEP) / STEP
 		var first: int = int(along)
 		var spot: Vector3 = points[first].lerp(points[first + 1], along - first)
-		var ahead: Vector3 = _ahead[lane][first]
+		# from point to point the direction turns too, or cars would jerk round every bend
+		var ahead: Vector3 = _ahead[lane][first].lerp(_ahead[lane][first + 1], along - first).normalized()
 		var away: float = spot.distance_squared_to(eye)
 		var slot: int = _kind[index] * 2 + (0 if away < DETAIL * DETAIL else 1)
 		# right, up and back of the vehicle, whose nose points along -z

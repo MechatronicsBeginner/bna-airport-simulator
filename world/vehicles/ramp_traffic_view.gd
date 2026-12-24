@@ -6,7 +6,7 @@ extends Node3D
 const ROUNDS: String = "res://assets/vehicles/rounds.json"
 const MOVERS: String = "res://assets/vehicles/movers.tsv"
 const UNITS: String = "res://data/airport/ramp_units.tsv"
-## Metres up to which they are drawn, and up to which they get their new place in every picture. Farther ones get it in every fourth.
+## Metres up to which they are drawn, and up to which their door leaves and drivers are.
 const REACH: float = 3000.0
 const NEAR: float = 700.0
 ## Metres between two steps when something is pulled along the round, and how far before its beginning the pulling starts.
@@ -95,7 +95,6 @@ var _rounds: Dictionary[String, Round] = {}
 var _units: Dictionary[String, Dictionary] = {}
 var _tracks: Dictionary[String, Track] = {}
 var _movers: Array[Mover] = []
-var _picture: int = 0
 
 
 func _init(kit: KitModels, people: PeopleModels) -> void:
@@ -118,16 +117,12 @@ func _init(kit: KitModels, people: PeopleModels) -> void:
 		_add(row)
 	for error: String in errors:
 		push_error(error)
-	show_at(0.0, Vector3.ZERO)
+	show_at(0.0)
 
 
-## Everything as it is `now` seconds after the start.
-func show_at(now: float, eye: Vector3) -> void:
-	_picture += 1
-	for index: int in _movers.size():
-		var mover: Mover = _movers[index]
-		if mover.drawings[0].position.distance_squared_to(eye) > NEAR * NEAR and (_picture + index) % 4 != 1 and _picture > 1:
-			continue
+## Everything as it is `now` seconds after the start. Far vehicles move in every picture too: the eye sees a bag train jerk from a mile away.
+func show_at(now: float) -> void:
+	for mover: Mover in _movers:
 		var metres: float = mover.round.come_at(now + mover.start)
 		for part: int in mover.drawings.size():
 			var place: Transform3D = mover.tracks[part].place_at(metres)

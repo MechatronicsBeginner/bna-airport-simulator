@@ -82,7 +82,7 @@ func follow(camera: Camera3D, moment: float) -> void:
 	_kit.set_now(moment)
 	_buildings.set_now(moment)
 	_crews.show_at(moment, camera.global_position)
-	_ramp.show_at(moment, camera.global_position)
+	_ramp.show_at(moment)
 	_riders.show_at(moment, camera.global_position)
 	_stations.show_open(_ramp.open_stops(moment))
 	if _grass != null:
