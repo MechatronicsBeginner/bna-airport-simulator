@@ -11,7 +11,7 @@ const GRAVITY: float = 9.80665
 const SEA_LEVEL_DENSITY: float = 1.225
 const UNITS: Dictionary[String, float] = {
 	"m": 1.0, "m2": 1.0, "kg": 1.0, "kg m2": 1.0, "s": 1.0, "1/s": 1.0, "s/m": 1.0, "N": 1.0, "N/m": 1.0,
-	"N s/m": 1.0, "N s2/m2": 1.0, "1": 1.0, "1/rad": 1.0, "deg": PI / 180.0,
+	"N s/m": 1.0, "N s2/m2": 1.0, "1": 1.0, "1/rad": 1.0, "deg": PI / 180.0, "kg m": 1.0, "1/m": 1.0,
 }
 
 
@@ -128,6 +128,22 @@ var steer_pedal: float
 var steer_tiller: float
 var approach_margin: float
 
+## The slowest swing of one wing, as if all of it happened at the tip, and the nodding of an engine on its pylon.
+var wing_bend_stiffness: float
+var wing_bend_mass: float
+var wing_bend_weight: float
+var wing_bend_lift: float
+var wing_bend_roll: float
+var wing_bend_aileron: float
+var wing_bend_air: float
+var wing_bend_damping: float
+var engine_mass: float
+var engine_mount_ahead: float
+var engine_mount_above: float
+var engine_mount_turning: float
+var engine_nod_rate: float
+var engine_nod_damping: float
+
 
 ## Every type that has a table, in alphabetical order.
 static func all_ids() -> PackedStringArray:
@@ -197,6 +213,11 @@ func parked_leg(nose: bool) -> PackedFloat64Array:
 func leg_hang(nose: bool) -> float:
 	var pressed: PackedFloat64Array = parked_leg(nose)
 	return cg_height + (wheelbase - main_back() if nose else -main_back()) * tan(parked_pitch) + pressed[0] + pressed[1]
+
+
+## How far a wing tip stands above the shape the wing has without any load, in a steady state. Lift in newtons, for both wings.
+func wing_bend(lift: float) -> float:
+	return (wing_bend_lift * lift / 2.0 - wing_bend_weight * GRAVITY) / wing_bend_stiffness
 
 
 func _flap_index(setting: float) -> int:

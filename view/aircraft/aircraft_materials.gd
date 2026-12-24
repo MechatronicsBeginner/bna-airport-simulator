@@ -3,6 +3,7 @@ extends RefCounted
 ## The surfaces every aircraft shares, by the names used in the model files.
 
 const PAINT: Shader = preload("res://view/aircraft/aircraft_paint.gdshader")
+const PLAIN_WING: Shader = preload("res://view/aircraft/aircraft_plain.gdshader")
 const TYRE: Shader = preload("res://view/aircraft/tyre.gdshader")
 const PAINTED: Array[String] = ["body", "tail", "pod", "wing"]
 ## name: colour, roughness, metal
@@ -78,6 +79,25 @@ static func make(folder: String, well: Dictionary) -> Dictionary[String, Materia
 	# the white swirl smears into a grey ring
 	out["spinner_blur"] = _blurred([0.0, 0.15, 0.45, 0.80, 1.0], [Color(0.06, 0.06, 0.065), Color(0.16, 0.16, 0.17),
 			Color(0.30, 0.30, 0.31), Color(0.20, 0.20, 0.21), Color(0.08, 0.08, 0.085)], 0.4, 0.0)
+	return out
+
+
+## The materials of `all` that wings are made of, in copies that bend.
+static func for_wings(all: Dictionary[String, Material], shape: WingShape) -> Dictionary[String, Material]:
+	var out: Dictionary[String, Material] = {}
+	for name: String in all:
+		var bent: ShaderMaterial = null
+		if name in PAINTED:
+			bent = all[name].duplicate() as ShaderMaterial
+		elif PLAIN.has(name):
+			bent = ShaderMaterial.new()
+			bent.shader = PLAIN_WING
+			bent.set_shader_parameter("colour", PLAIN[name][0])
+			bent.set_shader_parameter("roughness", float(PLAIN[name][1]))
+			bent.set_shader_parameter("metal", float(PLAIN[name][2]))
+		if bent != null:
+			shape.dress(bent)
+			out[name] = bent
 	return out
 
 

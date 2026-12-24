@@ -13,6 +13,7 @@ var number: int
 var callsign: String = ""
 var paint: String = ""
 var airframe: Airframe
+var flex: Flex
 var pilot: Pilot
 var air: Air
 var report := LandingReport.new()
@@ -28,6 +29,7 @@ func _init(p_number: int, type: AircraftType, mass: float, runway: RunwayFrame, 
 	var habits := RandomNumberGenerator.new()
 	habits.seed = p_seed ^ 0x5DEECE66D
 	airframe = Airframe.new(type, mass, surface)
+	flex = Flex.new(airframe)
 	air = Air.new(weather, gusts)
 	pilot = Pilot.new(airframe, runway, habits)
 
@@ -46,6 +48,7 @@ func tick(ground: GroundMap) -> void:
 	for _i: int in substeps:
 		airframe.step(air, dt)
 		report.watch(airframe, pilot, dt)
+	flex.move(air, TICK)
 
 
 ## A copy for the picture.
@@ -83,7 +86,12 @@ func state() -> AircraftState:
 	copy.reverser_right = airframe.reverser
 	copy.fan_left = airframe.fan_left
 	copy.fan_right = airframe.fan_right
+	copy.apu = airframe.apu
 	copy.steering = airframe.steering
+	copy.wing_bend_left = flex.bend_left
+	copy.wing_bend_right = flex.bend_right
+	copy.engine_nod_left = flex.nod_left
+	copy.engine_nod_right = flex.nod_right
 	for i: int in airframe.legs.size():
 		var leg: LandingLeg = airframe.legs[i]
 		copy.leg_strut[i] = leg.strut
@@ -103,7 +111,7 @@ func to_dictionary() -> Dictionary:
 	return {
 		"number": number, "callsign": callsign, "paint": paint,
 		"type": airframe.type.id, "runway": pilot.runway.name,
-		"airframe": SaveFields.read(airframe, Airframe.STATE), "legs": legs,
+		"airframe": SaveFields.read(airframe, Airframe.STATE), "legs": legs, "flex": SaveFields.read(flex, Flex.STATE),
 		"pilot": SaveFields.read(pilot, Pilot.STATE), "habits": SaveFields.read(pilot, Pilot.HABITS),
 		"hands": SaveFields.read(pilot.hands, Hands.STATE), "air": SaveFields.read(air, Air.STATE),
 		"report": SaveFields.read(report, LandingReport.STATE),
@@ -121,6 +129,7 @@ func restore(values: Dictionary) -> void:
 	var legs: Array = values["legs"]
 	for i: int in legs.size():
 		SaveFields.write(airframe.legs[i], legs[i] as Dictionary)
+	SaveFields.write(flex, values.get("flex", {}) as Dictionary)
 	SaveFields.write(pilot, values["pilot"] as Dictionary)
 	SaveFields.write(pilot, values["habits"] as Dictionary)
 	SaveFields.write(pilot.hands, values["hands"] as Dictionary)

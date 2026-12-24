@@ -391,6 +391,17 @@ def build():
     return parts
 
 
+# How the wing bends, in the axes of the drawn model (right, up, back): where the bending starts at the side of the body on the
+# line that stands at 40% of the chord, the sweep and rise of that line, its length and, from wing_beam.py, the shape of the bend.
+WING_LINE = {"root": [1.88, -0.66, -2.42], "sweep": 22.8, "rise": 0.112, "length": 16.3, "curve": [0.280, 0.873, -0.153]}
+
+
+# Where hot gas comes out: the middle of the nozzle, the way it blows, the nozzle's radius and how far the shimmer reaches.
+EXHAUSTS = {"engine_l": {"place": [-5.16, -1.2, -0.6], "way": [0, 0, 1], "radius": 0.40, "reach": 45.0},
+            "engine_r": {"place": [5.16, -1.2, -0.6], "way": [0, 0, 1], "radius": 0.40, "reach": 45.0},
+            "apu": {"place": [0, 1.73, 18.2], "way": [0, 0.17, 1], "radius": 0.20, "reach": 16.0}}
+
+
 def joints():
     """How each part moves. Axis, slide in metres and turn in degrees are for fully out, in body axes, left side."""
     def line(a, b):
@@ -421,6 +432,9 @@ if __name__ == "__main__":
         rows["_tyres"] = {"main": {"radius": MAIN_RADIUS, "middle": 0.43, "half_width": MAIN_HALF}, "nose": {"radius": NOSE_RADIUS, "middle": 0.205, "half_width": NOSE_HALF}}
         rows["_well"] = WELL
         rows["_links"] = LINKS
+        rows["_wing"] = WING_LINE
+        rows["_exhausts"] = EXHAUSTS
+        rows["_mounts"] = {side: {"place": [x, -0.35, -1.6], "parts": [f"{part}_{side}" for part in ("engine", "sleeve", "fan", "blur")]} for side, x in (("l", -5.16), ("r", 5.16))}
         json.dump(rows, file, indent="\t")
     print("parts", len(built), "triangles", count)
     biggest = sorted(((sum(len(f) for s in p.surfaces.values() for *_, f in s), p.name) for p in built), reverse=True)[:8]

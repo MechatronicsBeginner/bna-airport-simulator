@@ -5,7 +5,9 @@ extends TestCase
 const WORKED_OUT_AGAIN: Dictionary[String, Array] = {
 	"Airframe": ["type", "surface", "legs", "scrapes", "near_ground", "inertia_roll", "inertia_pitch", "inertia_yaw",
 		"r11", "r12", "r13", "r21", "r22", "r23", "r31", "r32", "r33",
-		"_lift_zero", "_lift_max", "_drag_zero", "_static_left", "_static_right"],
+		"_lift_zero", "_lift_max", "_drag_zero", "_static_left", "_static_right",
+		"lift", "thrust_left", "thrust_right", "rolling_air", "roll_gain"],
+	"Flex": ["_airframe"],
 	"LandingLeg": ["x", "y", "z", "stroke", "air_length", "breakaway", "damping", "damping_in", "damping_out", "tyre_stiffness",
 		"tyre_radius", "wheel_inertia", "air_exponent", "metering", "cornering", "force_along", "force_across"],
 	"Air": ["weather", "gusts", "gust_strength", "density", "pressure_ratio", "speed_of_sound",
@@ -32,7 +34,7 @@ func _picture(sim: Sim) -> FlightPicture:
 func test_saves_list_every_variable() -> void:
 	var lists: Dictionary[Script, PackedStringArray] = {
 		Airframe: Airframe.STATE, LandingLeg: LandingLeg.STATE, Air: Air.STATE, Pilot: Pilot.STATE + Pilot.HABITS,
-		Hands: Hands.STATE, LandingReport: LandingReport.STATE,
+		Hands: Hands.STATE, LandingReport: LandingReport.STATE, Flex: Flex.STATE,
 	}
 	for script: Script in lists:
 		var name: String = script.get_global_name()

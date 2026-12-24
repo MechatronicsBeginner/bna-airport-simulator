@@ -2,12 +2,16 @@ class_name AircraftLights
 extends Node3D
 ## The lamps of one aircraft, switched in circuits: landing, taxi, position, strobe and beacon.
 
+## Metres from the middle line beyond which a lamp belongs to a wing tip.
+const TIP_FROM: float = 12.0
 ## Seconds from one flash to the next, and how long each lasts. The lamps' short glow after a flash is part of it.
 const FLASHES: Dictionary[String, Vector2] = {"strobe": Vector2(1.15, 0.07), "beacon": Vector2(1.35, 0.16)}
 
 var _circuits: Dictionary[String, Array] = {}
 var _on: Dictionary[String, bool] = {}
 var _time: float = 0.0
+## Where each lamp of a wing tip sits on a wing without load.
+var _on_tips: Dictionary[MeshInstance3D, Vector3] = {}
 
 
 func _init(type: String) -> void:
@@ -35,6 +39,8 @@ func _init(type: String) -> void:
 		lamp.position = Vector3(float(row["right"]), float(row["up"]), float(row["back"]))
 		lamp.rotation = Vector3(deg_to_rad(float(row["pitch"])), -deg_to_rad(float(row["heading"])), 0.0)
 		add_child(lamp)
+		if absf(lamp.position.x) > TIP_FROM:
+			_on_tips[lamp] = lamp.position
 		var circuit: String = str(row["circuit"])
 		if not _circuits.has(circuit):
 			_circuits[circuit] = []
@@ -49,6 +55,12 @@ func run(delta: float) -> void:
 	_time += delta
 	for circuit: String in FLASHES:
 		_show(circuit, _on.get(circuit, false) and fmod(_time, FLASHES[circuit].x) < FLASHES[circuit].y)
+
+
+## Moves the lamps of the wing tips with the bent wings.
+func follow(wings: WingShape, left: float, right: float) -> void:
+	for lamp: MeshInstance3D in _on_tips:
+		lamp.position = _on_tips[lamp] + wings.shift(_on_tips[lamp], left, right)
 
 
 func switch(circuit: String, on: bool) -> void:

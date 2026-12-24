@@ -20,6 +20,8 @@ var _flying: Dictionary[int, AircraftView] = {}
 ## The state each flying aircraft was drawn in last.
 var _shown: Dictionary[int, AircraftState] = {}
 var _ground: Callable
+## Aircraft at their gates that run their APU.
+var _powered: Array[AircraftView] = []
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -50,6 +52,8 @@ func show_moment(earlier: FlightPicture, later: FlightPicture, share: float, del
 			_flying.erase(number)
 			_shown.erase(number)
 			news = true
+	for view: AircraftView in _powered:
+		view.stand(delta)
 	if news:
 		changed.emit()
 
@@ -75,11 +79,13 @@ func number_of(node: Node3D) -> int:
 func park() -> void:
 	var errors: PackedStringArray = []
 	var parked: Dictionary[String, String] = {}
+	var powered: Dictionary[String, float] = {}
 	var types: Dictionary[String, AircraftType] = {}
-	var parking: Array[Tables.Column] = [Tables.text("gate"), Tables.text("aircraft"), Tables.text("livery")]
+	var parking: Array[Tables.Column] = [Tables.text("gate"), Tables.text("aircraft"), Tables.text("livery"), Tables.number("apu", "", 0.0, 1.0)]
 	for row: Dictionary in Tables.load_table(PARKED, parking, errors):
 		var kind: String = str(row["aircraft"])
 		parked[str(row["gate"])] = kind
+		powered[str(row["gate"])] = float(row["apu"])
 		if not types.has(kind):
 			types[kind] = AircraftType.load_type(kind, errors)
 	var columns: Array[Tables.Column] = [
@@ -100,6 +106,9 @@ func park() -> void:
 		state.height = ground + type.cg_height
 		state.face(heading, type.parked_pitch)
 		state.gear = 1.0
+		state.apu = powered[str(row["gate"])]
+		state.wing_bend_left = type.wing_bend(0.0)
+		state.wing_bend_right = state.wing_bend_left
 		for i: int in 3:
 			var pressed: PackedFloat64Array = type.parked_leg(i == 2)
 			state.leg_strut[i] = pressed[0]
@@ -110,6 +119,8 @@ func park() -> void:
 		for circuit: String in PARKED_LIGHTS_OFF:
 			view.lights.switch(circuit, false)
 		nodes.append(view)
+		if state.apu > 0.0:
+			_powered.append(view)
 	for error: String in errors:
 		push_error(error)
 	changed.emit()

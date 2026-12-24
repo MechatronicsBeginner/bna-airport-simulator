@@ -49,6 +49,14 @@ var reverser_right: float
 ## Fan speed as a share of full speed.
 var fan_left: float
 var fan_right: float
+## The small engine in the tail: 0 off, 1 running.
+var apu: float
+
+## How far the wing tips stand above the shape of a wing without load, in metres, and how far each engine has nodded up, in radians.
+var wing_bend_left: float
+var wing_bend_right: float
+var engine_nod_left: float
+var engine_nod_right: float
 
 ## Left main, right main, nose. How far each leg is pressed in, in metres, tyre not included.
 var leg_strut: PackedFloat64Array = [0.0, 0.0, 0.0]

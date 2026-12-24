@@ -55,6 +55,44 @@ func test_a_calm_approach_follows_the_glide_path() -> void:
 			return
 
 
+func test_wings_bend_with_their_load() -> void:
+	var one: Aircraft = _new_aircraft(Weather.new(), 5, 62000.0)
+	one.air.gust_strength = 0.0
+	one.pilot.begin_approach(one.air, 1500.0)
+	var ground := GroundMap.new()
+	var standing: float = one.airframe.type.wing_bend(0.0)
+	var flying: float = one.airframe.type.wing_bend(62000.0 * Airframe.GRAVITY)
+	within(flying - standing, 0.6, 1.1, "how much higher the tips stand in flight, m")
+	one.tick(ground)
+	near(one.flex.bend_left, flying, 0.05, "a new flight begins with bent wings")
+	var after: float = 0.0
+	while one.pilot.phase != Pilot.Phase.STOPPED and after < 90.0:
+		one.tick(ground)
+		near(one.flex.bend_left, one.flex.bend_right, 1.0e-6, "both wings alike in calm air")
+		within(one.flex.bend_left, standing - 0.15, flying + 0.35, "bend, m")
+		within(absf(one.flex.nod_left), 0.0, 0.02, "engine nod, rad")
+		if not failures.is_empty():
+			return
+		if one.pilot.phase == Pilot.Phase.ROLLOUT:
+			after += Aircraft.TICK
+			if after > 4.0:
+				within(one.flex.bend_left, standing - 0.02, standing + 0.12, "the spoilers let the wings down, m")
+	near(one.flex.bend_left, standing, 0.03, "wings at rest after the landing")
+
+
+func test_a_roll_bends_the_wings_apart() -> void:
+	var one: Aircraft = _new_aircraft(Weather.new())
+	one.air.gust_strength = 0.0
+	one.pilot.begin_approach(one.air, 18000.0)
+	for i: int in 200:
+		one.tick(GroundMap.new())
+	one.airframe.rolling_air = 400000.0
+	one.airframe.roll_gain = 0.0
+	for i: int in 100:
+		one.flex.move(one.air, Aircraft.TICK)
+	within(one.flex.bend_left - one.flex.bend_right, 0.1, 0.4, "air that rolls the aircraft right lifts the left wing")
+
+
 func test_the_same_seed_gives_the_same_landing() -> void:
 	var results: Array[String] = []
 	for _i: int in 2:

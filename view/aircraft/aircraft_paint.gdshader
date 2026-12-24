@@ -3,6 +3,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // Painted and bare metal skin. The relief picture carries joints and windows; `ripple` adds the faint waves of real sheet metal,
 // which show only in reflections.
 
+#include "bend.gdshaderinc"
+
 uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic;
 uniform sampler2D surface_map : filter_linear_mipmap_anisotropic;
 uniform sampler2D relief_map : hint_normal, filter_linear_mipmap_anisotropic;
@@ -33,6 +35,7 @@ bool in_well(vec3 place) {
 
 void vertex() {
 	own = VERTEX;
+	bend_wing(MODEL_MATRIX, VERTEX, NORMAL, TANGENT, BINORMAL);
 }
 
 void fragment() {

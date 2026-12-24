@@ -12,6 +12,19 @@ const GROUND_PANEL_WAY: float = 1.4
 ## The share of the light from the ground that reaches the belly of a standing aircraft, and the metres of height in which the rest comes.
 const LIGHT_BELOW: float = 0.55
 const LIGHT_HEIGHT: float = 10.0
+## Kelvin above the air at the nozzle, at idle and for full fan speed on top, and for the APU. Estimates from the exhaust
+## temperatures that crews see: 400 to 500 degrees at idle, 850 at takeoff, and less at the nozzle than at the gauge.
+const HEAT_IDLE: float = 330.0
+const HEAT_MORE: float = 220.0
+const HEAT_APU: float = 380.0
+## Fan speed below which an engine does not run.
+const RUNNING: float = 0.12
+## How fast the eddies in the exhaust travel, m/s: slower than the gas in the middle, which would flicker.
+const EDDIES_IDLE: float = 9.0
+const EDDIES_MORE: float = 40.0
+const EDDIES_APU: float = 7.0
+## Parts whose names begin like this bend with the wing.
+const WING_PARTS: Array[String] = ["wing_", "winglet_", "aileron_", "slat_", "krueger_", "flap_", "spoiler_", "track_"]
 
 var lights: AircraftLights
 
@@ -23,6 +36,12 @@ var _joints: Dictionary = {}
 var _centre: Vector3
 var _fan_turns: float = 0.0
 var _painted: Array[ShaderMaterial] = []
+var _wings: WingShape
+var _bending: Array[ShaderMaterial] = []
+## Each engine with everything on it hangs on one node at the front of its pylon, by side.
+var _mounts: Dictionary[String, Node3D] = {}
+var _hazes: Dictionary[String, HeatHaze] = {}
+var _shown: AircraftState
 
 
 ## `folder` holds the model and its pictures, for example "res://assets/aircraft/b738".
@@ -33,17 +52,26 @@ static func create(folder: String) -> AircraftView:
 	view.add_child(model)
 	view._joints = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(type + "_joints.json"))) as Dictionary
 	var materials: Dictionary[String, Material] = AircraftMaterials.make(folder, view._joints.get("_well", {}) as Dictionary)
+	view._wings = WingShape.new(view._joints.get("_wing", {}) as Dictionary)
+	var bending: Dictionary[String, Material] = AircraftMaterials.for_wings(materials, view._wings)
 	for painted: String in AircraftMaterials.PAINTED:
 		view._painted.append(materials[painted] as ShaderMaterial)
+		view._painted.append(bending[painted] as ShaderMaterial)
+	for each: String in bending:
+		view._bending.append(bending[each] as ShaderMaterial)
 	for node: Node in model.find_children("*", "Node3D", true, false):
 		view._parts[StringName(node.name)] = node as Node3D
 		view._rest[StringName(node.name)] = (node as Node3D).transform
 		var part: MeshInstance3D = node as MeshInstance3D
 		if part != null:
+			var on_wing: bool = WING_PARTS.any(func(start: String) -> bool: return part.name.begins_with(start))
+			var own: Dictionary[String, Material] = bending if on_wing else materials
 			for surface: int in part.mesh.get_surface_count():
 				var known: String = part.mesh.surface_get_material(surface).resource_name
-				if materials.has(known):
-					part.set_surface_override_material(surface, materials[known])
+				if own.has(known):
+					part.set_surface_override_material(surface, own[known])
+	view._hang_engines(model)
+	view._add_hazes()
 	var errors: PackedStringArray = []
 	view._type = AircraftType.load_type(type, errors)
 	assert(errors.is_empty(), "\n".join(errors))
@@ -64,6 +92,7 @@ static func create(folder: String) -> AircraftView:
 ## Puts the aircraft and every part of it where the flight model says. `delta` is the time since the last picture, for what
 ## the flight model does not follow turn by turn: the fans and the flashing lamps. `ground` is the height of the ground below.
 func show_state(state: AircraftState, delta: float, ground: float = -INF) -> void:
+	_shown = state
 	transform = _place(state)
 	set_flaps(state.flaps)
 	set_gear(state.gear)
@@ -91,6 +120,8 @@ func show_state(state: AircraftState, delta: float, ground: float = -INF) -> voi
 	move(&"sleeve_l", 0.0, state.reverser_left)
 	move(&"sleeve_r", 0.0, state.reverser_right)
 	spin_fans((state.fan_left + state.fan_right) / 2.0 * _type.fan_turns, delta)
+	_bend(state)
+	_shimmer(state, delta)
 	lights.run(delta)
 
 
@@ -148,6 +179,81 @@ func spin_fans(speed: float, delta: float) -> void:
 		_parts[StringName("blur_" + side)].visible = blurred
 		if not blurred:
 			move(StringName("fan_" + side), _fan_turns)
+
+
+## Keeps the shimmer behind a standing aircraft moving. Its state stays as it was shown last.
+func stand(delta: float) -> void:
+	if _shown != null:
+		_shimmer(_shown, delta)
+
+
+## Sets the heat behind both engines and the APU.
+func _shimmer(state: AircraftState, delta: float) -> void:
+	for exhaust: String in _hazes:
+		var haze: HeatHaze = _hazes[exhaust]
+		# hot gas rises, the slower it moves the more
+		if exhaust == "apu":
+			haze.burn(HEAT_APU * smoothstep(0.3, 1.0, state.apu), EDDIES_APU, Vector3(0.0, 0.012, 0.0), delta)
+			continue
+		var fan: float = state.fan_left if exhaust.ends_with("_l") else state.fan_right
+		var heat: float = HEAT_IDLE + HEAT_MORE * fan * fan if fan > RUNNING else 0.0
+		haze.burn(heat, EDDIES_IDLE + EDDIES_MORE * fan * fan, Vector3(0.0, 0.0008 * (1.0 - minf(fan, 1.0)), 0.0), delta)
+
+
+func _add_hazes() -> void:
+	var rows: Dictionary = _joints.get("_exhausts", {}) as Dictionary
+	for exhaust: String in rows:
+		var row: Dictionary = rows[exhaust] as Dictionary
+		var place: Array = row["place"] as Array
+		var way: Array = row["way"] as Array
+		var haze: HeatHaze = HeatHaze.new(float(row["radius"]), float(row["reach"]))
+		haze.name = "haze_" + exhaust
+		haze.position = Vector3(float(place[0]), float(place[1]), float(place[2]))
+		haze.basis = Basis.looking_at(-Vector3(float(way[0]), float(way[1]), float(way[2])))
+		add_child(haze)
+		_hazes[exhaust] = haze
+
+
+## Bends the wings and lets the engines nod on the bent wings.
+func _bend(state: AircraftState) -> void:
+	var from_world: Transform3D = (global_transform if is_inside_tree() else transform).affine_inverse()
+	# The model is drawn with the wings of a standing aircraft: its tips are 3.72 m above the ground, where Boeing gives 3.66 to 3.91 m.
+	var left: float = state.wing_bend_left - _type.wing_bend(0.0)
+	var right: float = state.wing_bend_right - _type.wing_bend(0.0)
+	for material: ShaderMaterial in _bending:
+		material.set_shader_parameter("craft", from_world)
+		material.set_shader_parameter("bend", Vector2(left, right))
+	for side: String in _mounts:
+		var place: Vector3 = _rest[_mounts[side].name].origin
+		var nod: float = state.engine_nod_left if side == "l" else state.engine_nod_right
+		_mounts[side].transform = Transform3D(Basis(Vector3.RIGHT, nod), place + _wings.shift(place, left, right))
+	lights.follow(_wings, left, right)
+
+
+func _hang_engines(model: Node3D) -> void:
+	var rows: Dictionary = _joints.get("_mounts", {}) as Dictionary
+	for side: String in rows:
+		var row: Dictionary = rows[side] as Dictionary
+		var place: Array = row["place"] as Array
+		var mount: Node3D = Node3D.new()
+		mount.name = "mount_" + side
+		mount.position = Vector3(float(place[0]), float(place[1]), float(place[2]))
+		model.add_child(mount)
+		_mounts[side] = mount
+		_rest[mount.name] = mount.transform
+		var names: Array = row["parts"] as Array
+		for part_name: String in names:
+			var hung: Node3D = _parts[StringName(part_name)]
+			var above: Node = hung.get_parent()
+			if String(above.name) in names:
+				continue # it sits on a part that hangs here already
+			var from_model: Transform3D = hung.transform
+			while above != model:
+				from_model = (above as Node3D).transform * from_model
+				above = above.get_parent()
+			hung.reparent(mount, false)
+			hung.transform = mount.transform.affine_inverse() * from_model
+			_rest[StringName(part_name)] = hung.transform
 
 
 func part(part_name: StringName) -> Node3D:

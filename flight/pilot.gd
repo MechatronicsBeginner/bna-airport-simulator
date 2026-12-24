@@ -7,6 +7,8 @@ extends RefCounted
 
 enum Phase { APPROACH, FLARE, ROLLOUT, STOPPED, LINED_UP, TAKEOFF_ROLL, CLIMB, GO_AROUND }
 
+## Ground speed below which the crew thinks of the gate, m/s.
+const APU_BELOW: float = 20.0
 const PHASE_NAMES: PackedStringArray = ["approach", "flare", "rollout", "stopped", "lined up", "takeoff roll", "climb", "go-around"]
 const STATE: PackedStringArray = [
 	"phase", "landing_flaps", "takeoff_flaps", "target_speed", "time_in_phase", "exit_place", "exit_speed",
@@ -444,6 +446,10 @@ func _roll_out(dt: float) -> void:
 		airframe.want_reverser = 0.0
 	var reversing: bool = full_reverse > 0.5 and airframe.reverser > 0.95 and speed > REVERSE_UNTIL
 	airframe.want_fan = type.reverse_fan if reversing else (type.fan_idle_air if time_in_phase < 4.0 else type.fan_idle_ground)
+
+	# The crew starts the APU on the way to the gate, where it takes over from the engines.
+	if speed < APU_BELOW:
+		airframe.want_apu = 1.0
 
 	# Brakes make up what drag and reverse thrust do not give.
 	var slowing: float = 0.0

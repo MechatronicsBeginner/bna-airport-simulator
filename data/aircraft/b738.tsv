@@ -95,3 +95,17 @@ brake_force_max	320000	N	150000	600000	estimate: enough for the strongest automa
 steer_pedal	7	deg	3	12	flight crew operating manual
 steer_tiller	78	deg	45	80	flight crew operating manual
 approach_margin	1.23	1	1.2	1.35	14 CFR 25.125, approach speed over stall speed
+wing_bend_stiffness	61500	N/m	20000	200000	tools/hangar/wing_beam.py: a wing whose skins carry 235 MPa at 2.5 g; its tip then stands 0.82 m higher in flight than on the ground
+wing_bend_mass	345	kg	150	900	same beam, which then swings 2.1 times a second
+wing_bend_weight	766	kg	300	2000	same beam: the part of wing, engine and 2 t of fuel that pulls at the tip
+wing_bend_lift	0.166	1	0.1	0.3	same beam: the part of one wing's lift that works at the tip
+wing_bend_roll	10100	kg m	3000	30000	same beam: how hard a starting roll throws the tips
+wing_bend_aileron	0.015	1/m	0.005	0.03	same beam: push at the tip for each newton metre that rolls the aircraft
+wing_bend_air	26	m2	5	60	same beam: how much the air calms the swinging
+wing_bend_damping	0.02	1	0.005	0.05	estimate: share of critical damping of a riveted wing without wind
+engine_mass	3400	kg	2500	4500	estimate: CFM56-7B of 2.4 t with its cowls and reverser
+engine_mount_ahead	2.3	m	1	4	estimate: the engine's centre of gravity ahead of where its pylon meets the wing
+engine_mount_above	0.9	m	0.4	2	from the drawn model: the wing above the middle of the engine, the arm of the thrust
+engine_mount_turning	2.7	m	1	4	estimate: radius of gyration about the same place
+engine_nod_rate	3.2	1/s	1.5	8	estimate: nods a second, a little above the wing's own swing as on other twin jets
+engine_nod_damping	0.04	1	0.01	0.1	estimate: share of critical damping

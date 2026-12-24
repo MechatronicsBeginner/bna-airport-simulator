@@ -14,7 +14,7 @@ const STATE: PackedStringArray = [
 	"qw", "qx", "qy", "qz", "roll_rate", "pitch_rate", "yaw_rate",
 	"elevator", "aileron", "rudder", "stabilizer", "spoiler", "flaps", "gear", "reverser", "fan_left", "fan_right",
 	"brake", "steering", "on_ground", "want_elevator", "want_aileron", "want_rudder", "want_stabilizer", "want_spoiler", "want_flaps",
-	"want_gear", "want_reverser", "want_fan", "want_brake", "want_steering",
+	"want_gear", "want_reverser", "want_fan", "want_brake", "want_steering", "apu", "want_apu",
 	"airspeed", "angle_of_attack", "slip_angle", "load_factor", "drag", "thrust", "ground_nose_up", "above_ground",
 ]
 const GRAVITY: float = 9.80665
@@ -30,6 +30,8 @@ const SPOILER_DOWN: float = 0.7
 const FLAP_RATE: float = 1.4
 const GEAR_TIME: float = 9.0
 const BRAKE_LAG: float = 4.0
+## Seconds from the start of the small engine in the tail until it gives power.
+const APU_TIME: float = 50.0
 const STEER_RATE: float = 0.35
 ## Parts that can touch the ground besides wheels push back like stiff springs: per kilogram of the aircraft,
 ## for each metre pressed in and each metre a second. They slide on metal.
@@ -83,8 +85,11 @@ var fan_right: float = 0.3
 ## Newtons the brake discs hold back with, both sides together.
 var brake: float = 0.0
 var steering: float = 0.0
+## The small engine in the tail that gives power on the ground: 0 off, 1 running.
+var apu: float = 0.0
 
 ## Where the pilot wants them.
+var want_apu: float = 0.0
 var want_elevator: float = 0.0
 var want_aileron: float = 0.0
 var want_rudder: float = 0.0
@@ -105,6 +110,13 @@ var load_factor: float = 1.0
 var drag: float = 0.0
 ## Both engines together, newtons, negative in reverse.
 var thrust: float = 0.0
+## What bends the wings and the engine mounts, from the last step: newtons, newton metres of air that roll the aircraft,
+## radians per second squared.
+var lift: float = 0.0
+var thrust_left: float = 0.0
+var thrust_right: float = 0.0
+var rolling_air: float = 0.0
+var roll_gain: float = 0.0
 ## How hard the wheels turn the nose up, newton metres. Negative while the main wheels carry the weight.
 var ground_nose_up: float = 0.0
 ## Centre of gravity above the ground below it.
@@ -241,6 +253,7 @@ func move_controls(air: Air, dt: float) -> void:
 	reverser = move_toward(reverser, want_reverser, dt / type.reverse_time)
 	brake += (want_brake - brake) * minf(1.0, BRAKE_LAG * dt)
 	steering = move_toward(steering, want_steering, STEER_RATE * dt)
+	apu = move_toward(apu, want_apu, dt / APU_TIME)
 	fan_left = _spool(fan_left, want_fan, dt)
 	fan_right = _spool(fan_right, want_fan, dt)
 	refresh(air)
@@ -287,7 +300,7 @@ func step(air: Air, dt: float) -> void:
 	lift_share *= 1.0 - type.lift_loss_spoiler * spoiler
 	var drag_share: float = _drag_zero + type.drag_gear * gear + type.drag_spoiler * spoiler
 	drag_share += type.drag_per_lift2 * far * lift_share * lift_share
-	var lift: float = push * lift_share
+	lift = push * lift_share
 	drag = push * drag_share
 
 	var span: float = type.span
@@ -301,6 +314,7 @@ func step(air: Air, dt: float) -> void:
 	var mx: float = push * span * ((type.roll_per_slip + type.roll_per_slip_lift * lift_share) * slip
 			+ type.roll_per_aileron * aileron + type.roll_per_rudder * rudder)
 	mx += rate * span * span * (type.roll_per_rate * (p - air.wind_roll) + type.roll_per_yaw_lift * lift_share * r)
+	rolling_air = mx
 	var my: float = push * chord * (type.pitch_per_angle * alpha + type.pitch_per_elevator * elevator
 			+ type.pitch_per_stabilizer * stabilizer + type.pitch_ground * lift_share * near + type.pitch_spoiler * spoiler)
 	my += rate * chord * chord * type.pitch_per_rate * q
@@ -313,6 +327,8 @@ func step(air: Air, dt: float) -> void:
 	forward -= reverser * (type.reverse_base + type.reverse_per_speed * u)
 	var left: float = _static_left * forward
 	var right: float = _static_right * forward
+	thrust_left = left
+	thrust_right = right
 	thrust = left + right
 	fx += thrust
 	my += thrust * type.engine_drop
@@ -385,7 +401,8 @@ func step(air: Air, dt: float) -> void:
 	east += velocity_east * dt
 	height -= velocity_down * dt
 	above_ground -= velocity_down * dt
-	p += (mx - (inertia_yaw - inertia_pitch) * q * r) / inertia_roll * dt
+	roll_gain = (mx - (inertia_yaw - inertia_pitch) * q * r) / inertia_roll
+	p += roll_gain * dt
 	q += (my - (inertia_roll - inertia_yaw) * p * r) / inertia_pitch * dt
 	r += (mz - (inertia_pitch - inertia_roll) * p * q) / inertia_yaw * dt
 	roll_rate = p
