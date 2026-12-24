@@ -7,7 +7,7 @@ extends Node3D
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
 ## what=people shows people from assets/people: people=NAME:X,Z,HEADING,MOVE,SECONDS;...
 ## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z and the wall is at z 0, so the bridge is at -x.
-## For a plane: up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
+## For a plane: livery=NAME up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
 
 const FLOOR: Color = Color(0.42, 0.41, 0.39)
 
@@ -149,7 +149,10 @@ func _gate() -> Node3D:
 
 
 func _subject() -> Node3D:
-	var plane: AircraftView = AircraftView.create("res://assets/aircraft/" + (_options["type"] if _options.has("type") else "b738"))
+	var folder: String = "res://assets/aircraft/" + (_options["type"] if _options.has("type") else "b738")
+	var plane: AircraftView = AircraftView.create(folder)
+	if _options.has("livery"):
+		plane.wear(_options["livery"], AircraftMaterials.coat(folder, _options["livery"]), AircraftMaterials.liveries(folder.get_file())[_options["livery"]])
 	var errors: PackedStringArray = []
 	var type: AircraftType = AircraftType.load_type("b738", errors)
 	var state: AircraftState = AircraftState.new()

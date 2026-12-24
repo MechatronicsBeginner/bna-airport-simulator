@@ -6,6 +6,12 @@ const PAINT: Shader = preload("res://view/aircraft/aircraft_paint.gdshader")
 const PLAIN_WING: Shader = preload("res://view/aircraft/aircraft_plain.gdshader")
 const TYRE: Shader = preload("res://view/aircraft/tyre.gdshader")
 const PAINTED: Array[String] = ["body", "tail", "pod", "wing"]
+## Those whose picture an airline changes, and the plain ones that change with them.
+const WORN: Array[String] = ["body", "tail", "pod"]
+const WORN_PLAIN: Array[String] = ["belly", "body_plain"]
+## The livery that the pictures beside the model show.
+const OWN: String = "delta"
+const LIVERIES: String = "res://data/liveries/%s.tsv"
 ## name: colour, roughness, metal
 const PLAIN: Dictionary[String, Array] = {
 	"body_plain": [Color(0.79, 0.80, 0.81), 0.25, 0.0],
@@ -79,6 +85,31 @@ static func make(folder: String, well: Dictionary) -> Dictionary[String, Materia
 	# the white swirl smears into a grey ring
 	out["spinner_blur"] = _blurred([0.0, 0.15, 0.45, 0.80, 1.0], [Color(0.06, 0.06, 0.065), Color(0.16, 0.16, 0.17),
 			Color(0.30, 0.30, 0.31), Color(0.20, 0.20, 0.21), Color(0.08, 0.08, 0.085)], 0.4, 0.0)
+	return out
+
+
+## Every livery of a type with the colours of its plain parts: {livery: {part: colour}}.
+static func liveries(type: String) -> Dictionary[String, Dictionary]:
+	var out: Dictionary[String, Dictionary] = {}
+	var errors: PackedStringArray = []
+	var columns: Array[Tables.Column] = [Tables.text("livery")]
+	for part: String in WORN_PLAIN:
+		columns.append(Tables.text(part))
+	for row: Dictionary in Tables.load_table(LIVERIES % type, columns, errors):
+		out[str(row["livery"])] = {}
+		for part: String in WORN_PLAIN:
+			out[str(row["livery"])][part] = Color(str(row[part]))
+	for error: String in errors:
+		push_error(error)
+	return out
+
+
+## The pictures of one livery by part. Whoever keeps them saves the time of loading them again.
+static func coat(folder: String, livery: String) -> Dictionary[String, Texture2D]:
+	var out: Dictionary[String, Texture2D] = {}
+	var from: String = folder if livery == OWN else folder.path_join("liveries").path_join(livery)
+	for part: String in WORN:
+		out[part] = load("%s/%s_color.png" % [from, part])
 	return out
 
 

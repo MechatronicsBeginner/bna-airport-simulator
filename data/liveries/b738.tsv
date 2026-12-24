@@ -1,0 +1,4 @@
+# The colours of the parts of a 737-800 that have no picture of their own, by livery. The pictures lie in assets/aircraft/b738/liveries/NAME;
+# those of "delta" lie beside the model. belly is the fairing under the wing, body_plain the skin behind and between the painted parts.
+livery	belly	body_plain
+delta	0c1b42	c9cccf

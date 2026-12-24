@@ -42,7 +42,13 @@ const WING_PARTS: Array[String] = ["wing_", "winglet_", "aileron_", "slat_", "kr
 
 var lights: AircraftLights
 
+## The colours it wears.
+var livery: String = AircraftMaterials.OWN
+
 var _type: AircraftType
+var _folder: String
+var _materials: Dictionary[String, Material] = {}
+var _materials_of_wings: Dictionary[String, Material] = {}
 var _parts: Dictionary[StringName, Node3D] = {}
 var _rest: Dictionary[StringName, Transform3D] = {}
 var _joints: Dictionary = {}
@@ -71,6 +77,9 @@ static func create(folder: String) -> AircraftView:
 	var materials: Dictionary[String, Material] = AircraftMaterials.make(folder, view._joints.get("_well", {}) as Dictionary)
 	view._wings = WingShape.new(view._joints.get("_wing", {}) as Dictionary)
 	var bending: Dictionary[String, Material] = AircraftMaterials.for_wings(materials, view._wings)
+	view._folder = folder
+	view._materials = materials
+	view._materials_of_wings = bending
 	for painted: String in AircraftMaterials.PAINTED:
 		view._painted.append(materials[painted] as ShaderMaterial)
 		view._painted.append(bending[painted] as ShaderMaterial)
@@ -108,6 +117,19 @@ static func create(folder: String) -> AircraftView:
 	view.add_child(view.lights)
 	view.spin_fans(0.0, 0.0)
 	return view
+
+
+## Changes into the colours of an airline: the pictures from AircraftMaterials.coat() and the colours from its table.
+func wear(p_livery: String, coat: Dictionary[String, Texture2D], colours: Dictionary) -> void:
+	livery = p_livery
+	for own: Dictionary[String, Material] in [_materials, _materials_of_wings]:
+		for part: String in coat:
+			(own[part] as ShaderMaterial).set_shader_parameter("color_map", coat[part])
+		for part: String in colours:
+			if own.get(part) is StandardMaterial3D:
+				(own[part] as StandardMaterial3D).albedo_color = colours[part]
+			elif own.get(part) is ShaderMaterial:
+				(own[part] as ShaderMaterial).set_shader_parameter("colour", colours[part])
 
 
 ## Puts the aircraft and every part of it where the flight model says. `delta` is the time since the last picture, for what
