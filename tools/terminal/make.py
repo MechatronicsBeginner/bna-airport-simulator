@@ -14,6 +14,7 @@ import halls
 import light
 import numpy as np
 import pike_mouth
+import pike_rocks
 import plaza
 import wave_roof
 from big import write
@@ -24,7 +25,7 @@ NEIGHBOURS = 700.0  # metres around the middle of the terminal within which othe
 def main():
     repository, quick = sys.argv[1], "quick" in sys.argv[2:]
     started = time.time()
-    models = wave_roof.models() + halls.models() + front.models() + concourse_d.models() + concourse_a.models() + pike_mouth.models() + plaza.models()
+    models = wave_roof.models() + halls.models() + front.models() + concourse_d.models() + concourse_a.models() + pike_mouth.models() + pike_rocks.models() + plaza.models()
     for model in models:
         for part in model.parts:
             part.refine()

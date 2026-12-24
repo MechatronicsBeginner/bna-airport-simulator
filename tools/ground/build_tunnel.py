@@ -3,8 +3,9 @@
 Measured in the laser scan of 2022: the planes and corners of both head walls, the road, the ground above. Measured in two street pictures
 of the eastern mouth (November 2025): the parapet, the clear height and the places of the lamps. The inside is a guess beyond that.
 
-Run after build_height.py: python build_tunnel.py GROUND_FOLDER REPOSITORY
-Writes assets/ground/tunnel.glb, and assets/ground/mouths.json with the places where the drawn ground must open.
+Run after build_bridges.py: python build_tunnel.py GROUND_FOLDER REPOSITORY
+Writes assets/ground/tunnel.glb, and assets/ground/mouths.json with the places where the drawn ground must open. Lowers height_drive.r16 in
+GROUND_FOLDER and assets/ground/height_near.r16 in front of the rock walls.
 """
 import json
 import sys
@@ -63,6 +64,25 @@ class Tunnel(Frame):
 
 
 LAMPS = 13.5  # metres between the lamps on the side walls
+
+
+class Cliffs:
+    """The rock walls beside the road east of the tunnel, measured in the laser scan every 2 m: where their foot and their edge lie, and the
+    ground behind the edge. `side` is -1 for the northern wall and 1 for the southern one; `s` runs along the tunnel's axis."""
+    NAMES = {"road": 1, "foot_away": 2, "foot": 3, "edge_away": 4, "edge": 5}
+
+    def __init__(self):
+        lines = [line.split("\t") for line in open(__file__.rsplit("/", 1)[0] + "/pike_rocks.tsv").read().splitlines()]
+        self.BEHIND = [int(name.split("_")[1].split()[0]) / 10 for name in lines[0][7:]]  # metres from the edge
+        self.sides = {sign: np.array([line[1:] for line in lines[1:] if line[0] == name], float) for name, sign in (("north", -1), ("south", 1))}
+
+    def at(self, side, what, s):
+        """`what` is one of NAMES, or the number of a step in BEHIND."""
+        table = self.sides[side]
+        return np.interp(s, table[:, 0], table[:, self.NAMES.get(what, 6) if isinstance(what, str) else 6 + what])
+
+    def last(self, side):
+        return self.sides[side][-1, 0]
 
 
 class Lanes:
@@ -172,6 +192,38 @@ def heads(part, x):
     sheet(part, x, np.array([[-4.0], [x.FIRST]]), -x.HALF, np.array([[-12.6, -4.5]]), (0, 1, 0), CONCRETE, 1.0)
 
 
+def open_cut(ground, repository, x, cliffs):
+    """The height map has a step every 2 m and turns upright rock into a slope. In front of the walls it goes down to their foot, and behind
+    their edge it hides under the benches that tools/terminal/pike_rocks.py builds. A second run changes nothing more."""
+    grid = x.survey.grid
+    corners = np.array([x.place_each(s, t) for s in (300.0, 560.0) for t in (-48.0, 48.0)])
+    c0, c1 = (int((v - grid["west"]) / grid["step"]) for v in (corners[:, 0].min(), corners[:, 0].max()))
+    r0, r1 = (int((grid["north"] - v) / grid["step"]) for v in (corners[:, 1].max(), corners[:, 1].min()))
+    east = grid["west"] + np.arange(c0, c1) * grid["step"]
+    north = grid["north"] - np.arange(r0, r1) * grid["step"]
+    s, t = x.find(np.stack(np.meshgrid(east, north), -1))
+    for file in (f"{ground}/height_drive.r16", f"{repository}/assets/ground/height_near.r16"):
+        cells = np.fromfile(file, "<u2").reshape(grid["count"], -1)
+        part = cells[r0:r1, c0:c1] * grid["scale"] + grid["offset"]
+        for side in (-1, 1):
+            away, edge = t * side, cliffs.at(side, "edge_away", s)
+            foot = cliffs.at(side, "foot", s)
+            floor = np.where(s < 332, YARD, np.interp(away - ROAD_EDGE, [0, 1], [0, 1]) * (foot - 0.1) + (1 - np.interp(away - ROAD_EDGE, [0, 1], [0, 1])) * cliffs.at(side, "road", s))
+            along = (s > 308.5) & (s < cliffs.last(side) - 3)
+            front = along & (away > np.where(s < 326, 11.0, ROAD_EDGE)) & (away < edge + 2.2)
+            part[front] = floor[front]
+            behind = along & (away >= edge + 2.2) & (away < edge + cliffs.BEHIND[-2])
+            bench = np.array([cliffs.at(side, k, s) for k in range(len(cliffs.BEHIND))])
+            step = np.clip(np.searchsorted(cliffs.BEHIND, away - edge) - 1, 0, len(cliffs.BEHIND) - 2)
+            low = np.minimum(np.take_along_axis(bench, step[None], 0)[0], np.take_along_axis(bench, step[None] + 1, 0)[0])
+            part[behind] = np.minimum(part, low - 0.7)[behind]
+        cells[r0:r1, c0:c1] = np.round((part - grid["offset"]) / grid["scale"]).astype(np.uint16)
+        cells.astype("<u2").tofile(file)
+
+
+ROAD_EDGE, YARD = 15.6, -13.78  # metres from the middle of the road, and the level beside the tall blocks
+
+
 def main():
     ground, repository = sys.argv[1], sys.argv[2]
     x = Tunnel(Survey(ground))
@@ -179,9 +231,10 @@ def main():
     part = meshes.Part("murfreesboro_pike", (-middle[1], 0, -middle[0]))
     inside(part, x, Lanes())
     heads(part, x)
-    # a low wall holds the slope over the cutting's north side
-    s = steps(352.0, 436.0, 6.0)
-    wall(part, x.place_each(s, np.full(len(s), -25.3)), x.before(s, -23.0) - 0.6, x.before(s, -27.5) + 0.15, 0.35)
+    # a fence between the northern block and the rock
+    gate = x.place_each(np.full(3, 329.4), np.array([-23.4, -27.0, -30.6]))
+    fence(part, gate, np.full(3, YARD), 1.9)
+    open_cut(ground, repository, x, Cliffs())
     count = meshes.write_glb(f"{repository}/assets/ground/tunnel.glb", [part], {})
     mouths = []
     for face, into in ((x.FIRST, 1), (x.LAST, -1)):

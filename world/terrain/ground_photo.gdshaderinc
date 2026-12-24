@@ -83,6 +83,15 @@ float clumps(sampler2D picture, vec2 place) {
 	return pow(small, 1.6) * pow(large, 1.4);
 }
 
+// Grass and bare earth: the photo's colour with blades and clumps from close pictures. `away` is the distance from the eye.
+vec3 turf(sampler2D dry, sampler2D green, vec3 photo, vec2 place, float away) {
+	float fresh = smoothstep(-0.01, 0.035, photo.g - photo.r);
+	float grass = smoothstep(0.015, 0.07, max(photo.r, photo.g) - photo.b);
+	vec3 close = mix(detail(dry, place, 2.6), detail(green, place, 2.6), fresh);
+	vec3 colour = photo * mix(vec3(1.0), close, 0.75 * exp(-away / 900.0) * mix(0.35, 1.0, grass));
+	return colour * mix(1.0, clumps(dry, place), exp(-away / 2500.0) * mix(0.25, 1.0, grass));
+}
+
 // Worn asphalt of yards, car parks and small roads. The photo gives its broad colour, but shows it paler than the runways'
 // asphalt beside it, because these places are full of light gravel and glitter. `away` is the distance from the eye.
 vec3 worn_asphalt(sampler2D picture, vec3 photo, vec2 place, float away) {

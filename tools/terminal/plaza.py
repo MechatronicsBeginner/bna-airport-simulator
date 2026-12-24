@@ -190,7 +190,12 @@ def hotel(m, rng):
         m.prism(patch(a, -1.6, b, 5.4), 8.6, 10.0, "panel", GREY, joints(3.0, 1.4), top=("membrane", ROOF_WHITE, joints(3.0)), bottom=True, turn=TURN)
         for u in np.linspace(a + 0.6, b - 0.6, 4):
             m.block(place(u, 4.7), ALONG, 0.7, 0.7, -2.0, 8.6, "panel", GREY, joints(0.0, 1.4), bottom=False)
-    m.flat(patch(149.0, -1.6, 247.0, 12.0), -2.0, "asphalt", ASPHALT, turn=TURN)
+    drive = patch(149.0, 0.0, 247.0, 12.0)
+    m.flat(unary_union([drive, patch(157.0, -1.6, 247.0, 0.0)]), -2.0, "asphalt", ASPHALT, turn=TURN)
+    m.flat(drive, -2.9, "concrete", CONCRETE, joints(6.0, 6.0), down=True, turn=TURN)
+    m.wall(place(np.full(2, 149.0), np.array([12.0, 0.0])), -2.9, -1.0, "concrete", CONCRETE, joints(3.0))
+    m.wall(place(np.full(2, 149.25), np.array([0.0, 12.0])), -2.0, -1.0, "concrete", CONCRETE, joints(3.0))
+    m.flat(patch(149.0, 0.0, 149.25, 12.0), -1.0, "concrete", CONCRETE)
     m.wall(place(np.array([247.0, 149.0]), np.array([12.0, 12.0])), -2.0, PLAZA + 1.0, "concrete", CONCRETE, joints(3.0))
     m.prism(patch(164.5, -55.5, 236.5, -29.4), GROUND, 9.4, "panel", DARK_GREY, joints(3.0, 1.4), top=("membrane", ROOF_WHITE, joints(3.0, 12.0)), turn=TURN)
     m.prism(patch(232.0, -14.0, 246.0, 2.5), GROUND, 5.4, "panel", DARK_GREY, joints(3.0, 1.4), top=("membrane", ROOF_WHITE, joints(3.0)), turn=TURN)

@@ -108,12 +108,8 @@ void fragment() {
 	float step_size = mix(mix(20.0, 4.0, mid_share(place)), 2.0, near_share(place));
 	vec3 normal = normalize(vec3(height(place - vec2(step_size, 0.0)) - height(place + vec2(step_size, 0.0)), 2.0 * step_size, height(place + vec2(0.0, step_size)) - height(place - vec2(0.0, step_size))));
 	vec3 photo = ground_photo(place);
-	float green = smoothstep(-0.01, 0.035, photo.g - photo.r);
-	float grass = smoothstep(0.015, 0.07, max(photo.r, photo.g) - photo.b);
-	vec3 close = mix(detail(dry_grass, place, 2.6), detail(green_grass, place, 2.6), green);
 	float near_view = exp(-away / 900.0);
-	ALBEDO = photo * mix(vec3(1.0), close, 0.75 * near_view * mix(0.35, 1.0, grass));
-	ALBEDO *= mix(1.0, clumps(dry_grass, place), exp(-away / 2500.0) * mix(0.25, 1.0, grass));
+	ALBEDO = turf(dry_grass, green_grass, photo, place, away);
 	// yards and car parks outside the fence, but not the banks beside them
 	float cover = texture(ground_map, box_uv(NEAR_BOX, place)).a;
 	float yard = smoothstep(0.675, 0.825, cover) * near_share(place) * smoothstep(0.93, 0.975, normal.y);

@@ -18,7 +18,7 @@ from build_tunnel import Tunnel  # noqa: E402
 TUNNEL = Tunnel(SimpleNamespace(at=lambda p: terrain(p.reshape(-1, 2)).reshape(p.shape[:-1])))
 CORNER, ALONG, ACROSS = TUNNEL.CORNER, TUNNEL.ALONG, TUNNEL.ACROSS
 WEST, EAST, HALF = TUNNEL.FIRST, TUNNEL.LAST, TUNNEL.HALF
-WALL, RIM, BEAM = (0.76, 0.74, 0.69), (0.82, 0.81, 0.77), (0.70, 0.69, 0.65)
+WALL, RIM, BEAM = (0.90, 0.875, 0.80), (0.92, 0.90, 0.84), (0.80, 0.78, 0.72)
 LOUVRE, DOOR, STAIN = (0.52, 0.51, 0.47), (0.66, 0.65, 0.60), (0.36, 0.24, 0.17)
 FLOOR = 0.13  # of the sidewalk above the road
 
@@ -54,17 +54,12 @@ def pierced(m, a, b, low, high, openings, kind, color, size, deep=0.24):
 
 
 def louvre(m, a, way, d0, d1, z0, z1, back):
-    """Slanting blades in a frame, with a post in the middle, and rust that runs down below it."""
-    out = -unit(back)
-    m.wall([a + way * d0 + back, a + way * d1 + back], z0, z1, "dark", BLACK)
-    for z in np.arange(z0 + 0.05, z1 - 0.06, 0.125):
-        inner, outer = back * 0.75, back * 0.12
-        rows = [[(*(a + way * d + shift), h) for d in (d0, d1)] for shift, h in ((inner, z + 0.115), (outer, z))]
-        m.grid(rows, "steel", LOUVRE)
-        lip = [[(*(a + way * d + outer), h) for d in (d0, d1)] for h in (z - 0.028, z)]
-        points = np.array(lip)
-        normals = np.broadcast_to(np.array([*out, 0.0]), points.shape).reshape(-1, 3)
-        m.add(points.reshape(-1, 3), normals, points.reshape(-1, 3)[:, :2], [[0, 1, 3], [0, 3, 2]], "paint", LOUVRE)
+    """Slanting blades in a frame, with a post in the middle."""
+    # the blades are a pattern, because real ones break into dots from the road
+    ends = [a + way * d + back * 0.4 for d in (d0, d1)]
+    points = np.array([[(*end, z) for end in ends] for z in (z0, z1)])
+    uv = np.array([[(z, d) for d in (d0, d1)] for z in (z0, z1)])
+    m.grid(points, "fins", LOUVRE, joints(0.12), uv=uv, towards=-unit(back))
     middle = a + way * (d0 + d1) / 2
     m.block(middle + back * 0.35, way, 0.10, 0.20, z0, z1, "paint", LOUVRE, bottom=False)
 

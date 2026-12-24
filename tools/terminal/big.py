@@ -20,8 +20,8 @@ import signs
 
 # The same list in the same order as in world/buildings/big.gdshader.
 KINDS = ["paint", "panel", "seam", "membrane", "concrete", "asphalt", "slats", "steel", "lamp", "skylight", "glazing", "fins", "pavers",
-         "plants", "dark", "brick", "gates", "tall", "soil"]
-MATERIALS = ["big", "glass", "label"]
+         "plants", "dark", "brick", "gates", "tall", "soil", "rock"]
+MATERIALS = ["big", "glass", "label", "turf"]
 # how far the shape may be off when corners are left out, in metres, and what an error of 1 in the light is worth in metres
 THIN, LIGHT_COUNTS = 0.004, 0.16
 
