@@ -2,6 +2,7 @@
 
 Run: /tmp/venv_bpy/bin/python tools/workshop/make.py REPOSITORY MODEL...
 Each MODEL is a file in models/ with a function `build()` that returns one bench.Model or several.
+MODEL:PART,PART makes only these of the several.
 Writes assets/kit/NAME.glb and assets/kit/NAME_wear.png. The labels' sheet is written by labels.py.
 """
 import importlib
@@ -20,11 +21,14 @@ import numpy as np  # noqa: E402
 def main():
     folder = Path(sys.argv[1]) / "assets/kit"
     folder.mkdir(parents=True, exist_ok=True)
-    for name in sys.argv[2:]:
+    for wish in sys.argv[2:]:
+        name, _, parts = wish.partition(":")
         bench.fresh()
         began = time.time()
         built = importlib.import_module(name).build()
         for model in built if isinstance(built, list) else [built]:
+            if parts and model.name not in parts.split(","):
+                continue
             nodes = model.finish()
             count = sum(len(d["triangles"]) for d in nodes.values())
             bench.write(folder / f"{model.name}.glb", {model.name: nodes})

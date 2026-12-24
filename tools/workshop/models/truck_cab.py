@@ -373,8 +373,8 @@ def truck_wheel(m, where, s, paint=(0.62, 0.64, 0.66), dish=0.07, inner=False):
     face = [(h, w * 0.70), (h + 0.008, w * 0.84), (h * 0.90, w * 0.66), (h * 0.84, deep), (h * 0.40, deep + 0.012), (h * 0.30, deep + 0.06), (0.0, deep + 0.064)]
     turn = at(*where) @ at(turn=(0, 90 * s, 0))
     m.add(turned(line, sides), "rubber", BLACK, turn)
-    m.add(turned(face, sides), "coat", paint, turn)
-    m.add(turned([(h, -w * 0.72), (0.0, -w * 0.5)], 12), "dark", SOOT, turn, density=0.3)
+    m.add(turned(face, sides, looks=1), "coat", paint, turn)
+    m.add(turned([(h, -w * 0.72), (0.0, -w * 0.5)], 12, looks=-1), "coat", (0.09, 0.09, 0.10), turn, density=0.3)
     if not inner:
         for k in range(6):
             t = k * math.tau / 6

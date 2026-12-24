@@ -1,6 +1,6 @@
 """Writes Godot's import settings for the finished models' pictures and meshes, so that every machine imports them the same way.
 
-Run: python import_settings.py REPOSITORY, then let Godot import. Existing settings files are replaced.
+Run: python import_settings.py REPOSITORY, then let Godot import. Files that already have these settings stay as they are.
 """
 import sys
 from pathlib import Path
@@ -31,5 +31,8 @@ for picture in sorted(KIT.glob("*.png")):
         text = PICTURE.format(importer="2d_array_texture", type="CompressedTexture2DArray", name=picture.name, fine="true", more=LAYERS)
     else:
         text = PICTURE.format(importer="texture", type="CompressedTexture2D", name=picture.name, fine="true", more=FLAT)
-    Path(str(picture) + ".import").write_text(text)
-    print(picture.name)
+    file = Path(str(picture) + ".import")
+    wanted = text.split("[params]")[1].split()
+    if not file.exists() or not set(wanted) <= set(file.read_text().split()):
+        file.write_text(text)
+        print(picture.name)

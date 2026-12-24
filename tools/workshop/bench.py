@@ -163,8 +163,11 @@ def loft(rings, bevel=0.0, segments=2, caps=True):
     return _raw(bm)
 
 
-def turned(outline, sides=24, closed=False):
-    """An outline of (radius, z) points turned about the z axis. A third number rounds that corner."""
+def turned(outline, sides=24, closed=False, looks=0):
+    """An outline of (radius, z) points turned about the z axis. A third number rounds that corner.
+
+    A body looks outwards by itself. For a hollow sheet say where it looks: 1 is up along z, -1 is down.
+    """
     line = _bends([(r, 0.0, z) + tuple(rest) for r, z, *rest in outline], closed)[:, [0, 2]]
     points, faces, pattern = [], [], []
     rows = []
@@ -177,6 +180,11 @@ def turned(outline, sides=24, closed=False):
             rows.append(list(range(len(points), len(points) + sides)))
             points += [(r * math.cos(t), r * math.sin(t), z) for t in np.linspace(0, 2 * np.pi, sides, endpoint=False)]
     pairs = list(range(len(rows) - 1)) + ([len(rows) - 1] if closed else [])
+    ends = [(line[i], line[(i + 1) % len(line)]) for i in pairs]
+    filled = sum((a[0] ** 2 + a[0] * b[0] + b[0] ** 2) * (b[1] - a[1]) / 3 for a, b in ends)
+    upwards = sum(a[0] ** 2 - b[0] ** 2 for a, b in ends)
+    room = line[:, 0].max() ** 2 * max(np.ptp(line[:, 1]), 1e-9)
+    inside_out = upwards * looks < 0 if looks else filled < 0 if abs(filled) > 0.15 * room else upwards < 0
     for i in pairs:
         j = (i + 1) % len(rows)
         middle = max(0.05, (line[i][0] + line[j][0]) / 2)
@@ -185,6 +193,8 @@ def turned(outline, sides=24, closed=False):
             corners = [rows[i][k], rows[i][(k + 1) % sides], rows[j][(k + 1) % sides], rows[j][k]]
             places = [(k * turn, along[i]), ((k + 1) * turn, along[i]), ((k + 1) * turn, along[j]), (k * turn, along[j])]
             keep = [c for c in range(4) if corners[c] != corners[c - 1]]
+            if inside_out:
+                keep.reverse()
             if len(keep) >= 3:
                 faces.append([corners[c] for c in keep])
                 pattern.append([places[c] for c in keep])
@@ -264,14 +274,17 @@ def pipe(points, radius, sides=10, closed=False, caps=True, section=None, step=N
         end = lengths[j] if j else lengths[i] + float(np.linalg.norm(line[0] - line[i]))
         for k in range(sides):
             m = (k + 1) % sides
-            faces.append([i * sides + k, i * sides + m, j * sides + m, j * sides + k])
-            pattern.append([(edge[k], lengths[i]), (edge[k + 1], lengths[i]), (edge[k + 1], end), (edge[k], end)])
+            faces.append([i * sides + k, j * sides + k, j * sides + m, i * sides + m])
+            pattern.append([(edge[k], lengths[i]), (edge[k], end), (edge[k + 1], end), (edge[k + 1], lengths[i])])
     if caps and not closed:
         flat = [tuple(p) for p in section]
-        faces.append(list(range(sides - 1, -1, -1)))
-        pattern.append(flat[::-1])
-        faces.append(list(range((n - 1) * sides, n * sides)))
+        faces.append(list(range(sides)))
         pattern.append(flat)
+        faces.append(list(range(n * sides - 1, (n - 1) * sides - 1, -1)))
+        pattern.append(flat[::-1])
+    a, b = section[0], section[1]
+    if a[0] * b[1] < a[1] * b[0]:  # the section was listed clockwise
+        faces, pattern = [f[::-1] for f in faces], [p[::-1] for p in pattern]
     return Raw(points3, faces, pattern)
 
 

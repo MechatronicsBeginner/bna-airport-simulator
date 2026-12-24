@@ -49,7 +49,6 @@ def frame(m):
 def wheels(m):
     for s in (-1, 1):
         wheel(m, (s * 0.255, AXLE_Y, AXLE_Z), AXLE_Z, 0.07, 0.62, s, FRAME, nuts=0, holes=5, grooves=2, sides=28)
-        wheel_back(m, (s * 0.255, AXLE_Y, AXLE_Z), AXLE_Z, 0.07, 0.62, s)
         m.add(turned([(0, 0.02), (0.018, 0.02, 0.006), (0.026, 0.0)], 12), "zinc", ZINC, at(s * 0.291, AXLE_Y, AXLE_Z, (0, 90 * s, 0)), density=0.5)
     m.pipe("steel", STEEL, [(-0.27, AXLE_Y, AXLE_Z), (0.27, AXLE_Y, AXLE_Z)], 0.014, 8)
 

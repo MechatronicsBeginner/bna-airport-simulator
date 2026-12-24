@@ -535,6 +535,12 @@ def aircraft_plan(at, fwd):
 
 
 NOSE_GAP = 9.7
+# the finished bridge (tools/workshop/models/jet_bridge.py) has three tunnels: how far its cab can stand from the round joint
+SHORTEST, LONGEST = 12.3, 20.4
+DECK = 4.4  # a concourse's upper floor above its lower one
+SILL, AWAY_SILL = 2.65, 2.9  # the cab's floor above the apron: at a 737's door, and parked back
+WALK_SLOPE = 0.07  # the fixed walkway takes some of the way down, so that the tunnels stay flatter
+
 
 def jet_bridges(concourses, ground_y_of, buildings):
     """A docked bridge at each gate with a parked aircraft, a parked-back one at the others."""
@@ -555,7 +561,7 @@ def jet_bridges(concourses, ground_y_of, buildings):
         stands.append((r[0], at, normal))
     planes = {name: aircraft_plan(at, -normal) for name, at, normal in stands}
     walls = buildings.buffer(0.3)
-    taken, built, missed = [], 0, []
+    taken, built, missed, table = [], 0, [], []
     for name, at, normal in sorted(stands, key=lambda s: s[0] not in parked):
         shape = min(concourses, key=lambda c: c.exterior.distance(Point(at)))
         floor, fwd = ground_y_of(shape), -normal
@@ -564,15 +570,20 @@ def jet_bridges(concourses, ground_y_of, buildings):
         door = at - fwd * (NOSE_GAP + 5.0) + left * 1.9
         others = [planes[n] for n in planes if n in parked and n != name]
         choice = None
-        for reach, out, hand in [(x, y, h) for h in (1.0, -1.0) for y in (4.0, 6.5, 2.8, 9.0, 11.5)
-                                 for x in (15.0, 12.0, 18.0, 10.0, 21.0, 8.0, 6.0, 24.0, 28.0)]:
+        for reach, out, hand, turn in [(x, y, h, d) for h in (1.0, -1.0) for y in (4.0, 6.5, 2.8, 9.0, 11.5)
+                                       for x in (18.0, 16.0, 20.0, 14.0, 12.0, 22.0, 10.0, 8.0, 6.0, 24.0, 28.0)
+                                       for d in ((0,) if docked else (18, 0, 36, -18))]:
             if docked and hand < 0:
                 continue
             hub = at + left * reach * hand + normal * out
             if docked:
                 end = door + left * 3.3
             else:
-                end = at + left * max(reach - 9.0, 7.0) * hand + normal * (out + 7.0)
+                # parked back: drawn in, and swung a little towards the stand
+                a = np.radians(turn)
+                end = hub + (normal * np.cos(a) - left * hand * np.sin(a)) * SHORTEST
+            if not SHORTEST - 0.01 <= np.linalg.norm(end - hub) <= LONGEST:
+                continue
             anchor = np.array(shape.exterior.interpolate(shape.exterior.project(Point(hub))).coords[0])
             if np.linalg.norm(anchor - hub) > 22.0 or shape.contains(Point(hub)):
                 continue
@@ -589,101 +600,27 @@ def jet_bridges(concourses, ground_y_of, buildings):
             continue
         hub, end, anchor, path = choice
         taken.append(path)
-        bridge(node("gates"), anchor, hub, end, floor, float(ground(end)[0]), (door, left) if docked else None, fwd)
+        facing = -left if docked else unit(end - hub)
+        apron, low = float(ground(end)[0]), float(ground(hub)[0])
+        deck = floor + DECK
+        table.append([name, *anchor, deck, *hub, deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0), low, *end,
+                      apron + (SILL if docked else AWAY_SILL), apron, np.degrees(np.arctan2(*facing)) % 360, int(docked)])
         built += 1
     if missed:
         say("no room for a bridge at gates", " ".join(missed))
+    with open(f"{REPO}/assets/buildings/bridges.tsv", "w") as file:
+        file.write("# The jet bridges: where each leaves the wall, its round joint, the middle its cab turns on and the way the cab looks. "
+                   "Made by build_buildings.py; do not edit.\n")
+        file.write("gate\twall_east [m]\twall_north [m]\twall_floor [m]\thub_east [m]\thub_north [m]\thub_floor [m]\thub_ground [m]\t"
+                   "cab_east [m]\tcab_north [m]\tcab_floor [m]\tcab_ground [m]\tcab_heading [deg]\tdocked\n")
+        for r in sorted(table):
+            file.write("\t".join([r[0]] + [f"{x:.3f}" for x in r[1:-1]] + [str(r[-1])]) + "\n")
     with open(f"{REPO}/assets/buildings/stands.tsv", "w") as file:
         file.write("# Where aircraft park nose-in: a point on the wall and the direction the nose points. Made by build_buildings.py; do not edit.\n")
         file.write("gate\teast [m]\tnorth [m]\theading [deg]\n")
         for name, at, normal in stands:
             file.write(f"{name}\t{at[0]:.2f}\t{at[1]:.2f}\t{np.degrees(np.arctan2(-normal[0], -normal[1])) % 360:.1f}\n")
     return built, len(stands)
-
-
-def bridge(here, anchor, hub, end, floor, apron, dock, fwd):
-    """Rotunda at the wall, telescoping boxes down to the cab, the driven leg and the service stairs under and beside the outer box."""
-    metal = here["metal"]
-    white, grey, dark = (0.82, 0.83, 0.82), (0.55, 0.57, 0.60), (0.14, 0.15, 0.16)
-    deck = floor + 4.4
-    # fixed walkway from the wall and the round rotunda on its column
-    back = unit(anchor - hub)
-    cuboid(metal, (anchor + hub) / 2, back, np.linalg.norm(anchor - hub) + 0.4, 2.5, deck, deck + 2.8, white, rib=0.7)
-    tube(metal, (*hub, apron - 0.3), (*hub, deck), 0.55, 0.55, 10, grey)
-    tube(metal, (*hub, deck - 0.15), (*hub, deck + 3.1), 2.15, 2.15, 16, white)
-    tube(metal, (*hub, deck + 1.3), (*hub, deck + 2.2), 2.18, 2.18, 16, (0.10, 0.16, 0.22), GLASS, caps=False)
-    tube(metal, (*hub, deck + 3.1), (*hub, deck + 3.35), 2.3, 2.3, 16, grey)
-    way = unit(end - hub)
-    side = np.array([-way[1], way[0]])
-    sill = apron + 2.65 if dock else apron + 2.9
-    first, last = 1.9, float(np.linalg.norm(end - hub))
-    slope = lambda s: deck + (sill - deck) * min(max((s - first) / (last - first), 0.0), 1.0)  # noqa: E731
-    count = 3 if last - first > 17.0 else 2
-    step = (last - first) / count
-    for k in range(count):
-        s0, s1 = first + step * k - (0.6 if k else 0.0), first + step * (k + 1)
-        width, height, tone = 2.55 + 0.22 * k, 2.6 + 0.14 * k, (white, (0.70, 0.72, 0.73), white)[k]
-        y = slope(s0) - 0.04 * k
-        rise = slope(s1) - slope(s0)
-        middle = hub + way * (s0 + s1) / 2
-        cuboid(metal, middle, way, s1 - s0, width, y, y + height, tone, rib=0.5, lift=rise)
-        cuboid(metal, middle, way, s1 - s0, width + 0.1, y - 0.14, y + 0.12, dark, lift=rise)
-        cuboid(metal, middle, way, s1 - s0, width + 0.08, y + height - 0.1, y + height + 0.06, grey, lift=rise)
-        if k:
-            cuboid(metal, hub + way * s0, way, 0.22, width + 0.2, slope(s0) - 0.2, slope(s0) + height + 0.1, grey)
-    outer = 2.55 + 0.22 * (count - 1)
-    # the cab: a round joint, then the box turned square to the fuselage
-    tube(metal, (*end, sill - 0.2), (*end, sill + 3.0), 1.75, 1.75, 14, white)
-    tube(metal, (*end, sill + 3.0), (*end, sill + 3.2), 1.85, 1.85, 14, grey)
-    if dock:
-        door, left = dock
-        axis = -left
-        cab = door + left * 2.05
-    else:
-        axis = way
-        cab = end + way * 1.5
-    cuboid(metal, cab, axis, 2.9, 3.3, sill - 0.14, sill + 2.85, white)
-    cuboid(metal, cab, axis, 2.95, 3.36, sill + 1.25, sill + 2.2, (0.09, 0.14, 0.19), GLASS, bottom=False)
-    cuboid(metal, cab, axis, 3.05, 3.45, sill + 2.85, sill + 3.05, grey)
-    nose = cab + axis * 1.73
-    # folding hood: ribbed rubber round the door, touching the skin
-    for k in (-1, 1):
-        across = np.array([-axis[1], axis[0]])
-        cuboid(metal, nose + across * k * 1.2, axis, 0.62, 0.35, sill - 0.05, sill + 2.45, (0.07, 0.07, 0.08), RUBBER, rib=0.15)
-    cuboid(metal, nose, axis, 0.62, 2.75, sill + 2.2, sill + 2.55, (0.07, 0.07, 0.08), RUBBER, rib=0.15)
-    cuboid(metal, nose - axis * 0.1, axis, 0.7, 2.5, sill - 0.14, sill, dark)
-    # driven leg: two columns clamped to the outer box, a crossbeam and a wheel on each side
-    s = last - max(step * 0.45, 3.2)
-    leg = hub + way * s
-    for k in (-1, 1):
-        col = leg + side * k * (outer / 2 + 0.16)
-        cuboid(metal, col, way, 0.42, 0.3, apron + 0.8, slope(s) + 1.6, (0.66, 0.68, 0.70))
-        wheel = leg + side * k * (outer / 2 - 0.1)
-        tube(metal, (*(wheel - side * 0.26), apron + 0.55), (*(wheel + side * 0.26), apron + 0.55), 0.55, 0.55, 12, dark, RUBBER)
-        tube(metal, (*(wheel - side * 0.28), apron + 0.55), (*(wheel + side * 0.28), apron + 0.55), 0.22, 0.22, 8, grey)
-    cuboid(metal, leg, side, outer + 0.62, 0.55, apron + 0.95, apron + 1.35, (0.72, 0.58, 0.10))
-    cuboid(metal, leg, side, outer + 0.62, 0.35, slope(s) - 0.42, slope(s) - 0.12, grey)
-    # service stairs: a landing at the outer box's end, on the side towards the building, and one flight down
-    hand = 1.0 if np.dot(side, fwd) > 0 else -1.0
-    off = side * hand * (outer / 2 + 0.55)
-    top_s = last - 2.0
-    high = slope(top_s)
-    cuboid(metal, hub + way * top_s + off, way, 1.2, 1.1, high - 0.12, high, grey)
-    cuboid(metal, hub + way * top_s + off + side * hand * 0.55, way, 1.2, 0.06, high + 0.95, high + 1.05, (0.72, 0.58, 0.10))
-    run, rise = (high - apron) * 1.25, high - apron
-    steps = max(int(rise / 0.22), 4)
-    for k in range(steps):
-        p = hub + way * (top_s - 0.6 - run * (k + 0.5) / steps) + off
-        y = high - rise * (k + 1) / steps
-        cuboid(metal, p, way, run / steps + 0.04, 0.9, y, y + 0.06, grey)
-    foot = hub + way * (top_s - 0.6 - run) + off
-    for k in (-1, 1):
-        a, b = foot + side * k * 0.47, hub + way * (top_s - 0.6) + off + side * k * 0.47
-        tube(metal, (*a, apron + 0.05), (*b, high - 0.1), 0.07, 0.07, 4, dark)
-        tube(metal, (*a, apron + 1.05), (*b, high + 1.0), 0.035, 0.035, 4, (0.72, 0.58, 0.10))
-        for t in (0.0, 0.5, 1.0):
-            p = a + (b - a) * t
-            tube(metal, (*p, apron + rise * t), (*p, apron + rise * t + 1.05), 0.03, 0.03, 4, (0.72, 0.58, 0.10))
 
 
 def light_masts(terminal_shapes):

@@ -36,18 +36,18 @@ def wheel(m, where, radius, width, rim=0.56, side=1, paint=WHITE, kind="coat", n
     face = [(h, w * 0.70), (h + 0.008, w * 0.80, 0.003), (h - 0.006, w * 0.84, 0.003), (h * 0.93, w * 0.62, 0.012), (h * 0.86, deep, 0.02),
             (h * 0.62, deep + 0.012, 0.03), (h * 0.40, deep + 0.012, 0.01), (h * 0.36, deep + 0.05, 0.006), (h * 0.30, deep + 0.062, 0.006),
             (0.0, deep + 0.064)]
-    back = [(0.0, -w * 0.5), (h * 0.8, -w * 0.5), (h * 0.95, -w * 0.72), (h, -w * 0.72)]
+    back = [(0, -w * 0.30), (h * 0.55, -w * 0.38), (h * 0.9, -w * 0.62), (h + 0.008, -w * 0.72)]
     turn = at(turn=(0, 90 * side, 0))
     places = [at(*p) @ turn for p in copies] if copies else [at(*where) @ turn]
     m.add(tyre, "rubber", BLACK, copies=places)
-    m.add(turned(face, sides), kind, paint, copies=places)
-    m.add(turned(back[::-1], 16), "dark", SOOT, copies=places, density=0.3)
+    m.add(turned(face, sides, looks=1), kind, paint, copies=places)
+    m.add(turned(back, 20, looks=-1), "coat", (0.09, 0.09, 0.10), copies=places, density=0.3)
     if nuts:
         nut = turned([(0, 0.016), (0.009, 0.016), (0.0115, 0.012), (0.0115, 0)], 6)
         ring = [moved(nut, at(math.cos(t) * h * 0.50, math.sin(t) * h * 0.50, deep + 0.012)) for t in [k * math.tau / nuts for k in range(nuts)]]
         m.add(merged(*ring), "steel", STEEL, copies=places, density=0.4)
     if holes:
-        hole = turned([(h * 0.10, 0.002), (h * 0.085, -0.004), (0, -0.004)][::-1], 10)
+        hole = turned([(h * 0.10, 0.002), (h * 0.085, -0.004), (0, -0.004)], 10, looks=1)
         ring = [moved(hole, at(math.cos(t) * h * 0.74, math.sin(t) * h * 0.74, deep + 0.0095)) for t in [k * math.tau / holes for k in range(holes)]]
         m.add(merged(*ring), "dark", SOOT, copies=places, density=0.4)
 
@@ -194,16 +194,13 @@ def arch(y, z, radius, start, stop, step=10.0):
 
 def side(shape, x0, x1):
     """A side view (y, z) made solid between two x."""
+    return seen(min(x0, x1))
+
+
+def seen(x):
+    """The place of a slab whose outline is a side view (y, z), starting at this x and growing to the right."""
     # the outline's x and y become the model's y and z
-    turn = bench.Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
-    return at(min(x0, x1), 0, 0) @ turn
-
-
-def wheel_back(m, where, radius, width, rim=0.56, side=1, color=(0.09, 0.09, 0.10)):
-    """The inner face of a `wheel` with the same numbers, for wheels that can be seen from behind: without it one looks through the rim."""
-    h, w = radius * rim, width / 2
-    dish = turned([(0, -w * 0.30), (h * 0.55, -w * 0.38), (h * 0.9, -w * 0.62), (h + 0.008, -w * 0.72)], 20)
-    m.add(dish, "coat", color, at(*where) @ at(turn=(0, 90 * side, 0)), density=0.3)
+    return at(x, 0, 0) @ bench.Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
 
 __all__ = [n for n in dir() if not n.startswith("_")]
