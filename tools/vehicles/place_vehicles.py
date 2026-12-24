@@ -161,6 +161,7 @@ def rectangle(angle, length, width):
 STEP = 6
 ANGLES = np.radians(np.arange(0, 180, STEP))
 SHADOW = 3  # cells
+STEEP = 0.10  # metres up per metre, more than any yard here
 
 
 def car_axes(mask):
@@ -480,6 +481,13 @@ def block_cars(job):
     return out
 
 
+def slope(spot):
+    """How steep the ground is where a car would stand. Rocks and banks pass for cars in the scan, but nobody parks there."""
+    east, north = spot
+    west_, east_, south_, north_ = ground([(east - 2.4, north), (east + 2.4, north), (east, north - 2.4), (east, north + 2.4)])
+    return float(np.hypot(east_ - west_, north_ - south_) / 4.8)
+
+
 def in_blocks(mask, heights, west, north, rng, dark=None, colour=None):
     """Finds the cars of a large map piece by piece."""
     side, margin = 480, 40
@@ -494,6 +502,8 @@ def in_blocks(mask, heights, west, north, rng, dark=None, colour=None):
     with multiprocessing.get_context("fork").Pool(4) as pool:
         for column, row, angle, high in (car for found in pool.imap(block_cars, jobs, 4) for car in found):
             spot = west + (column + 0.5) * CELL, north - (row + 0.5) * CELL
+            if slope(spot) > STEEP:
+                continue
             kind = car_kind(high, rng) if colour is None else mixed_kind(rng)
             heading = np.degrees(angle) + (180 if rng.random() < 0.3 else 0) + rng.normal(0, 1.2)
             place(kind, *spot, heading, winter(rng) if colour is None else colour(*spot, rng))
