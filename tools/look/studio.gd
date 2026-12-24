@@ -3,6 +3,7 @@ extends Node3D
 ## Arguments after --: out=FOLDER what=plane eyes=NAME:X,Y,Z,X,Y,Z,LENS;... (where the camera stands, what it looks at, degrees)
 ## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE;...
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
+## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z and the wall is at z 0, so the bridge is at -x.
 ## For a plane: up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
 
 const FLOOR: Color = Color(0.42, 0.41, 0.39)
@@ -12,11 +13,18 @@ var _options: Dictionary[String, String] = {
 	"up": "0", "pitch": "0", "bend": "0,0", "nod": "0,0", "fan": "0.2", "flaps": "0", "gear": "1", "apu": "0",
 }
 
+## East, north and heading in degrees of the gate on show.
+var _stand: PackedFloat64Array = [0.0, 0.0, 0.0]
+
 
 func _ready() -> void:
 	for argument: String in OS.get_cmdline_user_args():
 		var cut: int = argument.find("=")
 		_options[argument.left(cut)] = argument.substr(cut + 1)
+	if _options["what"] == "gate":
+		_stand = _find_stand(_options["gate"])
+		# the sun stands where it does at the real gate
+		_options["sun"] = str(fposmod(float(_options["sun"]) - _stand[2], 360.0))
 	var daylight: Daylight = Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), true)
 	add_child(daylight)
 	if _options.has("quick"):
@@ -34,7 +42,13 @@ func _ready() -> void:
 	var floor_: MeshInstance3D = MeshInstance3D.new()
 	floor_.mesh = floor_mesh
 	add_child(floor_)
-	add_child(_kit() if _options["what"] == "kit" else _subject())
+	match _options["what"]:
+		"kit":
+			add_child(_kit())
+		"gate":
+			add_child(_gate())
+		_:
+			add_child(_subject())
 	if _options.has("haze"):
 		for haze: Node in find_children("haze_*", "", true, false):
 			((haze as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", float(_options["haze"]))
@@ -77,6 +91,46 @@ func _kit() -> Node3D:
 	return all
 
 
+func _find_stand(gate: String) -> PackedFloat64Array:
+	var columns: Array[Tables.Column] = [
+		Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0),
+		Tables.number("heading", "deg", 0.0, 360.0),
+	]
+	var errors: PackedStringArray = []
+	for row: Dictionary in Tables.load_table(FlightsView.STANDS, columns, errors):
+		if str(row["gate"]) == gate:
+			return PackedFloat64Array([float(row["east"]), float(row["north"]), float(row["heading"])])
+	push_error("no gate " + gate)
+	return _stand
+
+
+func _gate() -> Node3D:
+	var all: Node3D = Node3D.new()
+	all.add_child(_subject())
+	var bridges: JetBridgeView = JetBridgeView.new()
+	for bridge: Node in bridges.get_children():
+		if bridge.name != "Bridge" + _options["gate"]:
+			bridges.remove_child(bridge)
+			bridge.free()
+	# the wheels of the bridge stand on the ground
+	var bridge: Node3D = bridges.get_child(0) as Node3D
+	var wheels: MultiMesh = (bridge.get_node("bridge_carriage") as MultiMeshInstance3D).multimesh
+	var ground: float = bridge.position.y + wheels.get_instance_transform(0).origin.y
+	var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(_stand[2])), Vector3(_stand[0], ground, -_stand[1]))
+	bridges.transform = place.affine_inverse()
+	all.add_child(bridges)
+	var wall: MeshInstance3D = MeshInstance3D.new()
+	var box: BoxMesh = BoxMesh.new()
+	box.size = Vector3(80.0, 10.0, 0.4)
+	var paint: StandardMaterial3D = StandardMaterial3D.new()
+	paint.albedo_color = Color(0.62, 0.60, 0.56)
+	box.material = paint
+	wall.mesh = box
+	wall.position = Vector3(0.0, 5.0, -0.2)
+	all.add_child(wall)
+	return all
+
+
 func _subject() -> Node3D:
 	var plane: AircraftView = AircraftView.create("res://assets/aircraft/" + (_options["type"] if _options.has("type") else "b738"))
 	var errors: PackedStringArray = []
@@ -84,6 +138,8 @@ func _subject() -> Node3D:
 	var state: AircraftState = AircraftState.new()
 	var up: float = float(_options["up"])
 	state.height = type.cg_height + up
+	if _options["what"] == "gate":
+		state.north = -FlightsView.STAND_DEPTH
 	state.face(0.0, deg_to_rad(float(_options["pitch"])) + (type.parked_pitch if up == 0.0 else 0.0))
 	state.gear = float(_options["gear"])
 	state.flaps = float(_options["flaps"])

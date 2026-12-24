@@ -165,6 +165,7 @@ SHEET |= {
     "hydraulic": (_text(200, 60, ["HYDRAULIC OIL"], INK, YELLOW, INK, False), 1),
     "arrow": (_text(120, 60, ["LIFT >"], INK, NONE, None, False), 1),
     "keep_back": (_text(420, 110, ["CAUTION", "FREQUENT STOPS"], INK, YELLOW, INK), 1),
+    "staff_only": (_headed(260, 170, "RESTRICTED", ["AUTHORIZED", "PERSONNEL ONLY"], (178, 24, 28, 255)), 1),
 }
 
 

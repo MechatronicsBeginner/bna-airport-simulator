@@ -21,15 +21,23 @@ const TUNNEL_OPENING: float = 32.0
 const CARRIAGE_BACK: float = 3.3
 const LANDING_AT: float = 4.7
 const STAIR_WHEEL: float = 0.13
+## The white plates on both sides of the cab that carry the gate's name: their middles, and how high the letters are.
+const PLATE: Vector3 = Vector3(1.735, 0.53, -1.55)
+const LETTER: float = 0.44
+const INK: Color = Color(0.02, 0.05, 0.14)
 const REACH: float = 2500.0
+const SIGN_REACH: float = 300.0
 
 var _models: KitModels
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
+var _ink: StandardMaterial3D = StandardMaterial3D.new()
 
 
 func _init(models: KitModels = null) -> void:
 	name = "JetBridges"
 	_models = models if models != null else KitModels.new()
+	_ink.albedo_color = INK
+	_ink.roughness = 0.6
 	var columns: Array[Tables.Column] = [Tables.text("gate")]
 	for part: String in ["wall_east", "wall_north", "wall_floor", "hub_east", "hub_north", "hub_floor", "hub_ground", "cab_east", "cab_north",
 			"cab_floor", "cab_ground"]:
@@ -84,7 +92,10 @@ func _add(row: Dictionary) -> void:
 	var lift: Vector3 = stop - way * (CARRIAGE_BACK - CAB)
 	_part(gate, "bridge_lift", [Transform3D(level, lift)], paint)
 	_part(gate, "bridge_carriage", [Transform3D(level, Vector3(lift.x, cab_ground, lift.z))], paint)
-	_part(gate, "bridge_cab", [Transform3D(Basis(Vector3.UP, -deg_to_rad(float(row["cab_heading"]))), cab)], paint)
+	var turn: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(float(row["cab_heading"]))), cab)
+	_part(gate, "bridge_cab", [turn], paint)
+	for side: float in [-1.0, 1.0]:
+		_sign(gate, str(row["gate"]), turn * Transform3D(Basis(Vector3.UP, side * PI / 2.0), PLATE * Vector3(side, 1.0, 1.0)))
 	_stairs(gate, stop - way * (LANDING_AT - CAB), slope, level, cab_ground, paint)
 
 
@@ -130,6 +141,23 @@ func _stairs(gate: Node3D, at: Vector3, slope: Basis, level: Basis, ground: floa
 	# the flight has a fixed length and leans until its wheels stand on the ground
 	var lean: float = asin(clampf((top.y - ground - STAIR_WHEEL) / STAIRS, 0.0, 0.95))
 	_part(gate, "bridge_stairs", [Transform3D(level * Basis(Vector3.RIGHT, lean), top)], paint)
+
+
+## The gate's name in flat letters, looking along the place's z.
+func _sign(gate: Node3D, text: String, place: Transform3D) -> void:
+	var letters: TextMesh = TextMesh.new()
+	letters.text = text
+	letters.font_size = 96
+	letters.pixel_size = LETTER / 70.0
+	letters.depth = 0.004
+	letters.curve_step = 2.0
+	letters.material = _ink
+	var drawing: MeshInstance3D = MeshInstance3D.new()
+	drawing.mesh = letters
+	drawing.transform = place
+	drawing.visibility_range_end = SIGN_REACH
+	drawing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gate.add_child(drawing)
 
 
 func _part(gate: Node3D, model: String, places: Array[Transform3D], paint: Color) -> void:

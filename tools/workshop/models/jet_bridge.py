@@ -258,9 +258,9 @@ def unit_under(m, long, half):
         m.label("voltage", (s * 0.9695, y0 + 1.2, z1 - 0.42), (s, 0, 0), 0.20)
     for y in (y0 + 0.70, y1 - 0.70):
         fan(m, (0.0, y, z0 - 0.10), (0, 0, -1), 0.42)
-    # the hose's outlet, with yellow hose folded in its basket
-    m.add(turned([(0.20, 0.0), (0.21, 0.02), (0.19, 0.03), (0.19, 0.22), (0.17, 0.22)], 24), "zinc", ZINC, facing((-0.55, y1, z0 + 0.45), (0, 1, 0)))
-    coil(m, (-0.55, y1 + 0.20, z0 + 0.45), 0.175)
+    # the hose's outlet, with the yellow hose hung up behind it
+    m.add(turned([(0.20, 0.0), (0.21, 0.02), (0.19, 0.03), (0.19, 0.22), (0.17, 0.22)], 24), "zinc", ZINC, facing((-0.55, y0, z0 + 0.45), (0, -1, 0)))
+    coil(m, (-0.55, y0 - 0.20, z0 + 0.45), 0.175)
     m.box("coat", (0.62, 0.64, 0.66), -0.42, 0.42, 5.85, 6.65, -1.20, -0.34, 0.015, 2)
     mesh_grille(m, (0.0, 6.652, -0.80), (0, 1, 0), 0.60, 0.40)
     m.label("hz400", (0.4215, 6.25, -0.55), (1, 0, 0), 0.40)
@@ -284,10 +284,13 @@ def fan(m, where, way, radius):
 
 
 def coil(m, where, radius):
-    """Folded yellow air hose: tight ribs along a drooping line."""
+    """Yellow air hose hung up in a loop under the tunnel, with a strap at its loose end."""
     x, y, z = where
-    line = bench._bends([(x, y, z), (x, y + 0.45, z - 0.02, 0.25), (x + 0.12, y + 0.72, z - 0.52, 0.22), (x + 0.55, y + 0.62, z - 0.86, 0.25), (x + 1.05, y + 0.35, z - 0.90)], step=9)
+    line = bench._bends([(x, y, z), (x, y - 0.45, z - 0.02, 0.30), (x, y - 1.15, z - 0.36, 0.45), (x, y - 1.90, z - 0.12, 0.35), (x, y - 2.02, z + 0.62)], step=9)
     m.add(hose(line, radius), "cloth", (0.93, 0.62, 0.05), density=0.8)
+    m.add(turned([(radius - 0.02, 0.0), (radius + 0.015, 0.01), (radius + 0.015, 0.12), (radius - 0.02, 0.13)], 20), "zinc", ZINC, at(x, y - 2.02, z + 0.58))
+    m.box("vinyl", BLACK, x - radius - 0.012, x + radius + 0.012, y - 2.02 - radius - 0.012, y - 2.02 + radius + 0.012, z + 0.42, z + 0.47, 0.01, density=0.5)
+    m.pipe("steel", STEEL, [(x, y - 2.02, z + 0.70), (x, y - 2.02, z + 0.95)], 0.012, 6)
 
 
 def hose(line, radius, pitch=0.055, sides=18, depth=0.10):
@@ -412,6 +415,8 @@ def cab():
     # corner posts, sills and heads around the windows
     y0, y1 = 0.80, CAB_FRONT
     for s in (-1, 1):
+        # closes the gap between the curtain's end and the corner post
+        m.box("coat", FRAME, s * 1.44, s * 1.66, 0.72, 0.80, 0.0, high - 0.10, 0.004)
         for y in (y0, y1 - 0.06):
             m.box("paint", SKIN, s * half, s * (half - 0.10), y - 0.05, y + 0.06, 0.0, high, 0.012)
         wall = rectangle(y0, 0.0, y1, high)
@@ -543,8 +548,7 @@ def landing():
     m.box("plastic", (0.10, 0.10, 0.11), 0.0, 0.045, 0.56, 0.66, 1.10, 1.30, 0.008)
     m.box("coat", (0.74, 0.75, 0.75), 0.0, 0.62, -0.60, 0.60, 2.28, 2.32, 0.008)
     lamp(m, (0.30, 0.0, 2.28), (0, 0, -1), 0.26, 0.12, up=(0, 1, 0))
-    m.label("no_step", (0.0395, 0.0, 0.62), (1, 0, 0), 0.22)
-    m.label("unit_white", (0.0395, 0.0, 1.98), (1, 0, 0), 0.01)
+    m.label("staff_only", (0.0395, 0.0, 0.86), (1, 0, 0), 0.34)
     return m
 
 
