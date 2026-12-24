@@ -25,6 +25,16 @@ MIN_AREA: float = 1.0
 PROJECTION: str = "+proj=aeqd +lat_0=36.1244753 +lon_0=-86.6781806 +datum=WGS84 +units=m"
 SOURCE: str = "Overture Maps 2026-12-16.0, OpenStreetMap contributors, ODbL."
 TO_METRES: Transformer = Transformer.from_crs("EPSG:4326", PROJECTION, always_xy=True)
+# Differences to the airport's own map of December 2026. Concourse A was taken down. The buses to the satellite have had their station on
+# C12 and C13 since October 2023, T6 took the place of B4, B13 is the same stand as B11, and the source's D6 is a stair.
+CLOSED: tuple[str, ...] = ("B4", "B13", "C12", "C13", "D6")
+# Concourse B counts two lower there.
+BNA_NAMES: dict[str, str] = {"B3": "B1", "B5": "B3", "B7": "B5", "B9": "B7", "B6": "B4", "B8": "B6", "B10": "B8", "B12": "B10"}
+# Along the terminal's west wall, and at the extension of concourse D that opened in July 2025. Read from that map, good to about two metres.
+NEW_GATES: list[tuple[str, float, float]] = [
+	("T1", 741.3, 666.7), ("T2", 726.7, 713.8), ("T3", 717.6, 743.0), ("T4", 707.9, 774.4), ("T5", 694.6, 817.2), ("T6", 675.8, 858.6),
+	("D6", 1085.6, 458.2), ("D7", 1087.7, 422.1), ("D8", 1082.5, 389.9), ("D9", 1072.7, 309.9), ("D10", 1062.9, 278.0), ("D11", 1040.0, 237.0),
+]
 CLIP: shapely.Geometry = shapely.box(-CUT, -CUT, CUT, CUT)
 HERE: Path = Path(__file__).resolve().parent
 OUT: Path = HERE.parents[1] / "data" / "airport"
@@ -199,8 +209,8 @@ def write_gates(infra: list[dict[str, Any]]) -> None:
 	nearest = min(c6, key=lambda i: math.hypot(gates[i][1] - 712.0, gates[i][2] - 602.0))
 	print("C6 renamed to C12 at %.1f m from (712, 602)" % math.hypot(gates[nearest][1] - 712.0, gates[nearest][2] - 602.0))
 	gates[nearest] = ("C12", gates[nearest][1], gates[nearest][2])
-	# The buses to the satellite have had their station on these two stands since October 2023.
-	gates = [gate for gate in gates if gate[0] not in ("C12", "C13")]
+	gates = [(BNA_NAMES.get(name, name), x, y) for name, x, y in gates if name[0] != "A" and name not in CLOSED]
+	gates += NEW_GATES
 
 	def order(gate: tuple[str, float, float]) -> tuple[str, int]:
 		return gate[0][0], int(re.sub(r"\D", "", gate[0]) or 0)

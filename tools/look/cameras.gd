@@ -27,7 +27,7 @@ const LENGTH: float = 39.5
 ## Eyes of the tower camera: east, height above the ground and north. The building model has no cab to stand in,
 ## so they are just high enough to see over everything on its roof.
 const TOWER: Vector3 = Vector3(925.0, 73.0, 750.0)
-const PARKED: PackedStringArray = ["A1", "A3", "A5", "B1", "B3", "B5", "B7", "B9", "B11"]
+const PARKED: PackedStringArray = ["T2", "T4", "T6", "B1", "B3", "B5", "B8", "B9", "B11"]
 
 var _options: Dictionary[String, String] = {"sky": "clouds_noon", "sun": "235", "strength": "0.8", "grass": "1"}
 var _shots: Array[Dictionary] = []

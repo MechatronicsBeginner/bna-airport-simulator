@@ -104,12 +104,12 @@ func test_gates_stand_where_aircraft_park() -> void:
 	var errors: PackedStringArray = []
 	var gates: Array[AirportMap.Gate] = AirportMap.load_gates(errors)
 	equal(errors, PackedStringArray(), "errors")
-	equal(gates.size(), 49, "gates")
+	equal(gates.size(), 51, "gates")
 	var names: Dictionary[String, bool] = {}
 	for gate: AirportMap.Gate in gates:
 		check(not names.has(gate.name), "gate %s appears twice" % gate.name)
 		names[gate.name] = true
-		check(gate.name.begins_with(gate.concourse) and gate.concourse in ["A", "B", "C", "D"], "concourse of " + gate.name)
+		check(gate.name.begins_with(gate.concourse) and gate.concourse in ["B", "C", "D", "T"], "concourse of " + gate.name)
 		check(Rect2(450, 60, 650, 1200).has_point(Vector2(gate.east, gate.north)), "gate %s is far from the terminal" % gate.name)
 
 
