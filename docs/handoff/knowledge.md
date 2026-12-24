@@ -67,8 +67,15 @@ blurred cars and tree shadows on parking lots under the northern approach.
   when, `TaxiPlanner` plans a whole trip at once, so nobody can meet head on.
 - The flight module flies approach, landing and takeoff by full physics. It hands an aircraft over at the runway exit and gets it back when it is lined up.
 - South flow uses 20R and 20L, north flow 2L and 2R, all for landings and takeoffs. No flights on 2C and 13/31.
-- 31 gates take flights: B3 B4 B5 B7 B8 B11, T1 T2 T4 T5, C14 C15 C17 C19 C21 C22 C23 C24 C26, satellite C4 C5 C7 C8 C9 C10, D2 D3 D4 D6 D8 D9.
-  There is no room to push back at B1 C1 C2 C3 C20 D1 D11 T6 C11.
+- 30 gates can take flights: B3 B4 B5 B7 B8 B11, T1 T2 T4 T5, C14 C15 C17 C19 C21 C22 C23 C24 C26, satellite C4 C5 C7 C8 C9 C10, D2 D3 D4 D8 D9.
+  `data/ops/airlines.tsv` uses 24 of them. No room to push back at B1 C1 C2 C3 C20 D1 D11 T6 C11, and none for a bridge at D6 beside D4 and D8.
+- Taxiways are one-way (`data/ops/one_ways.tsv`, headings for the south flow, the north flow is the opposite). Going against counts three times as long,
+  lanes between gates twice. Without that rule, aircraft waited up to 45 minutes. After a change to the network or these rules, run
+  `tools/ops/build_taxi.py`, then `tools/ops/save_routes.gd`.
+- Times in `data/ops/rules.tsv` are measured in the real physics with `tools/ops/measure_flights.gd`. Measure again after a change in `flight/`.
+- `tests/ops_days.gd` runs whole days with paper aircraft: `-- days=20 seed=1`. Pass: no touches, no jumps, 0 squeezed.
+- `tools/ground/build_buildings.py` gives every gate with flights a bridge place at the door and one to wait. It reads `airlines.tsv` and `parked.tsv`, so run
+  it again when an airline gets other gates.
 - Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
 - `taxi.json` comes from `tools/ops/build_taxi.py`, `taxi_routes.json` from `tools/ops/save_routes.gd`.
 
