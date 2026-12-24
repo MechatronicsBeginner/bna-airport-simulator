@@ -135,6 +135,8 @@ class Car:
         step = edge - inner
         out += [(edge - step * 0.16, sh + (top - sh) * 0.55), (edge - step * 0.45, top - 0.012), (inner, top)]
         crown = self.s.get("crown", 0.05)
+        if self.s.get("open") and y < self.cab_rear:
+            crown = 0.006
         for t in (0.86, 0.62, 0.36, 0.0):
             # a hood has two soft creases
             out.append((inner * t, top + crown * (1 - t * t) + (0.008 if t == 0.62 and y > self.cab_front else 0.0)))
