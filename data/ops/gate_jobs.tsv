@@ -1,0 +1,24 @@
+# What the crew does around a 737 at its gate, and when. A time from 0 up counts from the moment when the aircraft has stopped at the gate, one
+# below 0 counts back from the moment when it is ready to be pushed back. Vehicles set off at the first time and drive back at the second one.
+# The order follows the turnaround charts in Boeing's 737 planning manual (section 5). The seconds are estimates for a turnaround of 38 to 60 minutes.
+job	begins [s]	ends [s]	what
+chocks	14	-45	Blocks in front of and behind the wheels, before anybody walks under the aircraft
+bridge	32	-175	The jet bridge drives to the door, and back
+power	55	-150	Power from the ground, so that the engines and later the small one in the tail can stop
+cones	60	-225	Cones that keep vehicles away from the wing tips
+front_loader	70	-315	Belt loader at the front hold
+rear_loader	78	-285	Belt loader at the rear hold
+hold_front	100	-330	Door of the front hold
+hold_rear	112	-300	Door of the rear hold
+rear_train	150	-405	Bag carts at the rear loader. They leave before it can drive back
+air	240	-260	Conditioned air from the unit under the bridge
+front_crew	330	-385	Bags go up the front belt
+rear_crew	340	-425	Bags go up the rear belt
+fuel_truck	360	1560	Fuel truck in front of the right wing
+fuel	430	1470	Hose from the truck to the wing
+catering	480	1530	Catering truck at the front galley
+galley_front	545	1455	Door of the front galley
+pilot	560	1080	The walk around the aircraft
+lead	40	-60	Whoever leads the crew watches the nose
+tug	-330	0	The tug drives up to the nose and is hooked on
+push_crew	-190	0	One with a headset, and one at each wing tip

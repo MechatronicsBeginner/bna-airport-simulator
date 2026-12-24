@@ -93,6 +93,8 @@ func start(sim: Sim) -> void:
 			break
 		visit.enter(Visit.Phase.PARKED, sim.now)
 		visit.ready_at = sim.now + int((index + chance.randf()) / count * rules.gate_time_most * SECOND)
+		# it came before the game began, so that its turnaround is already going on
+		visit.since = mini(sim.now, visit.ready_at - int(chance.randf_range(rules.gate_time_least, rules.gate_time_most) * SECOND))
 		plan.park(visit.number, net, net.block_of_stand(visit.gate), sim.now)
 	var first: Visit = _expect(sim)
 	if first != null:

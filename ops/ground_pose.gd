@@ -95,7 +95,7 @@ func _follow(state: AircraftState, type: AircraftType, visit: Visit, time: float
 	var heading: float = path.heading[index] + angle_difference(path.heading[index], path.heading[index + 1]) * share
 	var east: float = lerpf(path.east[index], path.east[index + 1], share)
 	var north: float = lerpf(path.north[index], path.north[index + 1], share)
-	var course: float = atan2(path.east[index + 1] - path.east[index], path.north[index + 1] - path.north[index])
+	var course: float = _course(path, index)
 	if visit.phase == Visit.Phase.TAXI_IN:
 		var left: float = 1.0 - smoothstep(0.0, SETTLES, (time - visit.trip.begin) / 1000.0)
 		if left > 0.0:
@@ -132,6 +132,27 @@ func _follow(state: AircraftState, type: AircraftType, visit: Visit, time: float
 	var beat: float = time / 1000.0 * TAU * SHAKE_RATE
 	state.wing_bend_left += swing * (sin(beat) + 0.6 * sin(beat * 0.61 + visit.number))
 	state.wing_bend_right += swing * (sin(beat * 0.93 + 1.0) + 0.6 * sin(beat * 0.61 + visit.number))
+
+
+## The nose wheel at a moment: east, north and the heading in which it would roll forward.
+func nose_wheel(visit: Visit, time: float) -> Vector3:
+	if visit.phase == Visit.Phase.PARKED:
+		var stand: TaxiNet.Stand = _net.stands[visit.gate]
+		return Vector3(_net.node_east[stand.node], _net.node_north[stand.node], stand.heading)
+	var path: TaxiPath = visit.trip.path
+	var now: PackedFloat64Array = visit.trip.moment(time)
+	var index: int = int(now[0])
+	var course: float = _course(path, index)
+	if index + 2 < path.at.size() and index + 1 != path.pushed:
+		# softly from one short straight piece to the next
+		course += angle_difference(course, _course(path, index + 1)) * now[1]
+	return Vector3(lerpf(path.east[index], path.east[index + 1], now[1]), lerpf(path.north[index], path.north[index + 1], now[1]),
+			course + (PI if index < path.pushed else 0.0))
+
+
+## The direction in which the nose wheel moves on a piece of its path.
+static func _course(path: TaxiPath, index: int) -> float:
+	return atan2(path.east[index + 1] - path.east[index], path.north[index + 1] - path.north[index])
 
 
 ## Puts all three legs on the ground, which is neither level nor flat.

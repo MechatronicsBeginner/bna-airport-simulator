@@ -138,6 +138,7 @@ func show_now(passed: float, delta: float) -> void:
 	var after: Snapshot = replay.after() if replay.active else clock.after
 	var everybody: Array[AircraftState] = stage.everybody(replay.before() if replay.active else clock.before, after, moment)
 	aircraft.show_all(everybody, passed)
+	airport.show_work(stage.works(after, moment), seconds_on_screen())
 	_keep_following()
 	if replay.active:
 		_replay_bar.show_moment()
@@ -337,7 +338,8 @@ func _start_simulation() -> void:
 	sim.add_module(flights)
 	ops = OpsModule.new(flights, errors)
 	sim.add_module(ops)
-	stage = Stage.new(GroundPose.new(ops.net, flights.ground, flights.types))
+	var pose: GroundPose = GroundPose.new(ops.net, flights.ground, flights.types)
+	stage = Stage.new(pose, Turnaround.new(pose, errors))
 	sim.start()
 	clock = PlayClock.new(sim)
 	clock.ticked.connect(tape.add)
