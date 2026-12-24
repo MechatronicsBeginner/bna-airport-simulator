@@ -364,6 +364,7 @@ def roof_gear(m, antenna):
 def truck_wheel(m, where, s, paint=(0.62, 0.64, 0.66), dish=0.07, inner=False):
     """A truck wheel: ten of them stand under one truck, so it spends fewer triangles than the fittings' wheel."""
     r, w, h = WHEEL_R, TYRE / 2, WHEEL_R * 0.57
+    m.turns(at(*where), r, TYRE + (0.0 if inner else 0.20))
     line = [(h, -w * 0.74), (r * 0.80, -w), (r * 0.95, -w * 0.90), (r, -w * 0.70)]
     for c in () if inner else (-0.30, 0.30):
         line += [(r, w * (c - 0.09)), (r - 0.014, w * (c - 0.05)), (r - 0.014, w * (c + 0.05)), (r, w * (c + 0.09))]

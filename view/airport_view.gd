@@ -12,6 +12,7 @@ var _daylight: Daylight
 var _cones: WindConeView
 var _traffic: TrafficView
 var _crews: CrewView
+var _ramp: RampTrafficView
 ## Finished models and people are loaded once and shared by everything that shows them.
 var _kit: KitModels = KitModels.new()
 var _people: PeopleModels = PeopleModels.new()
@@ -36,6 +37,7 @@ func build(with_grass: bool) -> void:
 		["lights and signs", func() -> void: _add_airfield()],
 		["cars and trucks", func() -> void: _add_vehicles()],
 		["people", func() -> void: _crews = CrewView.new(_people, _kit); add_child(_crews)],
+		["ramp traffic", func() -> void: _ramp = RampTrafficView.new(_kit, _people); add_child(_ramp)],
 	]
 	if with_grass:
 		steps.append(["grass", func() -> void: _grass = GrassView.new(_terrain.near_heights, _terrain.near_box); add_child(_grass)])
@@ -68,6 +70,7 @@ func follow(camera: Camera3D, moment: float) -> void:
 	_terrain.follow(camera)
 	_traffic.show_at(moment, camera.global_position)
 	_crews.show_at(moment, camera.global_position)
+	_ramp.show_at(moment, camera.global_position)
 	if _grass != null:
 		_grass.follow(camera, float(_ground.call(camera.position.x, -camera.position.z)))
 

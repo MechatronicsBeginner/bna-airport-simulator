@@ -1,0 +1,42 @@
+# Middle lines of the roads for vehicles on the ramp. They are painted on the ground, and data/airport/ramp_rounds.tsv says who drives on them.
+# ramp runs 26 ft behind the tails of parked aircraft, crossing and satellite are the bus route on the airport's own map, fuel leads to the tank farm.
+# Corners are cut off by arcs of the given radius. Roads that are drawn already (service roads of the map) have painted 0.
+road	east [m]	north [m]	radius [m]	painted
+ramp	722.0	932.1	0	1
+ramp	525.0	1017.2	30	1
+ramp	487.0	988.3	30	1
+ramp	458.0	922.7	28	1
+ramp	486.0	874.6	28	1
+ramp	636.9	810.6	30	1
+ramp	680.0	671.5	25	1
+ramp	640.0	630.0	30	1
+ramp	621.0	566.0	40	1
+ramp	603.5	505.0	40	1
+ramp	605.5	478.0	35	1
+ramp	622.0	441.8	40	1
+ramp	788.0	296.6	35	1
+ramp	862.0	303.0	35	1
+ramp	889.0	345.0	30	1
+ramp	887.5	417.0	28	1
+ramp	797.0	495.8	25	1
+ramp	812.0	556.0	30	1
+ramp	812.0	604.0	22	1
+ramp	868.0	604.0	22	1
+ramp	879.5	564.9	25	1
+ramp	1003.0	457.6	0	1
+crossing	604.0	607.0	0	1
+crossing	506.8	399.3	60	1
+crossing	493.7	384.8	30	1
+crossing	452.0	339.3	0	1
+satellite	493.7	384.8	0	1
+satellite	503.0	362.0	18	1
+satellite	577.9	297.4	60	1
+satellite	704.3	180.2	0	1
+fuel	884.0	342.0	0	1
+fuel	893.0	285.0	40	1
+fuel	921.0	224.0	25	1
+fuel	944.5	205.5	11	1
+fuel	893.0	145.0	15	0
+fuel	891.0	124.0	10	0
+fuel	880.0	118.5	10	0
+fuel	861.0	85.0	0	0

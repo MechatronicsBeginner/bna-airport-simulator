@@ -27,6 +27,7 @@ def build():
 
 def cart(name, loaded):
     m = Model(name, 1024)
+    m.steers = False
     running_gear(m)
     floor(m)
     frame(m)

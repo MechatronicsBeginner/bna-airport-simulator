@@ -39,6 +39,8 @@ def wheel(m, where, radius, width, rim=0.56, side=1, paint=WHITE, kind="coat", n
     back = [(0, -w * 0.30), (h * 0.55, -w * 0.38), (h * 0.9, -w * 0.62), (h + 0.008, -w * 0.72)]
     turn = at(turn=(0, 90 * side, 0))
     places = [at(*p) @ turn for p in copies] if copies else [at(*where) @ turn]
+    for place in places:
+        m.turns(place, r, width)
     m.add(tyre, "rubber", BLACK, copies=places)
     m.add(turned(face, sides, looks=1), kind, paint, copies=places)
     m.add(turned(back, 20, looks=-1), "coat", (0.09, 0.09, 0.10), copies=places, density=0.3)

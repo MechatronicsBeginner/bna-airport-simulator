@@ -1,7 +1,8 @@
 extends Node3D
 ## One thing on a plain floor under the game's sky, for a quick look while it is being made.
 ## Arguments after --: out=FOLDER what=plane eyes=NAME:X,Y,Z,X,Y,Z,LENS;... (where the camera stands, what it looks at, degrees)
-## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE;...
+## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE[,UP];...
+## rolling=METRES,DEGREES turns their wheels that far and steers the front ones to the left
 ## simple=8 draws every model with the detail it has eight times farther away
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
 ## what=people shows people from assets/people: people=NAME:X,Z,HEADING,MOVE,SECONDS;...
@@ -85,8 +86,16 @@ func _kit() -> Node3D:
 	var all: Node3D = Node3D.new()
 	for entry: String in _options["models"].split(";", false):
 		var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")
-		var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(numbers[2])), Vector3(numbers[0], 0.0, numbers[1]))
-		all.add_child(models.copy(entry.get_slice(":", 0), place, Color(numbers[3], numbers[4], numbers[5], numbers[6])))
+		var up: float = numbers[7] if numbers.size() > 7 else 0.0
+		var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(numbers[2])), Vector3(numbers[0], up, numbers[1]))
+		var look: Color = Color(numbers[3], numbers[4], numbers[5], numbers[6])
+		if _options.has("rolling"):
+			var turned: PackedFloat64Array = _options["rolling"].split_floats(",")
+			var vehicle: MeshInstance3D = models.driving(entry.get_slice(":", 0), place, look)
+			vehicle.set_instance_shader_parameter("rolling", Vector2(turned[0], deg_to_rad(turned[1])))
+			all.add_child(vehicle)
+		else:
+			all.add_child(models.copy(entry.get_slice(":", 0), place, look))
 	return all
 
 

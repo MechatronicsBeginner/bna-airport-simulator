@@ -166,21 +166,47 @@ SHEET |= {
     "arrow": (_text(120, 60, ["LIFT >"], INK, NONE, None, False), 1),
     "keep_back": (_text(420, 110, ["CAUTION", "FREQUENT STOPS"], INK, YELLOW, INK), 1),
     "staff_only": (_headed(260, 170, "RESTRICTED", ["AUTHORIZED", "PERSONNEL ONLY"], (178, 24, 28, 255)), 1),
+    "bus_name": (_text(900, 64, ["NASHVILLE INTERNATIONAL AIRPORT"], INK, NONE, None, False), 1),
+    "bus_line": (_text(900, 64, ["CONCOURSE C  <  >  SATELLITE  C4 - C11"], INK, NONE, None, False), 1),
+    "bus_sign": (_text(640, 72, ["SATELLITE  C4-C11"], (255, 150, 20, 255), (6, 6, 7, 255), None, False), 1),
+    "unit_bus": (_numbers("", 2701, 1), 8),
+    "electric": (_text(300, 60, ["100% ELECTRIC"], (18, 105, 62, 255)), 1),
+    "bus_type": (_text(320, 56, ["COBUS 2700S"], INK), 1),
+    "door_hands": (_headed(220, 150, "CAUTION", ["STAND CLEAR", "OF THE DOORS"], YELLOW, INK), 1),
 }
 
 
 def _layout():
+    """Rows from the top. What comes after the last row goes into the room that the rows left free, so nothing before it moves."""
     places, x, y, row = {}, GAP, GAP, 0
+    free = Image.new("L", (SIZE, SIZE), 255)
     for name, ((wide, high, _), _count) in SHEET.items():
         if x + wide + GAP > SIZE:
             x, y, row = GAP, y + row + GAP, 0
-        places[name] = (x, y, wide, high)
-        x, row = x + wide + GAP, max(row, high)
-        if y + row > SIZE:
-            raise ValueError("the label sheet is full")
+        if y + max(row, high) + GAP <= SIZE and not any(n in places for n in LATER):
+            places[name] = (x, y, wide, high)
+            x, row = x + wide + GAP, max(row, high)
+        else:
+            places[name] = (*_gap(free, wide, high), wide, high)
+        left, top = places[name][:2]
+        free.paste(0, (left - GAP, top - GAP, left + wide + GAP, top + high + GAP))
     return places
 
 
+def _gap(free, wide, high):
+    """The first free spot of that size, from the top."""
+    for top in range(GAP, SIZE - high - GAP, 4):
+        left = GAP
+        while left + wide + GAP <= SIZE:
+            box = free.crop((left, top, left + wide, top + high)).point(lambda v: 255 - v).getbbox()
+            if box is None:
+                return left, top
+            left += (box[2] + 3) // 4 * 4
+    raise ValueError("the label sheet is full")
+
+
+# these came when the rows were full
+LATER = ("bus_name",)
 PLACES = _layout()
 
 

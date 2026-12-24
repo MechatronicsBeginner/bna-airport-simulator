@@ -105,7 +105,26 @@ def _work(job):
     return light / RAYS, corner / RAYS, edge / (RAYS // 3), np.where(run < RUN, (1 - run / RUN) * upright, 0.0)
 
 
-def bake(body, others, size, stands=True):
+def _even(value, p, wheels):
+    """Wheels turn, but the shade of the arch around them does not. So a wheel's rings get the same light on all sides, and only small parts
+    such as bolts keep their own shade."""
+    for x, y, z, radius, width in wheels:
+        across, up = p[:, 1] - y, p[:, 2] - z
+        away = np.hypot(across, up)
+        own = np.nonzero((away < radius * 1.01) & (np.abs(p[:, 0] - x) < width * 0.51))[0]
+        turn = np.arctan2(up[own], across[own])
+        ring = (away[own] / 0.02).astype(int) * 1000 + np.floor((p[own, 0] - x) / 0.03).astype(int)
+        order = np.argsort(ring, kind="stable")
+        for few in np.split(order, np.nonzero(np.diff(ring[order]))[0] + 1):
+            if len(few) < 40:
+                continue
+            waves = np.stack([np.ones(len(few))] + [wave(k * turn[few]) for k in (1, 2, 3) for wave in (np.cos, np.sin)], 1)
+            smooth = waves @ np.linalg.lstsq(waves, value[own[few]], rcond=None)[0]
+            value[own[few]] += smooth.mean() - smooth
+    return value
+
+
+def bake(body, others, size, stands=True, wheels=()):
     place, way, seen = spots(body, size)
     points = np.concatenate([body["position"]] + [o["position"] for o in others])
     parts, first = [], 0
@@ -133,6 +152,7 @@ def bake(body, others, size, stands=True):
     dirt = np.clip(corner * 1.5, 0, 1)
     if stands:
         dirt = np.clip(dirt + 0.55 * np.exp(-height / 0.35) * np.clip(1.2 - np.abs(n[:, 2]), 0, 1), 0, 1)
+    light, dirt = _even(light, p, wheels), _even(dirt, p, wheels)
     out = np.zeros((size, size, 4), np.float32)
     for k, channel in enumerate((light, np.clip(edge * 1.8, 0, 1), dirt, run)):
         out[rows, columns, k] = channel
@@ -152,7 +172,9 @@ def main():
     names = sorted({k.split(":")[0] for k in data.files})
     meshes = {n: {k.split(":")[1]: data[k] for k in data.files if k.startswith(n + ":")} for n in names}
     body = meshes.pop("body")
-    picture, used = bake(body, [m for n, m in meshes.items() if n != "label"], size, bool(data["body:stands"]))
+    # daylight comes in through the panes
+    others = [m for n, m in meshes.items() if n not in ("label", "glass")]
+    picture, used = bake(body, others, size, bool(data["body:stands"]), data["body:wheels"])
     Image.fromarray(picture[::-1]).save(sys.argv[2])
     print("wear map", size, "covers", round(float(used) * 100), "%")
 

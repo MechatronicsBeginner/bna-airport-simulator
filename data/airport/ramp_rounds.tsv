@@ -1,0 +1,85 @@
+# The rounds that vehicles drive on the ramp, as closed ways. Made into assets/vehicles/rounds.json by tools/vehicles/plan_traffic.py.
+# Rows with a road follow it on its right-hand lane from the first place to the last one. Rows without lead across the ramp with arcs in the corners.
+# A row with a stop is where front wheels stand still for at least that long; the rest of the round's time is added there. on is the side of the door.
+round	road	east [m]	north [m]	radius [m]	stop [s]	what
+bus		620.0	596.6	0		
+bus		670.7	581.6	0	60	off
+bus		696.1	574.5	12.1		
+bus		703.1	597.8	12.1		
+bus		671.7	606.7	0	60	on
+bus		622.0	621.4	0		
+bus	crossing	594.0	585.6			
+bus	crossing	454.0	341.0			
+bus		447.0	333.5	0		
+bus		434.5	318.5	16		
+bus		430.0	303.0	14		
+bus		446.5	287.7	16		
+bus		554.9	185.4	0	60	off
+bus		574.6	166.8	0	60	on
+bus		678.0	69.5	14		
+bus		714.7	107.4	40		
+bus		729.5	138.0	30		
+bus		729.5	158.0	18		
+bus		713.0	174.5	0		
+bus	satellite	698.0	186.0			
+bus	satellite	505.0	360.0			
+bus	crossing	500.0	391.5			
+bus	crossing	592.0	581.0			
+ring	ramp	997.0	463.0			
+ring	ramp	718.0	934.0			
+ring		735.0	926.5	0		
+ring		749.0	920.5	9		
+ring		752.5	933.5	0	30	bags
+ring		757.0	951.0	9		
+ring		737.0	945.0	10		
+ring		725.0	938.0	0		
+ring	ramp	706.0	939.0			
+ring	ramp	997.0	463.0			
+ring		1012.0	447.5	0		
+ring		1030.0	432.0	10		
+ring		1038.0	441.0	0	30	bags
+ring		1046.0	450.0	10		
+ring		1030.0	464.5	10		
+ring		1012.0	457.0	0		
+satellite	ramp	706.0	939.0			
+satellite	ramp	645.0	635.0			
+satellite	crossing	586.0	568.0			
+satellite	crossing	504.0	395.0			
+satellite	satellite	506.0	359.0			
+satellite	satellite	700.0	184.0			
+satellite		722.0	161.3	0		
+satellite		738.0	146.5	10		
+satellite		755.0	165.0	10		
+satellite		741.0	181.0	10		
+satellite		716.0	177.0	0		
+satellite	satellite	698.0	186.0			
+satellite	satellite	505.0	360.0			
+satellite	crossing	500.0	391.5			
+satellite	crossing	586.0	568.0			
+satellite	ramp	645.0	635.0			
+satellite	ramp	714.0	935.6			
+satellite		727.0	930.0	0		
+satellite		740.0	924.5	8		
+satellite		746.0	942.0	8		
+satellite		728.0	940.5	0		
+fuel	fuel	886.0	330.0			
+fuel	fuel	867.0	95.6			
+fuel		855.0	75.0	0		
+fuel		831.0	36.0	10		
+fuel		838.0	22.0	10		
+fuel		907.0	-45.0	30		
+fuel		950.0	-58.2	0	60	tanks
+fuel		998.0	-73.0	14		
+fuel		1031.0	27.0	14		
+fuel		886.0	76.5	0		
+fuel	fuel	870.0	101.0			
+fuel	fuel	886.0	330.0			
+fuel	ramp	888.7	358.0			
+fuel	ramp	997.0	463.0			
+fuel		1012.0	447.5	0		
+fuel		1030.0	432.0	10		
+fuel		1046.0	450.0	10		
+fuel		1030.0	464.5	10		
+fuel		1012.0	457.0	0		
+fuel	ramp	997.0	463.0			
+fuel	ramp	888.5	369.0			

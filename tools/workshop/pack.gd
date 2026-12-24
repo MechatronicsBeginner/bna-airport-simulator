@@ -26,6 +26,8 @@ func _pack(model: String) -> void:
 		arrays[Mesh.ARRAY_TEX_UV] = file.get_buffer(corners * 2 * FLOAT).to_vector2_array()
 		arrays[Mesh.ARRAY_TEX_UV2] = file.get_buffer(corners * 2 * FLOAT).to_vector2_array()
 		arrays[Mesh.ARRAY_COLOR] = file.get_buffer(corners * 4 * FLOAT).to_color_array()
+		if bool(surface["wheels"]):
+			arrays[Mesh.ARRAY_CUSTOM0] = file.get_buffer(corners * 2 * FLOAT)
 		var lists: Array[PackedInt32Array] = []
 		for count: float in surface["triangles"]:
 			lists.append(file.get_buffer(int(count) * 3 * FLOAT).to_int32_array())
@@ -44,7 +46,10 @@ func _add(mesh: ArrayMesh, arrays: Array, lists: Array[PackedInt32Array], errors
 	for level: int in errors.size():
 		# a surface that vanishes keeps one triangle without size, because Godot takes no empty lists
 		simpler[float(errors[level])] = lists[level + 1] if not lists[level + 1].is_empty() else PackedInt32Array([0, 0, 0])
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], simpler, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	var how: int = Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+	if arrays[Mesh.ARRAY_CUSTOM0] != null:
+		how |= Mesh.ARRAY_CUSTOM_RGBA_HALF << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], simpler, how)
 
 
 ## Joins corners at the same place and makes the lists count the joined ones.

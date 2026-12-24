@@ -444,6 +444,8 @@ class Model:
 
     def __init__(self, name, size=1024):
         self.name, self.size, self.parts = name, size, []
+        # middle, radius and width of every wheel, for models that drive; the front ones steer unless `steers` is taken back
+        self.wheels, self.steers = [], True
         self._frames = [Matrix.Identity(4)]
 
     def frame(self, place):
@@ -458,6 +460,10 @@ class Model:
                 model._frames.pop()
 
         return Frame()
+
+    def turns(self, place, radius, width):
+        """Notes a wheel, so that it can roll in the game."""
+        self.wheels.append((*(self._frames[-1] @ place).translation, radius, width))
 
     def add(self, raw, kind, color=(1, 1, 1), place=None, copies=None, density=1.0, node="body"):
         source = None

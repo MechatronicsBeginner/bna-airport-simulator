@@ -228,9 +228,27 @@ def simpler(d, name):
     return levels
 
 
+def on_wheels(d, lists, notes):
+    """For every corner the middle and radius of the wheel it turns with, or zeros. A negative radius steers."""
+    place, out = d["position"], np.zeros((len(d["position"]), 4), "<f2")
+    piece = pieces(len(place), np.concatenate(lists))
+    middles = [(w["middle"][0], w["middle"][2], -w["middle"][1]) for w in notes["wheels"]]
+    first = min(m[2] for m in middles)
+    for middle, w in zip(middles, notes["wheels"]):
+        inside = np.abs(place[:, 0] - middle[0]) <= w["width"] / 2 + 0.03
+        inside &= np.hypot(place[:, 1] - middle[1], place[:, 2] - middle[2]) <= w["radius"] * 1.01 + 0.004
+        # only what lies inside with all its corners belongs to the wheel
+        mine = inside & (np.bincount(piece, ~inside, piece.max() + 1) == 0)[piece]
+        steers = notes["steers"] and first < 0 and middle[2] < first + 0.01
+        out[mine] = (*middle, -w["radius"] if steers else w["radius"])
+    return out
+
+
 def pack(path, target):
     """Writes one line of JSON and then plain numbers, for pack.gd."""
     head, chunks, said = [], [], []
+    file = path.with_suffix(".wheels.json")
+    notes = json.loads(file.read_text()) if file.exists() else {"wheels": []}
     for name, d in read(path).items():
         full = d["triangles"]
         levels = simpler(d, name)
@@ -241,6 +259,9 @@ def pack(path, target):
         d["color"] = (np.floor(np.clip(d["color"], 0.0, 1.0) * 255.0 + 1e-3) + 0.5) / 255.0
         for key in ("position", "normal", "map", "pattern", "color"):
             chunks.append(d[key].astype("<f4").tobytes())
+        head[-1]["wheels"] = bool(name == "body" and notes["wheels"])
+        if head[-1]["wheels"]:
+            chunks.append(on_wheels(d, lists, notes).tobytes())
         chunks += [t.astype("<i4").tobytes() for t in lists]
         said.append(name + " " + " ".join([str(len(full))] + [f"{len(t)}@{e:g}" for e, t in levels]))
     with open(target, "wb") as file:

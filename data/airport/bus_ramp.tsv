@@ -1,0 +1,7 @@
+# The raised lane at the satellite: middle of the bus lane in front of its south-west wall. A blank height is the ground.
+# Buses drive up at about 7 percent, stop at the height of the concourse floor, and drive down again.
+east [m]	north [m]	height [m]
+503.2	234.1	
+543.2	196.4	-7.60
+588.4	153.9	-7.60
+630.6	114.1	

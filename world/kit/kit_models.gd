@@ -10,6 +10,7 @@ var _label: ShaderMaterial = ShaderMaterial.new()
 var _glass: ShaderMaterial = ShaderMaterial.new()
 var _window: ShaderMaterial = ShaderMaterial.new()
 var _meshes: Dictionary[String, Mesh] = {}
+var _rolling: Dictionary[String, ShaderMaterial] = {}
 var _shade: GroundShade = GroundShade.common()
 
 
@@ -41,6 +42,16 @@ func copy(model: String, place: Transform3D, look: Color, stands: bool = true) -
 	return drawing
 
 
+## One copy of a vehicle that drives. The instance parameter `rolling` turns its wheels: the metres they have rolled, and how far
+## the front ones are turned to the left in radians. Vehicles that stand do without, because a mesh that changes costs more shadow time.
+func driving(model: String, place: Transform3D, look: Color) -> MeshInstance3D:
+	var drawing: MeshInstance3D = copy(model, place, look)
+	for surface: int in drawing.mesh.get_surface_count():
+		if (drawing.mesh as ArrayMesh).surface_get_name(surface) == "body":
+			drawing.set_surface_override_material(surface, _rolling_body(model))
+	return drawing
+
+
 ## Many copies of a small model that stand close together and look the same.
 func cluster(model: String, places: Array[Transform3D], look: Color) -> MultiMeshInstance3D:
 	var many: MultiMesh = MultiMesh.new()
@@ -60,11 +71,7 @@ func mesh(model: String) -> Mesh:
 	if _meshes.has(model):
 		return _meshes[model]
 	var found: ArrayMesh = load(FOLDER + model + ".res") as ArrayMesh
-	var body: ShaderMaterial = ShaderMaterial.new()
-	body.shader = preload("res://world/kit/kit.gdshader")
-	body.set_shader_parameter("wear_map", load(FOLDER + model + "_wear.png"))
-	body.set_shader_parameter("detail", _detail)
-	body.set_shader_parameter("grime", _grime)
+	var body: ShaderMaterial = _body(model, preload("res://world/kit/kit.gdshader"))
 	for surface: int in found.get_surface_count():
 		var material: Material = body
 		match found.surface_get_name(surface):
@@ -77,3 +84,18 @@ func mesh(model: String) -> Mesh:
 		found.surface_set_material(surface, material)
 	_meshes[model] = found
 	return found
+
+
+func _body(model: String, shader: Shader) -> ShaderMaterial:
+	var body: ShaderMaterial = ShaderMaterial.new()
+	body.shader = shader
+	body.set_shader_parameter("wear_map", load(FOLDER + model + "_wear.png"))
+	body.set_shader_parameter("detail", _detail)
+	body.set_shader_parameter("grime", _grime)
+	return body
+
+
+func _rolling_body(model: String) -> ShaderMaterial:
+	if not _rolling.has(model):
+		_rolling[model] = _body(model, preload("res://world/kit/kit_rolling.gdshader"))
+	return _rolling[model]

@@ -51,8 +51,11 @@ func _ready() -> void:
 	add_child(AidView.new(_ground.height_at))
 	add_child(VehicleView.new(kit))
 	add_child(HoseView.new(kit))
-	var crews: CrewView = CrewView.new(PeopleModels.new(), kit)
+	var people: PeopleModels = PeopleModels.new()
+	var crews: CrewView = CrewView.new(people, kit)
 	add_child(crews)
+	var ramp: RampTrafficView = RampTrafficView.new(kit, people)
+	add_child(ramp)
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -168,6 +171,7 @@ func _ready() -> void:
 			camera.look_at_from_position(_on_ground(from), _on_ground(to))
 		terrain.follow(camera)
 		crews.show_at(float(_options["now"]), camera.position)
+		ramp.show_at(float(_options["now"]), camera.position)
 		if grass != null:
 			grass.follow(camera, _ground.height_at(camera.position.x, -camera.position.z))
 		for frame: int in (1 if _options.has("quick") else 3):
@@ -183,6 +187,7 @@ func _ready() -> void:
 			_adjust(daylight, undo)
 		for moment: String in _options.get("moments", "").split(",", false):
 			crews.show_at(float(moment), camera.position)
+			ramp.show_at(float(moment), camera.position)
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [_options["out"], view_name, moment], 0.93)
