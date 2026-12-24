@@ -2,7 +2,7 @@
 
     python -I tools/people/place_people.py REPOSITORY
 
-Run it after tools/vehicles/place_vehicles.py. Writes to assets/people:
+Run it after tools/vehicles/place_vehicles.py and plan_traffic.py: nobody walks through what stands or drives there. Writes to assets/people:
     crew.tsv     one row for each person: who, colours, size. Passengers at the terminal's two roads are in it too
     rounds.tsv   the places each of them goes to one after the other, and what happens there
     belts.tsv    the conveyor belts that loaders put bags on, from the low end to the hold
@@ -13,7 +13,9 @@ import sys
 
 import numpy as np
 from scipy import ndimage
-from shapely.geometry import LineString, Point
+from shapely.affinity import translate
+from shapely.geometry import LineString, Point, Polygon
+from shapely.ops import unary_union
 
 sys.path[:0] = [__file__.rsplit("/", 1)[0], __file__.rsplit("/", 2)[0] + "/terminal"]
 import curbs  # noqa: E402
@@ -35,6 +37,13 @@ HATS = ["15161a", "1c2338", "3a3d42", "4a1a1c"]
 BELTS = {"belt_loader": (0.22, 0.80, 1.73), "belt_loader_front": (0.22, 0.68, 1.36)}
 BELT_HALF = 4.0
 BELT_OF = {"hold_rear": "belt_loader", "hold_front": "belt_loader_front"}
+ROOM = 0.35         # half the width a person needs, m
+TALKING = 1.7       # around one of two who talk, so that the other one has room too, m
+LANE = 1.5          # half the width that a moving vehicle sweeps, m
+FURTHER = np.arange(0.0, 16.0, 0.5)  # how much further from the wall the people at an empty stand go to find room, m
+ASIDE = sorted(np.arange(-2.4, 2.5, 0.3), key=abs)  # how far travellers step aside for a column, m
+AROUND = sorted(((a, b) for a in np.arange(-1.5, 1.6, 0.3) for b in np.arange(-1.5, 1.6, 0.3)), key=lambda aside: np.hypot(*aside))  # and others for a cone
+FREE = ("pilot", "lead", "wing", "talker")  # whose places do not hang on a machine
 
 
 def table(path):
@@ -75,6 +84,36 @@ class Axes:
         return -away @ self.ahead, away @ self.right
 
 
+def way(spots):
+    """The closed way through some places, or the one place where somebody stays."""
+    spots = [tuple(spot[:2]) for spot in spots]
+    return LineString(spots + spots[:1]) if len(set(spots)) > 1 else Point(spots[0])
+
+
+def around_a_plane(axes, steps, off):
+    """The way of somebody at a gate, as wide as they are."""
+    return way([axes.at(float(step["back"]), float(step["side"])) + off for step in steps]).buffer(0.2)
+
+
+def standing(ramp):
+    """The ground that things on the ramp cover. People step over hoses and cables."""
+    sizes = {row["model"]: row for row in table("assets/kit/sizes.tsv")}
+    found = []
+    for row in ramp:
+        if row["vehicle"].endswith(("hose", "cable")):
+            continue
+        own = Axes((float(row["east"]), float(row["north"])), float(row["heading"]))
+        front, back, left, right = (float(sizes[row["vehicle"]][side]) for side in ("front", "back", "left", "right"))
+        found.append(Polygon([own.at(-front, -left), own.at(-front, right), own.at(back, right), own.at(back, -left)]))
+    return unary_union(found)
+
+
+def driven():
+    """The ground that moving vehicles sweep."""
+    rounds = json.load(open(f"{REPO}/assets/vehicles/rounds.json"))["rounds"]
+    return unary_union([LineString(np.array(one["places"]).reshape(-1, 3)[:, :2]).buffer(LANE) for one in rounds.values()])
+
+
 def stands():
     for row in table("assets/buildings/stands.tsv"):
         heading = float(row["heading"])
@@ -96,6 +135,9 @@ def vehicles(axes, everything):
             if row["vehicle"] not in found or near < found[row["vehicle"]][0]:
                 found[row["vehicle"]] = (near, Axes(spot, float(row["heading"]), float(row["height"])))
     return {kind: axes_ for kind, (_, axes_) in found.items()}
+
+
+COLUMNS = unary_union([Point(curbs.place(u, v)).buffer(0.8) for u in curbs.COLUMN_LINES for v in curbs.COLUMN_ROWS])
 
 
 class Travellers:
@@ -143,6 +185,15 @@ class Travellers:
                 self.add(height, [(spot, curbs.KERB, heading, str(rng.choice(self.ALONE)), 0, "-")])
             count -= 1
 
+    @staticmethod
+    def past_columns(door, a, c, kerb):
+        """The places in a door of the lower road and at its kerb, moved aside until no column stands between them."""
+        for aside in ASIDE:
+            line = LineString(curbs.place(np.array([curbs.WALK, curbs.WALK + 1.9, kerb]), np.array([a, a, c]) + aside))
+            if abs(a + aside - door) < 2.2 and not COLUMNS.intersects(line.buffer(ROOM)):
+                return a + aside, c + aside
+        return a, c
+
     def through_a_door(self, height, inside, door, kerb, heading):
         """From the kerb through the door, a while out of sight, and out again."""
         rng = self.rng
@@ -159,7 +210,10 @@ class Travellers:
                 for _ in range(2):
                     if rng.random() < share:
                         a, b, c = v + rng.uniform(-2.1, 2.1), v + rng.uniform(-3.5, 3.5), v + rng.uniform(-2, 2)
-                        self.through_a_door(height, place(curbs.WALK - 3.0, a), place(curbs.WALK + 1.9, a), place(edge - rng.uniform(0.6, 1.2), b if height is curbs.upper else c), self.ROAD)
+                        kerb = edge - rng.uniform(0.6, 1.2)
+                        if height is curbs.lower:
+                            a, c = self.past_columns(v, a, c, kerb)
+                        self.through_a_door(height, place(curbs.WALK - 3.0, a), place(curbs.WALK + 1.9, a), place(kerb, b if height is curbs.upper else c), self.ROAD)
         # along the pavement in front of the doors, there and back
         for lane, (u, v0, v1) in enumerate(((79.6, -8, 60), (81.4, 20, 85), (83.0, -10, 84), (84.8, 5, 70), (86.0, -6, 40), (86.0, 48, 86))):
             by = self.WALKS[lane]
@@ -179,7 +233,7 @@ class Travellers:
                             (stops[1] + 0.2, there, level), (stops[1] + 1.6, there, level), (stops[1] + 1.6, back, level), (stops[1] + 0.2, back, level), (stops[1] - 0.3, back, 0.0),
                             (stops[0] + 0.3, back, 0.0), (stops[0] - 0.2, back, curbs.KERB), (stops[0] - 4, back, curbs.KERB)]
                     self.add(height, [(place(u, w), up, 0, "-", 0, by) for u, w, up in legs])
-        rows = np.arange(-42.0, 112.0, 11.6)
+        rows = curbs.COLUMN_ROWS
         self.waiting(curbs.upper, curbs.FIRST - 2.6, curbs.FIRST - 0.5, -10, 86, 16)
         for u in (curbs.ISLAND + 0.8, curbs.SECOND - 0.8):
             self.waiting(curbs.upper, u - 0.3, u + 0.3, -34, 112, 9)
@@ -217,6 +271,8 @@ def main():
     for row in table("assets/vehicles/doors.tsv"):
         doors.setdefault(row["gate"], set()).add(row["door"])
     parked = {row["gate"]: row["apu"] == "1" for row in table("data/airport/parked.tsv")}
+    things, roads = standing(ramp), driven()
+    both = unary_union([things, roads])
     for gate, axes in stands():
         rng = np.random.default_rng(sum(map(ord, gate)) * 53 + 7)
         state = "idle" if gate not in parked else "leaving" if parked[gate] else "loading"
@@ -226,6 +282,7 @@ def main():
         jackets = rng.choice(JACKETS, 2, replace=False)
         trousers = rng.choice(TROUSERS)
         faces = list(rng.permutation(ALL))
+        offs, out = {}, {}
         for (when, who), steps in jobs.items():
             if when != state:
                 continue
@@ -240,7 +297,22 @@ def main():
                 faces.remove(person)
                 faces.append(person)
             name = f"{gate}:{who}"
-            off = rng.uniform(-1, 1, 2) * float(first["spread"])
+            # the second one of two who talk stands beside the first one, wherever that is
+            off = rng.uniform(-1, 1, 2) * float(first["spread"]) + offs.get("talker_a", 0.0) * (who == "talker_b")
+            offs[who] = off
+            if state == "idle" and who != "talker_b":
+                spots = [axes.at(float(step["back"]), float(step["side"])) + off for step in steps]
+                room = TALKING if job == "talker" else ROOM
+                out[job] = next((far for far in FURTHER if not both.intersects(way([spot - axes.ahead * far for spot in spots]).buffer(room))), None)
+            if out.get(job, 0.0) is None:
+                continue
+            off = off - axes.ahead * out.get(job, 0.0)
+            if job in FREE and state != "idle":
+                line = around_a_plane(axes, steps, off)
+                while job == "pilot" and roads.intersects(line):  # where the ramp road is close, the walk ends before the tail
+                    steps = [step for step in steps if step is not max(steps, key=lambda step: float(step["back"]))]
+                    line = around_a_plane(axes, steps, off)
+                off = off + next((aside for aside in AROUND if not things.intersects(translate(line, *aside))), (0.0, 0.0))
             colour = ORANGE if job == "fueler" else vest
             cut = str(rng.choice(jackets))
             if job == "pilot":
@@ -263,8 +335,13 @@ def main():
                     e, n = loader.at(back, right)
                     ends += [f"{e:.3f}", f"{n:.3f}", f"{loader.height + up:.3f}"]
                 belts.append([name] + ends)
-    crew_there = len(crew)
+    stuck = [name for name, spots in on_foot(rounds).items() if things.buffer(-0.15).union(roads).intersects(way(spots).buffer(0.1))]
+    crew_there, at_gates = len(crew), len(rounds)
     Travellers(crew, rounds).everywhere()
+    stuck += [name for name, spots in on_foot(rounds[at_gates:]).items()
+              if len(spots) > 1 and abs(spots[0][2] - curbs.lower(spots[0][:2])[0]) < 1.5 and COLUMNS.intersects(way(spots).buffer(0.2))]
+    if stuck:
+        sys.exit(f"nothing written, because these walk through something: {', '.join(stuck)}")
     print(crew_there, "at the gates,", len(crew) - crew_there, "in front of the terminal")
     write("crew", "The people who work at the gates, and passengers in front of the terminal", ["who", "person", "top", "bottom", "accent", "hair", "extra", "size", "pace", "ahead [s]"], crew)
     write("rounds", "Where each of them goes and what happens there", ["who", "east [m]", "north [m]", "height [m]", "heading [deg]", "move", "for [s]", "by"],
@@ -272,6 +349,14 @@ def main():
     write("belts", "Conveyor belts from the low end to the hold", ["who", "east [m]", "north [m]", "height [m]", "to east [m]", "to north [m]",
                                                                   "to height [m]"], belts)
     print(len(crew), "people,", len(rounds), "places,", len(belts), "belts")
+
+
+def on_foot(rounds):
+    """The places of everybody who walks on the ground."""
+    found = {}
+    for name, east, north, height, *_ in rounds:
+        found.setdefault(name, []).append((float(east), float(north), float(height)))
+    return {name: spots for name, spots in found.items() if name.startswith("curb") or spots[0][2] < ground(spots[0][:2]) + 0.4}
 
 
 def write(name, about, head, rows):

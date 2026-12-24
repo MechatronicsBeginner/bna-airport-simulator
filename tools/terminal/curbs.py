@@ -39,6 +39,8 @@ KERB = 0.15
 DOORS = tuple(-14.0 + 101.0 / 11 * (k + 0.5) for k in range(11))
 UPPER_CROSSINGS, LOWER_CROSSINGS = (-14.0, 12.0, 38.0, 64.0, 90.0), (10.0, 66.0)
 LOWER_WALK, LOWER_ISLANDS, LOWER_EDGE = 82.5, (91.5, 107.3), 1.9
+# where the columns stand that carry the upper road, along u and along v
+COLUMN_LINES, COLUMN_ROWS = (79.5, 91.5, 107.3, 119.0), np.arange(-42.0, 112.0, 11.6)
 SOUTH_HALL = (((892.0, 673.5), (879.0, 685.0)), ((879.0, 685.0), (868.0, 694.0)), ((868.0, 694.0), (860.4, 703.0)), ((860.4, 703.0), (857.6, 720.6)),
               ((857.6, 720.6), (831.5, 712.6)))
 NORTH_HALL = (((803.4, 865.7), (822.3, 927.7)),)

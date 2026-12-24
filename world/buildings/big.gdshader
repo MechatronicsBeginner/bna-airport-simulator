@@ -143,9 +143,9 @@ void fragment() {
 	} else if (kind == MEMBRANE) {
 		float line = jointed(UV, blur, 0.10, piece);
 		colour *= (0.96 + 0.07 * hash(piece)) * (1.0 - 0.10 * line);
-		// water that stood on the roof leaves rings of dust
-		float pond = smoothstep(0.52, 0.72, broad.r);
-		colour = mix(colour, DUST * 1.6, pond * 0.28 * upward);
+		// water that stood on the roof leaves dust. It shows much less on a dark roof, or the roof looks like camouflage from the air
+		float pond = smoothstep(0.45, 0.80, broad.r);
+		colour = mix(colour, DUST * 1.6, pond * mix(0.05, 0.24, smoothstep(0.04, 0.45, colour.g)) * upward);
 	} else if (kind == CONCRETE || kind == PAVERS) {
 		float line = jointed(UV, blur, kind == PAVERS ? 0.008 : 0.015, piece);
 		colour *= 0.94 + 0.12 * hash(piece + 2.7);

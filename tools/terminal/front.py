@@ -129,8 +129,8 @@ def below(m, deck):
     """Beams, columns and lamps under the departures road."""
     under = lambda e, n: upper(np.stack([e, n], -1)) - SLAB  # noqa: E731
     m.flat(deck, under, "concrete", (0.62, 0.61, 0.58), joints(3.0, 12.0), down=True, turn=TURN, fine=2.5)
-    rows = np.arange(-42.0, 112.0, 11.6)
-    spots = [(u, v) for v in rows for u in (79.5, 91.5, 107.3, 119.0)]
+    rows = curbs.COLUMN_ROWS
+    spots = [(u, v) for v in rows for u in curbs.COLUMN_LINES]
     for v in rows:
         line = LineString(place(np.array([70.0, 125.0]), np.array([v, v]))).intersection(deck.buffer(-0.6))
         for part in getattr(line, "geoms", [line]):
