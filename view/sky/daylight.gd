@@ -54,8 +54,8 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 	environment.fog_light_color = Color(haze.x, haze.y, haze.z).linear_to_srgb()
 	environment.fog_light_energy = 1.0
 	environment.fog_sun_scatter = 0.05
-	# contrast falls to 2% at 56 km, the clear air behind a cold front
-	environment.fog_density = 0.00007
+	# contrast falls to 2% at 78 km, the clear air behind a cold front
+	environment.fog_density = 0.00005
 	environment.fog_sky_affect = 0.0
 	var world: WorldEnvironment = WorldEnvironment.new()
 	world.environment = environment

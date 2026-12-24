@@ -36,6 +36,6 @@ def fetch(tile):
 
 if __name__ == "__main__":
     os.makedirs(f"{FOLDER}/{SHEET['folder']}", exist_ok=True)
-    tiles = [(i, j) for i in range(SHEET["count"]) for j in range(SHEET["count"])]
+    tiles = [(i, j) for i in range(SHEET["count"]) for j in range(*SHEET.get("rows", (0, SHEET["count"])))]
     with ThreadPoolExecutor(8) as pool:
         print(len(tiles), "tiles", sum(pool.map(fetch, tiles)) // 2**20, "MB")

@@ -117,6 +117,8 @@ func _ready() -> void:
 		"parking_north": [Vector3(690, 34, 1590), Vector3(780, 0, 1690), 50.0],
 		"parking_close": [Vector3(1100, 1.7, 1175), Vector3(1130, 1.0, 1195), 60.0],
 		"aviation": [Vector3(330, 60, -960), Vector3(150, 0, -700), 55.0],
+		"pond": [Vector3(165, -4, 700), Vector3(75, -33, 765), 55.0],
+		"lake": [Vector3(1330, -2, -600), Vector3(1560, -30, -330), 60.0],
 	}
 	# from and to as east, metres above the airport's 599 ft and north: these look out beyond the near height map
 	var aloft: Dictionary[String, Array] = {

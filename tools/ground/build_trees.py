@@ -2,16 +2,19 @@
 
 Run: /tmp/venv/bin/python -I build_trees.py GROUND_FOLDER REPOSITORY
 Writes assets/trees/trees.bin, 12 bytes a tree, little-endian: east (float32, m), north (float32, m),
-height (uint8, 0.2 m), kind (uint8, the cell in the tree atlas), tint (uint8), zero (uint8).
-The records are sorted by 500 m tile; assets/trees/tiles.json gives each tile's first record and count.
+height (uint8, 0.2 m), kind (uint8, the cell in the tree atlas), tint (uint8), layer (uint8).
+The records are sorted by 500 m tile and layer; assets/trees/tiles.json gives each tile's first record and count.
 
 Reads the ring's outlines from assets/city/outlines.npz, so run build_city.py first. Beside the ring's buildings, out to
 4,500 m, a record is one tree too.
 
 In the near square a record is one tree. Further out it is a card that stands for a small group, and the
 further from the airport, the wider apart the cards are (TreeView widens them to match, from tiles.json).
+Under the approaches, where aircraft fly low, there are both: single trees for a camera close by (layer 1), and groups
+for one further away (layer 2). Everything else is layer 0 and always drawn.
 """
 import json
+import multiprocessing
 import sys
 from pathlib import Path
 
@@ -22,7 +25,7 @@ from scipy import ndimage
 
 SEED = 615
 TILE = 500.0
-LIMIT = 450_000
+LIMIT = 450_000  # without the single trees under the approaches
 # cells of the tree atlas, in the order of tools/trees/grow.py
 SPREADING, TALL, VASE, ROUND, SYCAMORE, OAK, CEDAR, CEDAR_BROAD, PINE, THICKET, GROUP_A, GROUP_B = range(12)
 # near square: distance between trees as a share of their height, and the least
@@ -32,6 +35,10 @@ RINGS = [(4500.0, 16.0), (6500.0, 29.0), (9500.0, 55.0)]
 ROOM = {"pavement": 6.0, "building": 1.5, "water": 0.0}
 # single trees beside the ring's houses: out to this far, this close to a building, and wider apart than in the near square
 YARD_REACH, YARD_SIDE, YARD_SPREAD = 4500.0, 45.0, 1.5
+# single trees under the approaches: out to this far from the threshold, this far to each side there and at the far end, and
+# how much wider apart than in the near square
+PATH_LONG, PATH_WIDE, PATH_SPREAD = 6500.0, (1000.0, 1400.0), 1.2
+ALWAYS, SINGLE, GROUP = range(3)
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -208,6 +215,46 @@ def yard_trees(ground, land, random, near_box, room):
     return east, north, tall
 
 
+def approaches(repository):
+    """The ground under the last miles before each runway end."""
+    lines = [line.split("\t") for line in (repository / "data" / "airport" / "runways.tsv").read_text().splitlines() if line[0] != "#"]
+    column = {name.split(" [")[0]: k for k, name in enumerate(lines[0])}
+    ends = {row[column["end"]]: np.array([float(row[column["east"]]), float(row[column["north"]])]) for row in lines[1:]}
+    opposite = {row[column["end"]]: row[column["opposite"]] for row in lines[1:]}
+    paths = []
+    for name, start in ends.items():
+        out = start - ends[opposite[name]]
+        out /= np.hypot(*out)
+        side = np.array([out[1], -out[0]])
+        corners = [start + side * PATH_WIDE[0], start + out * PATH_LONG + side * PATH_WIDE[1], start + out * PATH_LONG - side * PATH_WIDE[1], start - side * PATH_WIDE[0]]
+        paths.append(shapely.Polygon(corners))
+    area = shapely.union_all(paths)
+    shapely.prepare(area)
+    return area
+
+
+def approach_trees(ground, land, random, near_box, area):
+    """One record a tree under the approaches, outside the near square."""
+    heights, about = canopy(ground, "far")
+    rows, columns = np.nonzero(heights >= 3)
+    east = about["west"] + (columns + 0.5) * about["step"]
+    north = about["north"] - (rows + 0.5) * about["step"]
+    inside_near = (east > near_box[0]) & (east < near_box[1]) & (north > near_box[2]) & (north < near_box[3])
+    keep = ~inside_near & shapely.contains_xy(area, east, north)
+    rows, columns = rows[keep], columns[keep]
+    east = east[keep] + random.uniform(-0.45, 0.45, len(rows)) * about["step"]
+    north = north[keep] + random.uniform(-0.45, 0.45, len(rows)) * about["step"]
+    tall = heights[rows, columns].astype(float)
+    keep = land.free(east, north, tall)
+    keep[land.houses.query(shapely.points(east, north), predicate="dwithin", distance=2.5)[0]] = False
+    east, north, tall = east[keep], north[keep], tall[keep]
+    # the tallest first, as they shade out the others
+    order = np.argsort(-(tall + random.uniform(0.0, 6.0, len(tall))))
+    east, north, tall = east[order], north[order], tall[order]
+    keep = space(east, north, tall * PATH_SPREAD)
+    return east[keep], north[keep], tall[keep]
+
+
 def colours(photo, east, north):
     """Which places look evergreen, and which carry brown leaves."""
     around = sum(photo.at(east + dx, north + dy) for dx in (-1.5, 1.5) for dy in (-1.5, 1.5)) / 4.0
@@ -256,48 +303,59 @@ def main():
     ground, repository = Path(sys.argv[1]), Path(sys.argv[2])
     random = np.random.default_rng(SEED)
     land = Ground(ground, repository)
-    east, north, tall = near_trees(ground, land, random)
     _, about = canopy(ground, "near")
     size = about["count"] * about["step"]
     near_box = (about["west"], about["west"] + size, about["north"] - size, about["north"])
+    area = approaches(repository)
+    # spacing the trees out is slow, so the approaches have a program of their own
+    with multiprocessing.get_context("fork").Pool(1) as pool:
+        waiting = pool.apply_async(approach_trees, (ground, land, np.random.default_rng(SEED + 1), near_box, area))
+        east, north, tall = near_trees(ground, land, random)
+        path_east, path_north, path_tall = waiting.get()
     kind = near_kinds(Photo(ground / "near.jpg", about["west"], about["north"], size, 5120), random, east, north, tall)
     close = len(east)
+    middle = Photo(ground / "mid.jpg", -6080.0, 5780.0, 12160.0, 8192)
+    wide = Photo(ground / "far.jpg", -11900.0, 11900.0, 23800.0, 8192)
     far_east, far_north, far_tall = far_trees(ground, land, random, near_box)
     # in the yards single trees replace the cards of whole groups, which would bury the houses
     keep = ~((np.maximum(np.abs(far_east), np.abs(far_north)) < YARD_REACH) & land.beside_house(far_east, far_north, 25.0))
+    keep |= shapely.contains_xy(area, far_east, far_north)
     far_east, far_north, far_tall = far_east[keep], far_north[keep], far_tall[keep]
-    far_kind = far_kinds(Photo(ground / "far.jpg", -11900.0, 11900.0, 23800.0, 8192), random, far_east, far_north, far_tall)
+    far_kind = far_kinds(wide, random, far_east, far_north, far_tall)
+    far_layer = np.where(shapely.contains_xy(area, far_east, far_north), GROUP, ALWAYS)
     yard_east, yard_north, yard_tall = yard_trees(ground, land, random, near_box, LIMIT - 500 - close - len(far_east))
-    yard_kind = near_kinds(Photo(ground / "mid.jpg", -6080.0, 5780.0, 12160.0, 8192), random, yard_east, yard_north, yard_tall)
-    print(f"yards {len(yard_east)}")
-    far_east, far_north = np.concatenate([far_east, yard_east]), np.concatenate([far_north, yard_north])
-    far_tall, far_kind = np.concatenate([far_tall, yard_tall]), np.concatenate([far_kind, yard_kind])
-    east, north = np.concatenate([east, far_east]), np.concatenate([north, far_north])
-    tall, kind = np.concatenate([tall, far_tall]), np.concatenate([kind, far_kind])
-    if len(east) > LIMIT:
-        sys.exit(f"near {close} far {len(east) - close}: {len(east)} trees, more than {LIMIT}: widen the spacing")
+    keep = ~shapely.contains_xy(area, yard_east, yard_north)
+    yard_east, yard_north, yard_tall = yard_east[keep], yard_north[keep], yard_tall[keep]
+    yard_kind = near_kinds(middle, random, yard_east, yard_north, yard_tall)
+    path_kind = near_kinds(middle, random, path_east, path_north, path_tall)
+    beyond = near_kinds(wide, random, path_east, path_north, path_tall)
+    path_kind = np.where((np.abs(path_east) < 6000.0) & (path_north < 5700.0) & (path_north > -6300.0), path_kind, beyond)
+    print(f"near {close}, groups {len(far_east)}, yards {len(yard_east)}, approaches {len(path_east)}")
+    layer = np.concatenate([np.full(close, ALWAYS), far_layer, np.full(len(yard_east), ALWAYS), np.full(len(path_east), SINGLE)])
+    east, north = np.concatenate([east, far_east, yard_east, path_east]), np.concatenate([north, far_north, yard_north, path_north])
+    tall, kind = np.concatenate([tall, far_tall, yard_tall, path_tall]), np.concatenate([kind, far_kind, yard_kind, path_kind])
 
     records = np.zeros(len(east), np.dtype([("east", "<f4"), ("north", "<f4"), ("height", "u1"), ("kind", "u1"),
-                                            ("tint", "u1"), ("zero", "u1")]))
-    records["east"], records["north"] = east, north
+                                            ("tint", "u1"), ("layer", "u1")]))
+    records["east"], records["north"], records["layer"] = east, north, layer
     # the map rounds to whole metres; without a spread, tree tops line up like a hedge
     records["height"] = np.clip(np.round(tall * random.uniform(0.88, 1.14, len(tall)) / 0.2), 8, 255)
     records["kind"] = kind
     records["tint"] = random.integers(0, 256, len(east))
     column = np.floor(records["east"] / TILE).astype(int)
     row = np.floor(records["north"] / TILE).astype(int)
-    order = np.lexsort((column, row))
-    records, column, row = records[order], column[order], row[order]
-    starts = np.flatnonzero(np.r_[True, (column[1:] != column[:-1]) | (row[1:] != row[:-1])])
+    order = np.lexsort((layer, column, row))
+    records, column, row, layer = records[order], column[order], row[order], layer[order]
+    starts = np.flatnonzero(np.r_[True, (column[1:] != column[:-1]) | (row[1:] != row[:-1]) | (layer[1:] != layer[:-1])])
     counts = np.diff(np.r_[starts, len(records)])
-    tiles = [[int(column[s] * TILE), int(row[s] * TILE), int(s), int(c)] for s, c in zip(starts, counts)]
+    tiles = [[int(column[s] * TILE), int(row[s] * TILE), int(s), int(c), int(layer[s])] for s, c in zip(starts, counts)]
 
     out = repository / "assets" / "trees"
     out.mkdir(parents=True, exist_ok=True)
     records.tofile(out / "trees.bin")
-    about = {"size": TILE, "near": near_box, "rings": RINGS, "columns": "west edge m, south edge m, first record, count", "tiles": tiles}
+    about = {"size": TILE, "near": near_box, "rings": RINGS, "columns": "west edge m, south edge m, first record, count, layer", "tiles": tiles}
     (out / "tiles.json").write_text(json.dumps(about, separators=(",", ":")) + "\n")
-    print(f"near {close}, far {len(east) - close}, together {len(east)} in {len(tiles)} tiles")
+    print(f"together {len(east)} in {len(tiles)} tiles")
     print("by kind", np.bincount(kind, minlength=12).tolist())
 
 

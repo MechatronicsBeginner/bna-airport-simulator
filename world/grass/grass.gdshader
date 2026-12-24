@@ -37,7 +37,8 @@ void vertex() {
 	vec2 root = corner.xz + inside * size;
 	vec2 place = vec2(root.x, -root.y);
 	float away = distance(root, eye.xz);
-	float edge = (texture(ground_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
+	vec4 map = texture(ground_map, box_uv(NEAR_BOX, place));
+	float edge = (map.r * 255.0 - 128.0) * 0.1;
 	vec2 cell = vec2(place.x - height_near_box.x, height_near_box.y - place.y) / height_near_box.z;
 	float ground = texture(heights_near, (cell + 0.5) / height_near_box.w).r * 655.35 - 100.0;
 	float clump = soft_noise(root * 2.3) * 0.7 + soft_noise(root * 0.37 + 7.0) * 0.5;
@@ -49,6 +50,8 @@ void vertex() {
 	// none on roads, nor within 30 cm of them
 	float road = (texture(road_map, box_uv(NEAR_BOX, place)).r * 255.0 - 128.0) * 0.1;
 	tall *= 1.0 - smoothstep(-0.55, -0.3, road);
+	// nor on yards or water
+	tall *= smoothstep(0.35, 0.45, map.a) * (1.0 - smoothstep(0.55, 0.65, map.a));
 	float heading = COLOR.b * TAU;
 	vec2 lean = vec2(cos(heading), sin(heading));
 	float t = UV.y;

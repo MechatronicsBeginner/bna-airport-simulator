@@ -1,6 +1,6 @@
 class_name TreeView
 extends Node3D
-## Every tree around the airport as a card, one MultiMesh for each 500 m tile.
+## Every tree around the airport as a card, one MultiMesh for each 500 m tile and layer.
 ##
 ## tools/ground/build_trees.py says where they stand, tools/trees/grow.py draws them.
 ## The cards turn in the shader, so nothing runs here after loading.
@@ -13,6 +13,13 @@ const RECORD: int = 12
 const SINK: float = 0.3
 ## Floats of one instance: a transform and the custom data.
 const STRIDE: int = 16
+enum {ALWAYS, SINGLE, GROUP}
+## Under the approaches a tile holds its trees twice: one by one for a camera close by, and in groups for one further away. Between
+## these distances in metres the shader swaps them.
+const GROUPED_FROM: float = 2200.0
+const GROUPED_BEYOND: float = 2700.0
+## Half the diagonal of a tile in metres.
+const TILE_REACH: float = 360.0
 
 ## From coarse to fine.
 var _maps: Array[Heights] = [Heights.new("far"), Heights.new("mid"), Heights.new("near")]
@@ -30,7 +37,14 @@ func _init() -> void:
 	var records: PackedByteArray = FileAccess.get_file_as_bytes(FOLDER + "trees.bin")
 	var tiles: Array = _about["tiles"] as Array
 	for tile: Array in tiles:
-		add_child(_tile(records, int(tile[2]), int(tile[3]), card, material))
+		var drawing: MultiMeshInstance3D = _tile(records, int(tile[2]), int(tile[3]), int(tile[4]), card, material)
+		if int(tile[4]) != ALWAYS:
+			drawing.set_instance_shader_parameter("layer", float(int(tile[4])))
+		if int(tile[4]) == SINGLE:
+			drawing.visibility_range_end = GROUPED_BEYOND + TILE_REACH
+		elif int(tile[4]) == GROUP:
+			drawing.visibility_range_begin = GROUPED_FROM - TILE_REACH
+		add_child(drawing)
 
 
 func _material() -> ShaderMaterial:
@@ -38,6 +52,7 @@ func _material() -> ShaderMaterial:
 	material.shader = preload("res://world/trees/tree.gdshader")
 	material.set_shader_parameter("colour_atlas", load(FOLDER + "trees_color.png"))
 	material.set_shader_parameter("relief_atlas", load(FOLDER + "trees_relief.png"))
+	material.set_shader_parameter("regrouped", Vector2(GROUPED_FROM, GROUPED_BEYOND))
 	GroundPhoto.dress(material)
 	var means: PackedVector3Array = PackedVector3Array()
 	for kind: Dictionary in _kinds:
@@ -47,7 +62,7 @@ func _material() -> ShaderMaterial:
 	return material
 
 
-func _tile(records: PackedByteArray, first: int, count: int, card: ArrayMesh, material: ShaderMaterial) -> MultiMeshInstance3D:
+func _tile(records: PackedByteArray, first: int, count: int, layer: int, card: ArrayMesh, material: ShaderMaterial) -> MultiMeshInstance3D:
 	var near_box: Array = _about["near"] as Array
 	var rings: Array = _about["rings"] as Array
 	var closest: float = float((rings[0] as Array)[1])
@@ -64,12 +79,15 @@ func _tile(records: PackedByteArray, first: int, count: int, card: ArrayMesh, ma
 		var kind: int = records.decode_u8(at + 9)
 		var tint: float = records.decode_u8(at + 10) / 255.0
 		var wide: float = tall * float((_kinds[kind] as Dictionary)["width"])
+		var several: float = 1.0
 		# outside the near square one card stands for a group, wider where the cards stand further apart
-		if east < float(near_box[0]) or east > float(near_box[1]) or north < float(near_box[2]) or north > float(near_box[3]):
+		if layer != SINGLE and (east < float(near_box[0]) or east > float(near_box[1]) or north < float(near_box[2]) or north > float(near_box[3])):
 			var ring: float = maxf(absf(east), absf(north))
 			for limit: Array in rings:
 				if ring < float(limit[0]):
-					wide *= pow(float(limit[1]) / closest, 0.8) * 1.15
+					var wider: float = pow(float(limit[1]) / closest, 0.8) * 1.15
+					wide *= wider
+					several = maxf(roundf(wider), 1.0)
 					break
 		var foot: Vector3 = Vector3(east, _height(east, north) - SINK, -north)
 		var into: int = index * STRIDE
@@ -83,6 +101,7 @@ func _tile(records: PackedByteArray, first: int, count: int, card: ArrayMesh, ma
 		buffer[into + 13] = tint
 		# from the place, so that the same tree is mirrored the same way every time
 		buffer[into + 14] = fposmod(east * 7.77 + north * 3.33, 1.0)
+		buffer[into + 15] = several
 		low = low.min(foot)
 		high = high.max(foot + Vector3.UP * tall)
 		widest = maxf(widest, wide)

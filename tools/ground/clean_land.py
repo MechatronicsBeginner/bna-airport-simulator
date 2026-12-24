@@ -1,10 +1,14 @@
-"""Takes shadows, single trees, cars and building sites out of the near aerial photo outside the airfield's pavement.
+"""Takes shadows, single trees, cars and building sites out of the aerial photos outside the airfield's pavement.
 
-Run after build_surfaces.py "photo" and "map" and after build_shade.py: python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER
-Reads photo_paved.jpg, shade.npz, pavement.json and the grids of the laser scan (scan.py). Writes photo_near.jpg and adds
-the share of yards to ground.png.
+Run after build_surfaces.py "photo" and "map", build_shade.py and build_city.py:
+    python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER MAP_FOLDER near
+    python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER MAP_FOLDER mid
+near: reads photo_paved.jpg, writes photo_near.jpg and adds yards and water to ground.png. mid: reads mid.jpg, writes photo_mid.jpg.
+Reads shade.npz, pavement.json, the canopy maps, the grids of the laser scan (scan.py) and the roads of the map (segment.parquet).
+
 The game casts its own shadows and stands its own trees, cars and buildings there, so the photo must show the bare ground.
 Where the photo cannot tell what lies in a shadow, the scan does: asphalt sends back less than half as much laser light as grass.
+Beyond the scan it is whatever lies around the shadow.
 """
 import json
 import sys
@@ -12,18 +16,31 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+import pyproj
+import shapely
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 
 Image.MAX_IMAGE_PIXELS = None
-GROUND, REPO, SCAN = sys.argv[1:4]
-WEST, NORTH, SIZE = -3040.0, 2740.0, 6080.0
+GROUND, REPO, SCAN, MAP, SHEET = sys.argv[1:6]
+# source, result, west, north and size in metres, map of the tree crowns
+SOURCE, RESULT, WEST, NORTH, SIZE, CANOPY = {
+    "near": ("photo_paved.jpg", "photo_near.jpg", -3040.0, 2740.0, 6080.0, "near"),
+    "mid": ("mid.jpg", "photo_mid.jpg", -6080.0, 5780.0, 12160.0, "far"),
+}[SHEET]
 SCAN_WEST, SCAN_NORTH = -2000, 2400
 PIXELS = 10240
 SCALE = PIXELS / SIZE
 QUARTER = 4  # broad colours are worked out on blocks of this many pixels
 PAVED, LAWN = 0, 1
 FORCED = {"concrete": (178.0, 178.0, 172.0), "asphalt": (150.0, 153.0, 154.0), "lawn": (132.0, 124.0, 92.0)}
+# darker than this on the scale from 0 to 100 nothing is but shadow, water and the ground under trees
+DARK = 27.0
+# half the width in metres of what the map draws as a line
+ROADS = {"motorway": 7.0, "trunk": 7.0, "primary": 7.0, "secondary": 6.0, "tertiary": 5.0, "residential": 3.6, "unclassified": 3.6, "living_street": 3.0, "service": 2.6}
 start = time.time()
 
 
@@ -54,15 +71,20 @@ def draw(shapes, value=1):
     return np.asarray(canvas)
 
 
-def to_pixels(grid):
-    """A map with one cell a metre at the resolution of the photo."""
-    at = np.clip(((np.arange(PIXELS) + 0.5) / SCALE).astype(int), 0, int(SIZE) - 1)
-    return grid[at][:, at]
+def to_pixels(grid, west=None, north=None, step=1.0):
+    """A map at the resolution of the photo. `west` and `north` are its corner if it is not the photo's own; beyond it there is nothing."""
+    west, north = WEST if west is None else west, NORTH if north is None else north
+    away = (np.arange(PIXELS) + 0.5) / SCALE
+    rows, columns = np.floor((away + north - NORTH) / step).astype(int), np.floor((away + WEST - west) / step).astype(int)
+    inside = np.ix_((rows >= 0) & (rows < grid.shape[0]), (columns >= 0) & (columns < grid.shape[1]))
+    out = np.zeros((PIXELS, PIXELS), grid.dtype)
+    out[inside] = grid[np.clip(rows, 0, grid.shape[0] - 1)[(rows >= 0) & (rows < grid.shape[0])]][:, columns[(columns >= 0) & (columns < grid.shape[1])]]
+    return out
 
 
 def laser_light():
-    """How much laser light the bare ground sends back, for each metre of the photo. Gaps take the value of what lies around them, and
-    the ground under large roofs counts as paved. Beyond the scan there is nothing (nan)."""
+    """How much laser light the bare ground sends back, for each metre of the scan. Gaps take the value of what lies around them, and
+    the ground under large roofs counts as paved. Where the scan saw nothing it is nan."""
     light = np.load(f"{SCAN}/light05.npy")
     rows, columns = (n // 2 for n in light.shape)
     ground = (light > 0) & (np.nan_to_num(np.load(f"{SCAN}/hag.npy", mmap_mode="r"), nan=9.0) < 0.35)
@@ -75,10 +97,7 @@ def laser_light():
         out[fill] = (nd.gaussian_filter(total, reach) / np.maximum(weight, 1e-6))[fill]
         known |= fill
     out[~known & (nd.uniform_filter((light > 0).reshape(rows, 2, columns, 2).any((1, 3)).astype(np.float32), 31) > 0.1)] = 0.0
-    whole = np.full((int(SIZE), int(SIZE)), np.nan, np.float32)
-    top, left = int(NORTH) - SCAN_NORTH, SCAN_WEST - int(WEST)
-    whole[top:top + rows, left:left + columns] = out
-    return whole
+    return out
 
 
 def spread(colors, known):
@@ -116,19 +135,54 @@ def blocks(values):
     return values.reshape(n, QUARTER, n, QUARTER).mean((1, 3), dtype=np.float32)
 
 
-def crowns():
-    """The share of tree crowns within 15 m, for each metre of the photo."""
+def crowns(scanned):
+    """The share of tree crowns within 15 m, at the resolution of the photo."""
+    about = json.load(open(f"{GROUND}/canopy_{CANOPY}.json"))
+    heights = np.fromfile(f"{GROUND}/canopy_{CANOPY}.r8", np.uint8).reshape(about["count"], about["count"])
+    share = nd.uniform_filter((heights >= 4).astype(np.float32), max(int(31 / about["step"]) // 2 * 2 + 1, 3))
+    share = to_pixels(share, about["west"], about["north"], about["step"])
+    if not scanned.any():
+        return share
     trees = (np.load(f"{SCAN}/veg.npy", mmap_mode="r")[:] > 0) & (np.nan_to_num(np.load(f"{SCAN}/hag.npy", mmap_mode="r")) > 3)
     rows, columns = (n // 2 for n in trees.shape)
     trees = trees.reshape(rows, 2, columns, 2).any((1, 3))
     # a few points on roofs are called plants by mistake
     roofs = (np.load(f"{SCAN}/b6.npy", mmap_mode="r")[:] > 0).reshape(rows, 2, columns, 2).any((1, 3))
     trees &= nd.uniform_filter(roofs.astype(np.float32), 9) < 0.2
-    share = nd.uniform_filter(trees.astype(np.float32), 31)
-    whole = np.zeros((int(SIZE), int(SIZE)), np.float32)
-    top, left = int(NORTH) - SCAN_NORTH, SCAN_WEST - int(WEST)
-    whole[top:top + rows, left:left + columns] = share
-    return whole
+    return np.where(scanned, to_pixels(nd.uniform_filter(trees.astype(np.float32), 31), SCAN_WEST, SCAN_NORTH), share)
+
+
+def on_map(name, wanted=None):
+    """The kind and the points in metres of every line and area that the map has of the wanted kinds. An area ends where it begins."""
+    table = pq.read_table(f"{MAP}/{name}.parquet", columns=["class", "geometry"])
+    if wanted:
+        table = table.filter(pc.is_in(table["class"], pa.array(list(wanted))))
+    turn = pyproj.Transformer.from_crs("EPSG:4326", "+proj=aeqd +lat_0=36.1244753 +lon_0=-86.6781806 +datum=WGS84 +units=m", always_xy=True)
+    for kind, shape in zip(table["class"].to_pylist(), shapely.from_wkb(table["geometry"].to_numpy(zero_copy_only=False))):
+        for part in shapely.get_parts(shape):
+            points = shapely.get_coordinates(part.exterior if part.geom_type == "Polygon" else part)
+            yield kind, np.column_stack(turn.transform(points[:, 0], points[:, 1]))
+
+
+def areas(name, wanted=None):
+    return [(points, []) for _, points in on_map(name, wanted) if len(points) > 3 and (points[0] == points[-1]).all()]
+
+
+def roads():
+    """The map's roads as bands: all of them, and those outside car parks and yards. The photo alone would take fresh black asphalt for a shadow."""
+    canvases = [Image.new("L", (PIXELS, PIXELS)) for _ in range(2)]
+    pens = [ImageDraw.Draw(c) for c in canvases]
+    for kind, points in on_map("segment", ROADS):
+        for pen in pens[:1 if kind == "service" else 2]:
+            pen.line([((e - WEST) * SCALE, (NORTH - n) * SCALE) for e, n in points], fill=1, width=max(int(round(2 * ROADS[kind] * SCALE)), 1), joint="curve")
+    return [np.asarray(c).astype(bool) for c in canvases]
+
+
+def outlines():
+    """Every building, also those of the city around."""
+    data = np.load(f"{REPO}/assets/city/outlines.npz")
+    ring = np.split(data["points"].astype(float), np.cumsum(data["counts"])[:-1])
+    return [(b["points"], []) for b in json.load(open(f"{REPO}/data/airport/buildings.json"))["items"]] + [(r, []) for r in ring]
 
 
 def without_specks(paved, seen):
@@ -159,40 +213,68 @@ def in_strips(work):
 
 
 def main():
-    photo = np.asarray(Image.open(f"{GROUND}/photo_paved.jpg"))
+    photo = np.asarray(Image.open(f"{GROUND}/{SOURCE}").convert("RGB"))
+    plan = json.load(open(f"{REPO}/tools/ground/paving.json"))
     airfield = draw([(p["points"], p["holes"]) for p in json.load(open(f"{GROUND}/pavement.json"))["items"]]).astype(bool)
-    forced = {kind: draw([(p["points"], []) for p in json.load(open(f"{REPO}/tools/ground/paving.json"))["landside"] if p["kind"] == kind]).astype(bool) & ~airfield for kind in FORCED}
-    grids, light, woods = np.load(f"{GROUND}/shade.npz"), laser_light(), crowns()
-    scanned = to_pixels(~np.isnan(light))
-    dull = to_pixels(np.nan_to_num(light, nan=9999.0) < 2450)
-    hidden = to_pixels((grids["shade"] > 0) | (grids["tall"] > 4))
-    roofs = draw([(b["points"], []) for b in json.load(open(f"{REPO}/data/airport/buildings.json"))["items"]]).astype(bool)
-    hidden = nd.binary_dilation(hidden | roofs, iterations=3)
+    forced = {kind: draw([(p["points"], []) for p in plan["landside"] if p["kind"] == kind]).astype(bool) & ~airfield for kind in FORCED}
+    # water and banks of broken rock look like nothing else and stay as they are
+    water = draw([(p["points"], p.get("holes", [])) for p in json.load(open(f"{REPO}/data/airport/water.json"))["items"]] + areas("water")
+                 + [(p["points"], []) for p in plan["ponds"]]).astype(bool)
+    kept = nd.binary_dilation(water | draw([(p["points"], []) for p in plan["kept"]]).astype(bool), iterations=int(4 * SCALE)) & ~airfield
+    roofs = draw(outlines()).astype(bool)
+    streets, public = roads()
+    streets &= ~airfield
+    lightness = np.concatenate(each(lambda strip: lab(photo[strip])[0], [slice(k, k + 640) for k in range(0, PIXELS, 640)]))
+    if SHEET == "near":
+        grids, light = np.load(f"{GROUND}/shade.npz"), laser_light()
+        scanned = to_pixels((~np.isnan(light)).astype(np.uint8), SCAN_WEST, SCAN_NORTH).astype(bool)
+        dull = to_pixels(np.nan_to_num(light, nan=9999.0) < 2450, SCAN_WEST, SCAN_NORTH)
+        shadow = to_pixels((grids["shade"] > 0) | (grids["tall"] > 16))
+        beside_tall = to_pixels(nd.uniform_filter((grids["tall"] > 20).astype(np.float32), 41) > 1e-4)
+    else:
+        scanned, dull, shadow, beside_tall = (np.zeros((PIXELS, PIXELS), bool) for _ in range(4))
+    woods = crowns(scanned)
+    dark = nd.binary_opening((nd.gaussian_filter(lightness, 0.8) < DARK) & (woods < 0.4) & ~streets, iterations=1)
+    del lightness
+    # out on the airfield nothing stands about, and what looks odd or dark there is real: weeds, ditches, ponds
+    lots = draw(areas("infrastructure", ["parking"])).astype(bool)
+    busy = nd.binary_dilation((roofs | lots | public)[::4, ::4], iterations=int(40 * SCALE / 4))
+    quiet = np.repeat(np.repeat(~busy, 4, 0), 4, 1) & draw([(p["points"], p.get("holes", [])) for p in json.load(open(f"{REPO}/data/airport/boundary.json"))["items"]]).astype(bool)
+    hidden = nd.binary_dilation((shadow & scanned & (~quiet | beside_tall)) | roofs | (dark & ~quiet), iterations=3 if SHEET == "near" else 2)
     # beside the airfield's pavement the photo is a blur of both
     rim = nd.binary_dilation(airfield, iterations=4) & ~airfield
     say("read")
 
     def classes(strip):
-        lightness, _, yellow = lab(photo[strip])
+        light, _, yellow = lab(photo[strip])
         soft = nd.gaussian_filter(yellow, 0.9)
-        grey = (soft < 7.6) & ((nd.gaussian_filter(lightness, 1.0) > 46) | (soft < 1.5))
-        paved = np.where(hidden[strip] | rim[strip], dull[strip], grey)
-        return [nd.binary_closing(nd.binary_opening(paved, iterations=1), iterations=1)]
+        grey = (soft < 7.6) & ((nd.gaussian_filter(light, 1.0) > 46) | (soft < 1.5))
+        return [nd.binary_closing(nd.binary_opening(grey, iterations=1), iterations=1)]
     paved, = in_strips(classes)
-    paved = without_specks(paved, ~(hidden | rim | airfield))
+    unseen = hidden | rim
+    # what lies in a shadow is what the laser says, and beyond the scan what lies around it
+    around = spread(blocks(paved)[..., None], blocks(~unseen & ~airfield & (woods < 0.4)) > 0.5)[..., 0]
+    measured = scanned & ~quiet
+    paved = np.where(unseen, np.where(measured, dull, np.repeat(np.repeat(around > 0.5, QUARTER, 0), QUARTER, 1)), paved)
+    paved |= streets & (unseen | (SHEET == "mid"))
+    paved = without_specks(paved, ~(unseen | airfield))
     paved |= forced["concrete"] | forced["asphalt"]
     paved &= ~forced["lawn"]
-    unknown = hidden | rim | airfield
+    paved = np.concatenate([part for part, in each(lambda k: (nd.gaussian_filter(paved[max(k - 8, 0):k + 648].astype(np.float32), 1.3)[k - max(k - 8, 0):][:640] > 0.5,), range(0, PIXELS, 640))])
+    # where nothing has been measured, lawn and pavement run into each other, as an edge would be invented
+    guessed = unseen & ~measured & ~streets & ~airfield
+    unknown = unseen | airfield
     for mask in forced.values():
         unknown |= mask
-    say("classes", f"{(paved & scanned & ~airfield).mean():.1%} paved, {(unknown & scanned & ~airfield).mean():.1%} unknown")
+    say("classes", f"{(paved & ~airfield).mean():.1%} paved, {(unknown & ~airfield).mean():.1%} unknown")
 
     small = np.stack(each(lambda k: blocks(photo[..., k]), range(3)), -1)
     levels = np.stack(lab(np.clip(small, 0, 255).astype(np.uint8)), -1)
+    shady = levels[..., 0] < (32.0 if SHEET == "near" else 35.0)
     bases, noises = [], []
     for kind in (PAVED, LAWN):
         own = paved if kind == PAVED else ~paved
-        known = blocks(own & ~unknown) > 0.75
+        known = (blocks(own & ~unknown & ~kept) > 0.75) & ~shady
         base = spread(small, known)
         for limits in ((9, 6, 6), (6, 5, 5)):
             # what stands out from its surroundings is a car, paint or rubbish
@@ -205,9 +287,11 @@ def main():
         noises.append(4.0 if kind == PAVED else 7.0)
         say("colours of", ("pavement", "lawns")[kind])
 
-    keep_woods = to_pixels(np.clip((woods - 0.35) / 0.2, 0, 1).astype(np.float32))
+    keep_woods = np.clip((woods - 0.35) / 0.2, 0, 1)
+    keep_woods[roofs] = 0.0
     for mask in forced.values():
         keep_woods[mask] = 0.0
+    keep_woods[kept] = 1.0
     random = np.random.default_rng(5)
     tile = sum(w * nd.gaussian_filter(random.normal(0, 1, (1024, 1024)), r, mode="wrap") * r * 3.5 for w, r in ((0.55, 0.7), (0.55, 1.8), (0.5, 5.0))).astype(np.float32)
 
@@ -217,36 +301,52 @@ def main():
         at = np.clip((rows + 0.5) / QUARTER - 0.5, 0, PIXELS // QUARTER - 1)
         first = np.minimum(at.astype(int), PIXELS // QUARTER - 2)
         share = (at - first).astype(np.float32)[:, None, None]
-        own = paved[strip]
+        own = paved[strip].astype(np.float32)
+        between = around[first] * (1 - share[..., 0]) + around[first + 1] * share[..., 0]
+        between = np.clip((nd.zoom(between, (1, QUARTER), order=1, grid_mode=True, mode="nearest") - 0.3) / 0.4, 0, 1)
+        own = np.where(guessed[strip], between, own)[..., None]
         pattern = np.tile(tile, (2, 10))[strip.start % 1024:strip.start % 1024 + len(rows), :PIXELS]
-        fill = np.empty_like(view)
+        fill = np.zeros_like(view)
         for kind, base in enumerate(bases):
             band = base[first] * (1 - share) + base[first + 1] * share
             wide = np.stack([nd.zoom(band[..., k], (1, QUARTER), order=1, grid_mode=True, mode="nearest") for k in range(3)], -1)
-            mine = own if kind == PAVED else ~own
-            fill[mine] = (wide + (pattern * noises[kind])[..., None])[mine]
+            fill += (wide + (pattern * noises[kind])[..., None]) * (own if kind == PAVED else 1 - own)
+        own = paved[strip]
         for kind, mask in forced.items():
             inside = mask[strip]
             fill[inside] = (np.array(FORCED[kind], np.float32) + (pattern * noises[PAVED])[..., None])[inside]
-        lightness, red, yellow = lab(photo[strip])
+        light, red, yellow = lab(photo[strip])
         base_light, base_red, base_yellow = lab(np.clip(fill - (pattern * 5.0)[..., None], 0, 255).astype(np.uint8))
-        odd = np.where(own, (np.abs(lightness - base_light) > 7) | (np.abs(red - base_red) > 5) | (np.abs(yellow - base_yellow) > 5.5),
-                       (np.abs(lightness - base_light) > 24) | (np.abs(red - base_red) > 11) | (yellow - base_yellow < -13))
-        odd = nd.binary_dilation(odd, iterations=1) | unknown[strip]
+        odd = np.where(own, (np.abs(light - base_light) > 7) | (np.abs(red - base_red) > 5) | (np.abs(yellow - base_yellow) > 5.5),
+                       (np.abs(light - base_light) > 24) | (np.abs(red - base_red) > 11) | (yellow - base_yellow < -13))
+        # beyond the scan the game has cars in the map's car parks alone, so elsewhere those of the photo stay
+        odd = (nd.binary_dilation(odd, iterations=1) & ~quiet[strip] & (scanned[strip] | (lots[strip] & (SHEET == "near")))) | unknown[strip]
         blend = np.clip(nd.gaussian_filter(odd.astype(np.float32), 1.1) * 1.7, 0, 1)
         blend[unknown[strip]] = 1.0
-        blend = blend * scanned[strip] * (1 - keep_woods[strip])
+        blend = blend * (1 - keep_woods[strip])
         blend[airfield[strip]] = 0.0
         return [np.clip(view * (1 - blend[..., None]) + fill * blend[..., None], 0, 255).astype(np.uint8), (blend > 0.5)]
     clean, changed = in_strips(finish)
-    Image.fromarray(clean).save(f"{GROUND}/photo_near.jpg", quality=92)
-    # the ground map takes the yards as its fourth channel, soft enough for the edge to run straight between two pixels
-    yards = nd.gaussian_filter((paved & ~airfield)[::2, ::2].astype(np.float32), 0.9)
+    Image.fromarray(clean).save(f"{GROUND}/{RESULT}", quality=92)
+    say("cleaned", f"{changed.mean():.1%} of the photo")
+    if SHEET == "near":
+        write_yards(paved & ~airfield & ~kept & (woods < 0.35), water & ~airfield, clean)
+
+
+def write_yards(yards, water, clean):
+    """The fourth channel of the ground map: 128 is ground, up to 255 the share of yards, down to 0 the share of water. Both are soft
+    enough for an edge to run straight between two pixels."""
+    # banks of broken rock are as grey as asphalt, but speckled
+    grey = clean[::2, ::2].mean(-1, dtype=np.float32)
+    mean = nd.uniform_filter(grey, 7)
+    speckled = nd.uniform_filter(grey * grey, 7) - mean * mean > 11.0 ** 2
+    yards = nd.gaussian_filter((yards[::2, ::2] & ~nd.binary_opening(speckled, iterations=2)).astype(np.float32), 0.9)
+    water = nd.gaussian_filter(water[::2, ::2].astype(np.float32), 0.9)
     with Image.open(f"{GROUND}/ground.png") as sheet:
         colours = np.asarray(sheet.convert("RGB"))
-    alpha = Image.fromarray((yards * 255).astype(np.uint8)).resize(colours.shape[:2], Image.BILINEAR)
+    alpha = Image.fromarray(np.clip(128 + 127 * yards * (water < 0.01) - 128 * water, 0, 255).astype(np.uint8)).resize(colours.shape[:2], Image.BILINEAR)
     Image.fromarray(np.dstack([colours, np.asarray(alpha)])).save(f"{GROUND}/ground.png")
-    say("cleaned", f"{changed.mean():.1%} of the photo")
+    say("yards", f"{(yards > 0.5).mean() * SIZE * SIZE / 1e6:.2f} square km, water {(water > 0.5).mean() * SIZE * SIZE / 1e6:.2f}")
 
 
 if __name__ == "__main__":
