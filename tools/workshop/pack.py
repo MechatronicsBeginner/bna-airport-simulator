@@ -2,6 +2,7 @@
 
 Run: /tmp/venv_bpy/bin/python tools/workshop/pack.py REPOSITORY GODOT MODEL...
 Reads tools/workshop/out/MODEL.glb and writes assets/kit/MODEL.res with the help of pack.gd. No MODEL means all of them.
+assets/kit/sizes.tsv tells other tools how much room every model needs.
 
 Godot's own importer cannot simplify these models: every face has its own place on the wear map, so nearly every corner is a seam that
 it must keep. Here the shape is simplified as if it had no seams, and every triangle that is left takes its look from the original
@@ -205,7 +206,8 @@ def pack(path, target):
         # Godot counts corners the other way round
         lists = [full[:, ::-1]] + [t[:, ::-1] for _, t in levels]
         head.append({"name": name, "corners": len(d["position"]), "triangles": [len(t) for t in lists], "errors": [e * PATIENCE for e, _ in levels]})
-        d["color"] = np.clip(np.round(d["color"] * 255.0), 0, 255) / 255.0
+        # Godot cuts colours down to 256 steps; the middle of a step stays what it is, and the last one says what a part is made of
+        d["color"] = (np.floor(np.clip(d["color"], 0.0, 1.0) * 255.0 + 1e-3) + 0.5) / 255.0
         for key in ("position", "normal", "map", "pattern", "color"):
             chunks.append(d[key].astype("<f4").tobytes())
         chunks += [t.astype("<i4").tobytes() for t in lists]
@@ -213,14 +215,27 @@ def pack(path, target):
     with open(target, "wb") as file:
         file.write(json.dumps(head).encode() + b"\n" + b"".join(chunks))
     print(path.stem, "|", " | ".join(said), flush=True)
+    corners = read(path)["body"]["position"]
+    return corners.min(0), corners.max(0)
+
+
+def note_sizes(file, found):
+    """Keeps the lines of models that were not packed this time."""
+    rows = {}
+    if file.exists():
+        rows = {line.split("\t")[0]: line for line in file.read_text().splitlines()[2:]}
+    for name, (low, high) in found.items():
+        rows[name] = "\t".join([name] + [f"{x:.3f}" for x in (-low[2], high[2], -low[0], high[0], high[1])])
+    head = ["# How far every model reaches from its zero point. Made by tools/workshop/pack.py; do not edit.",
+            "model\tfront [m]\tback [m]\tleft [m]\tright [m]\tup [m]"]
+    file.write_text("\n".join(head + [rows[k] for k in sorted(rows)]) + "\n")
 
 
 def main():
     repository, godot = Path(sys.argv[1]).resolve(), sys.argv[2]
     out = repository / "tools/workshop/out"
     names = sys.argv[3:] or sorted(p.stem for p in out.glob("*.glb"))
-    for name in names:
-        pack(out / f"{name}.glb", out / f"{name}.kit")
+    note_sizes(repository / "assets/kit/sizes.tsv", {name: pack(out / f"{name}.glb", out / f"{name}.kit") for name in names})
     subprocess.run([godot, "--headless", "--path", str(repository), "--script", "res://tools/workshop/pack.gd", "--", *names], check=True,
                    stdout=subprocess.DEVNULL)
 

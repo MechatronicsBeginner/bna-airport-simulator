@@ -11,6 +11,8 @@ var _grass: GrassView = null
 var _daylight: Daylight
 var _cones: WindConeView
 var _traffic: TrafficView
+## Finished models are loaded once and shared by everything that shows them.
+var _kit: KitModels = KitModels.new()
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -27,6 +29,7 @@ func build(with_grass: bool) -> void:
 		["roads", func() -> void: add_child(RoadView.new())],
 		["trees", func() -> void: add_child(TreeView.new())],
 		["buildings", func() -> void: add_child(BuildingView.new())],
+		["jet bridges", func() -> void: add_child(JetBridgeView.new(_kit))],
 		["the city around", func() -> void: add_child(CityView.new())],
 		["lights and signs", func() -> void: _add_airfield()],
 		["cars and trucks", func() -> void: _add_vehicles()],
@@ -77,7 +80,7 @@ func _add_airfield() -> void:
 
 func _add_vehicles() -> void:
 	add_child(CarParkView.new())
-	add_child(VehicleView.new())
+	add_child(VehicleView.new(_kit))
 	_traffic = TrafficView.new()
 	_traffic.set_process(false)
 	add_child(_traffic)

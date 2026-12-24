@@ -1,12 +1,14 @@
 extends Node3D
 ## The airfield as the player will see it, from fixed cameras, one picture a file.
 ## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0 at=EAST,NORTH,HEADING
+## near=1 leaves out what stands far from the terminal. gate=B6 "eyes=NAME:X,Y,Z,X,Y,Z,LENS;..." looks at a gate from its own axes: from and to
+## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
 
 const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
 const RUNWAY_HEADING: float = 197.6515
 
 var _options: Dictionary[String, String] = {
-	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1", "strobe": "0", "parked": "", "mirror": "1",
+	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1", "strobe": "0", "parked": "", "mirror": "1", "near": "0", "gate": "", "eyes": "",
 }
 var _ground: GroundPoints
 
@@ -24,18 +26,19 @@ func _ready() -> void:
 	add_child(terrain)
 	add_child(PavementView.new())
 	add_child(RoadView.new())
-	add_child(TreeView.new())
 	add_child(BuildingView.new())
-	add_child(CityView.new())
+	var kit: KitModels = KitModels.new()
+	add_child(JetBridgeView.new(kit))
+	if _options["near"] == "0":
+		for part: Node3D in [TreeView.new(), CityView.new(), CarParkView.new(), TrafficView.new()]:
+			add_child(part)
 	add_child(FixtureView.new(_ground.height_at))
 	add_child(ApproachLightView.new())
 	add_child(SignView.new(_ground.height_at))
 	add_child(PapiView.new(_ground.height_at))
 	add_child(WindConeView.new(_ground.height_at))
 	add_child(AidView.new(_ground.height_at))
-	add_child(CarParkView.new())
-	add_child(VehicleView.new())
-	add_child(TrafficView.new())
+	add_child(VehicleView.new(kit))
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -54,7 +57,10 @@ func _ready() -> void:
 		aircraft.rotation = Vector3(0.0, -deg_to_rad(float(stand[2])), 0.0)
 	aircraft.set_flaps(float(_options["flaps"]))
 	aircraft.lights.switch("strobe", _options["strobe"] == "1")
-	_park(_options["parked"].split(",", false))
+	if _options["parked"] != "none":
+		var flights: FlightsView = FlightsView.new(_ground.height_at)
+		add_child(flights)
+		flights.park()
 	var camera: Camera3D = Camera3D.new()
 	camera.near = 0.5
 	camera.far = 30000.0
@@ -129,7 +135,9 @@ func _ready() -> void:
 		"aerial": [Vector3(1060.8, 217.5, 1182.1), Vector3(722.8, -20.9, 747.5), 37.92, -0.43],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
-	for view_name: String in _options["cams"].split(","):
+	var eyes: Dictionary[String, Array] = _gate_eyes()
+	places.merge(eyes)
+	for view_name: String in _options["cams"].split(",") if eyes.is_empty() else PackedStringArray(eyes.keys()):
 		var view: Array = views.get(view_name, places.get(view_name, aloft.get(view_name)))
 		var from: Vector3 = view[0] as Vector3
 		var to: Vector3 = view[1] as Vector3
@@ -171,24 +179,37 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-## Aircraft at their gates, nose-in, as far from the wall as a 737 stops. Without a list, those of the parking table.
-func _park(gates: PackedStringArray) -> void:
-	if gates.is_empty():
-		for line: String in FileAccess.get_file_as_string("res://data/airport/parked.tsv").split("\n", false).slice(2):
-			gates.append(line.get_slice("\t", 0))
-	var columns: Array[Tables.Column] = [Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0), Tables.number("heading", "deg", 0.0, 360.0)]
+## The pictures asked for in a gate's axes, as fixed places.
+func _gate_eyes() -> Dictionary[String, Array]:
+	var eyes: Dictionary[String, Array] = {}
+	if _options["gate"].is_empty():
+		return eyes
+	var stand: Dictionary = {}
+	for row: Dictionary in _stands():
+		if str(row["gate"]) == _options["gate"]:
+			stand = row
+	var heading: float = deg_to_rad(float(stand["heading"]))
+	var right: Vector2 = Vector2(cos(heading), -sin(heading))
+	var back: Vector2 = -Vector2(sin(heading), cos(heading))
+	var spot: Vector2 = Vector2(float(stand["east"]), float(stand["north"]))
+	var level: float = _ground.height_at(spot.x + back.x * 20.0, spot.y + back.y * 20.0)
+	for entry: String in _options["eyes"].split(";", false):
+		var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")
+		var ends: Array[Vector3] = []
+		for start: int in [0, 3]:
+			var place: Vector2 = spot + right * numbers[start] + back * numbers[start + 2]
+			ends.append(Vector3(place.x, numbers[start + 1] + level - _ground.height_at(place.x, place.y), place.y))
+		eyes[entry.get_slice(":", 0)] = [ends[0], ends[1], numbers[6]]
+	return eyes
+
+
+func _stands() -> Array[Dictionary]:
+	var columns: Array[Tables.Column] = [
+		Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0),
+		Tables.number("heading", "deg", 0.0, 360.0),
+	]
 	var errors: PackedStringArray = PackedStringArray()
-	for row: Dictionary in Tables.load_table("res://assets/buildings/stands.tsv", columns, errors):
-		if not gates.has(str(row["gate"])):
-			continue
-		var heading: float = deg_to_rad(float(row["heading"]))
-		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 29.5
-		var parked: AircraftView = AircraftView.create("res://assets/aircraft/b738")
-		parked.position = Vector3(middle.x, _ground.height_at(middle.x, middle.y) + 3.07, -middle.y)
-		parked.rotation.y = -heading
-		for circuit: String in ["landing", "taxi", "strobe", "beacon"]:
-			parked.lights.switch(circuit, false)
-		add_child(parked)
+	return Tables.load_table("res://assets/buildings/stands.tsv", columns, errors)
 
 
 ## A point on the ground: metres from the 20R end along the runway, and to the right of its middle.

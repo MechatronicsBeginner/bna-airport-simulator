@@ -82,7 +82,7 @@ func _build_world() -> void:
 	add_child(Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), true))
 	_terrain = TerrainView.new()
 	add_child(_terrain)
-	for part: Node3D in [PavementView.new(), TreeView.new(), BuildingView.new(), FixtureView.new(_ground.height_at), ApproachLightView.new()]:
+	for part: Node3D in [PavementView.new(), TreeView.new(), BuildingView.new(), JetBridgeView.new(), FixtureView.new(_ground.height_at), ApproachLightView.new()]:
 		add_child(part)
 	if _options["grass"] == "1":
 		_grass = GrassView.new(_terrain.near_heights, _terrain.near_box)

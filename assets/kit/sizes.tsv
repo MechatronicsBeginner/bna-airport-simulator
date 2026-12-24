@@ -1,0 +1,30 @@
+# How far every model reaches from its zero point. Made by tools/workshop/pack.py; do not edit.
+model	front [m]	back [m]	left [m]	right [m]	up [m]
+belt_loader	4.093	4.061	1.087	1.080	2.288
+belt_loader_low	4.099	4.073	1.087	1.080	1.932
+bridge_cab	3.810	1.840	1.840	1.840	3.250
+bridge_carriage	0.926	0.926	1.721	1.721	4.600
+bridge_curtain	1.922	-1.878	0.211	0.211	2.740
+bridge_foot	1.434	1.434	1.536	1.536	1.020
+bridge_jamb	2.027	-1.840	0.070	0.070	2.770
+bridge_landing	0.660	0.620	0.013	1.020	2.320
+bridge_lift	0.300	0.300	1.730	1.730	3.930
+bridge_rotunda	2.134	2.134	2.130	2.130	3.330
+bridge_stairs	0.371	5.230	0.593	0.593	0.829
+bridge_tunnel_a	7.600	-0.000	0.980	1.001	2.570
+bridge_tunnel_b	7.600	0.040	1.220	1.220	2.710
+bridge_tunnel_c	7.600	0.040	1.370	1.370	2.850
+bridge_walk	2.000	-0.000	1.220	1.220	2.885
+cart	2.564	1.770	0.790	0.845	1.951
+cart_empty	2.564	1.770	0.792	0.792	1.951
+catering_truck	4.200	4.197	1.345	1.345	5.233
+catering_truck_low	3.811	4.197	1.345	1.345	3.733
+chocks	0.446	0.446	0.209	0.338	0.158
+cone	0.185	0.185	0.185	0.185	0.710
+extinguisher_cart	0.222	0.370	0.331	0.331	1.410
+fuel_truck	4.861	4.787	1.345	1.345	3.195
+power_cable	1.578	2.815	-0.920	4.043	1.852
+power_unit	2.441	1.542	0.821	0.920	2.032
+pushback	2.763	2.763	1.280	1.280	2.218
+towbar	2.515	2.411	0.340	0.340	0.769
+tug	1.560	1.660	0.930	0.930	2.198

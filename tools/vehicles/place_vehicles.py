@@ -1,10 +1,13 @@
 """Stands the vehicles in the car parks, in yards and on the ramp, and lays the lanes that traffic drives along.
 
-Run after build_vehicles.py, clean_land.py and build_roads.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER
+Run after build_vehicles.py, clean_land.py and build_roads.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER [ramp]
+With ramp at the end only the ramp is arranged anew, which takes seconds instead of a minute and a half.
 SCAN_FOLDER holds hag.npy, the heights above the ground from the 2022 laser scan, and veg.npy (scan.py). The car parks come from the map.
 Beyond the scan clean_land.py has marked the cars of the aerial photo in cars_*.png.
 Writes:
-  assets/vehicles/places.tsv   one standing vehicle a line
+  assets/vehicles/places.tsv   one standing vehicle a line, outside the ramp
+  assets/vehicles/ramp.tsv     one vehicle or piece of equipment a line on the ramp, with its age. data/airport/turnaround.tsv says what
+                               stands around an aircraft; finished models from tools/workshop go by their own names
   assets/roads/stalls.tsv      the painted lines between the stalls of the car parks
   assets/roads/lamps.tsv       the light masts that the scan shows in the car parks
   assets/vehicles/lanes.tsv    the lanes of I-40, Murfreesboro Pike and Donelson Pike as points
@@ -25,6 +28,7 @@ from shapely.ops import unary_union
 
 HERE = __file__.rsplit("/", 2)[0]
 GROUND, REPO, SCAN = sys.argv[1], sys.argv[2], sys.argv[3] + "/hag.npy"
+RAMP_ONLY = sys.argv[4:] == ["ramp"]
 sys.path.insert(0, HERE + "/hangar")
 sys.path.insert(0, HERE + "/map")
 sys.path.insert(0, HERE + "/ground")
@@ -83,17 +87,26 @@ def values(doc, blob, accessor):
     return np.frombuffer(blob, kind, a["count"] * width, start).reshape(a["count"], -1)
 
 
+def table(path):
+    """The rows of a table as lists of cells, without comments and header."""
+    return [line.rstrip("\n").split("\t") for line in open(f"{REPO}/{path}") if line.strip() and not line.startswith("#")][1:]
+
+
 def sizes():
-    """Length, width and height of every vehicle."""
+    """Length, width and height of every vehicle, and how far it reaches to the front."""
     doc, _ = read_glb(f"{REPO}/assets/vehicles/vehicles.glb")
-    out = {}
+    out, front = {}, {}
     for mesh in doc["meshes"]:
         a = doc["accessors"][mesh["primitives"][0]["attributes"]["POSITION"]]
         out[mesh["name"]] = (a["max"][2] - a["min"][2], a["max"][0] - a["min"][0], a["max"][1])
-    return out
+        front[mesh["name"]] = out[mesh["name"]][0] / 2
+    for row in table("assets/kit/sizes.tsv"):
+        ahead, back, left, right, up = map(float, row[1:])
+        out[row[0]], front[row[0]] = (ahead + back, 2 * max(left, right), up), ahead
+    return out, front
 
 
-SIZES = sizes()
+SIZES, FRONT = sizes()
 places = []
 
 
@@ -104,11 +117,13 @@ def place(kind, east, north, heading, colour, height=None):
 
 
 def footprint(kind, east, north, heading, margin=0.0):
-    length, width = SIZES[kind][0] + 2 * margin, SIZES[kind][1] + 2 * margin
+    length, width, _ = SIZES[kind]
+    front, back = FRONT[kind] + margin, length - FRONT[kind] + margin
+    half = width / 2 + margin
     ahead = np.array([np.sin(np.radians(heading)), np.cos(np.radians(heading))])
     right = np.array([ahead[1], -ahead[0]])
     middle = np.array([east, north])
-    return Polygon([middle + ahead * a * length / 2 + right * b * width / 2 for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    return Polygon([middle + ahead * a + right * b for a, b in ((-back, -half), (front, -half), (front, half), (-back, half))])
 
 
 # ---------------------------------------------------------------- car parks
@@ -596,6 +611,7 @@ class Obstacles:
                 inside = (flat[:, 0] > self.west) & (flat[:, 0] < east) & (flat[:, 1] > self.south) & (flat[:, 1] < north)
                 for tri in f[inside[f].all(1)]:
                     pieces.append((float(low[tri].min()), flat[tri]))
+        pieces += self.bridges()
         canvas = Image.new("F", (columns, rows), 100.0)
         pen = ImageDraw.Draw(canvas)
         # from high to low, so that the lowest thing over a cell stays
@@ -605,6 +621,30 @@ class Obstacles:
         self.low = np.asarray(canvas, np.float32).copy()
         walls = unary_union([shape for shape, _ in all_buildings.values() if shape.intersects(box(*TERMINAL))]).buffer(0.6)
         self.low[raster(walls, self.west, north, columns, rows, self.STEP)] = 0.0
+
+    @staticmethod
+    def bridges():
+        """What the jet bridges leave free below them. The sizes are those of world/buildings/jet_bridge_view.gd."""
+        out = []
+        for row in table("assets/buildings/bridges.tsv"):
+            wall, hub, cab = (np.array([float(row[i]), float(row[i + 1])]) for i in (1, 4, 8))
+            hub_free, cab_free = float(row[6]) - float(row[7]), float(row[10]) - float(row[11])
+            way = (cab - hub) / np.linalg.norm(cab - hub)
+            side, far = np.array([way[1], -way[0]]), float(np.linalg.norm(cab - hub))
+
+            def across(a, b, left, right, free):
+                """From a to b metres along the tunnel, counted from the round joint."""
+                out.append((free, np.array([hub + way * s + side * x for s, x in ((a, -left), (b, -left), (b, right), (a, right))])))
+
+            across(0.0, far * 0.35, 1.5, 1.5, hub_free - 1.0)
+            across(far * 0.35, far, 1.7, 1.7, cab_free - 1.6)
+            across(far - 4.4, far - 2.2, 1.9, 1.9, 0.0)  # the driven wheels
+            across(far - 10.0, far - 4.1, 0.0, 2.6, 0.0)  # the stairs
+            across(-1.6, 1.6, 1.6, 1.6, 0.0)  # the column and its posts
+            corner = [cab + np.array([np.cos(a), np.sin(a)]) * 3.0 for a in np.linspace(0, 2 * np.pi, 12, endpoint=False)]
+            out.append((cab_free - 0.6, np.array(corner)))
+            out.append((hub_free - 0.4, np.array(LineString([wall, hub]).buffer(1.4, cap_style="flat").exterior.coords)))
+        return out
 
     def free(self, shape, height):
         e0, n0, e1, n1 = shape.bounds
@@ -639,8 +679,8 @@ class Stand:
             return Polygon([self.at(b, s) for b, s in points])
         out = [(shape([(0, -1.9), (0, 1.9), (39.5, 1.9), (39.5, -1.9)]), 1.3)]
         for side in (-1, 1):
-            out.append((shape([(13, side * 1.9), (22.5, side * 17.9), (25, side * 17.9), (21, side * 6), (21, side * 1.9)]), 2.1))
-            out.append((shape([(11.5, side * 3.6), (11.5, side * 6.0), (16.5, side * 6.0), (16.5, side * 3.6)]), 0.4))
+            out.append((shape([(15.0, side * 1.9), (23.6, side * 17.9), (25.4, side * 17.9), (22.2, side * 6), (22.0, side * 1.9)]), 2.3))
+            out.append((shape([(14.4, side * 4.0), (14.4, side * 6.3), (21.6, side * 6.3), (21.6, side * 4.0)]), 0.4))
             out.append((shape([(33, side * 1.0), (37.5, side * 7.2), (39.5, side * 7.2), (38, side * 1.0)]), 3.8))
         return out
 
@@ -671,51 +711,36 @@ class Ramp:
         return True
 
 
-COLOURS = {"tug": [WHITE, YELLOW], "tractor": [WHITE, WHITE, YELLOW], "cart": [GREY, SILVER, COMPANY], "beltloader": [WHITE, YELLOW], "gpu": [YELLOW, WHITE],
-           "fueltruck": [WHITE], "catering": [WHITE], "lavatory": [COMPANY, WHITE], "crewvan": [WHITE], "deicer": [WHITE], "airstairs": [WHITE, COMPANY],
-           "cone": [WHITE], "chocks": [WHITE], "towbar": [YELLOW, RED], "dumpster": [GREEN, BLUE, BROWN, GREY], "firetruck": [LIME]}
+COLOURS = {"pushback": [WHITE, YELLOW], "tug": [WHITE, WHITE, YELLOW], "cart": [GREY, SILVER, COMPANY], "cart_empty": [GREY, SILVER, COMPANY],
+           "belt_loader": [WHITE, YELLOW], "belt_loader_low": [WHITE, YELLOW], "power_unit": [YELLOW, WHITE],
+           "fuel_truck": [WHITE], "catering_truck": [WHITE], "catering_truck_low": [WHITE], "lavatory": [COMPANY, WHITE], "crewvan": [WHITE],
+           "deicer": [WHITE], "airstairs": [WHITE, COMPANY], "cone": [WHITE], "chocks": [WHITE], "towbar": [YELLOW, RED],
+           "dumpster": [GREEN, BLUE, BROWN, GREY], "firetruck": [LIME], "extinguisher_cart": [RED]}
 
 
 def colour_of(kind, rng):
     return int(rng.choice(COLOURS.get(kind, [WHITE])))
 
 
-def busy_stand(ramp, stand, number, rng):
-    heading = stand.heading
-
-    def put(kind, back, side, turn, colour=None, **how):
-        return ramp.put(kind, stand.at(back, side), heading + turn, colour_of(kind, rng) if colour is None else colour, **how)
-
-    put("chocks", NOSE_WHEEL, 0.0, 0, under=True, margin=-0.2)
-    for side in (-TRACK, TRACK):
-        put("chocks", MAIN_WHEELS, side, 0, under=True, margin=-0.2)
-    if rng.random() < 0.6:
-        put("towbar", NOSE_WHEEL - 2.8, 0.0, 180, under=True, margin=-0.1)
-        put("tug", NOSE_WHEEL - 8.4, 0.0, 180)
-    else:
-        put("tug", -2.5, rng.uniform(5.5, 8.0), 180 + rng.uniform(-10, 10)) or put("tug", 0.0, 10.0, 180)
-    put("gpu", rng.uniform(0.5, 2.0), 4.4, rng.uniform(-6, 6))
-    for door in (9.0, 26.0):
-        put("beltloader", door, 1.95 + SIZES["beltloader"][0] / 2, -90, under=True, margin=0.0)
-    if number % 2 == 0:
-        put("fueltruck", rng.uniform(23.0, 25.0), 13.6, rng.uniform(-4, 4), under=True) or put("fueltruck", 30.0, 16.0, 0)
-    if number % 3 == 0:
-        put("catering", 31.6, 1.95 + SIZES["catering"][0] / 2, -90, under=True, margin=0.0)
-    if number % 4 == 1:
-        put("lavatory", 34.0, -6.5, 90)
-    if rng.random() < 0.3:
-        put("crewvan", rng.uniform(1, 5), rng.uniform(9, 13), rng.choice([0, 180]) + rng.uniform(-8, 8))
-    # a tractor with three carts for each hold, nose to tail beside it
-    for first, way, side in ((-1.5 + rng.uniform(-1, 1), 0, 11.8), (41.0 + rng.uniform(-1, 1), 180, 13.8)):
-        if rng.random() < 0.12:
+def busy_stand(ramp, stand, leaving, rng):
+    """What data/airport/turnaround.tsv lists for an aircraft that is being loaded or about to leave. What does not fit stays away."""
+    stands = False
+    for state, kind, back, side, turn, chance, spread, swing, under, along in table("data/airport/turnaround.tsv"):
+        if state != ("leaving" if leaving else "loading") or (along == "1" and not stands):
             continue
-        sign = 1 if way == 0 else -1
-        side += rng.uniform(-0.5, 0.8)
-        put("tractor", first, side, way)
-        for k in range(3 if rng.random() < 0.8 else 2):
-            put("cart", first + sign * (3.9 + 3.75 * k), side + rng.uniform(-0.15, 0.15), way + rng.uniform(-3, 3), margin=-0.05)
-    for back, side in ((24.0, -19.0), (24.0, 19.0), (10.6, -4.8), (10.6, 4.8), (41.3, 0.0)):
-        put("cone", back + rng.uniform(-0.4, 0.4), side + rng.uniform(-0.4, 0.4), rng.uniform(0, 360), under=True, margin=0.0)
+        stands = rng.random() <= float(chance)
+        if not stands:
+            continue
+        spot = stand.at(float(back), float(side)) + rng.uniform(-1, 1, 2) * float(spread)
+        if kind == "power_cable":
+            # it lies on the ground, where wheels may roll over it
+            place(kind, *spot, stand.heading, 0)
+            continue
+        belongs = under == "1"
+        stands = ramp.put(kind, spot, stand.heading + float(turn) + rng.uniform(-1, 1) * float(swing), colour_of(kind, rng),
+                          margin=-0.25 if belongs else -0.12, under=belongs)
+        if not stands:
+            say("  no room at", stand.gate, "for", kind, back, side)
 
 
 def idle_stand(ramp, stand, rng):
@@ -727,9 +752,9 @@ def idle_stand(ramp, stand, rng):
 
     side = rng.uniform(-14, -6)
     for _ in range(rng.integers(3, 7)):
-        ramp.put("cart", spot(rng.uniform(5.5, 6.5), side), heading + rng.uniform(-4, 4), colour_of("cart", rng))
+        ramp.put("cart_empty" if rng.random() < 0.8 else "cart", spot(rng.uniform(5.5, 6.5), side), heading + rng.uniform(-4, 4), colour_of("cart", rng))
         side += 2.1
-    for kind, many in (("tractor", 2), ("beltloader", 1), ("gpu", 1), ("tug", 1), ("towbar", 1), ("dumpster", 1), ("airstairs", 1)):
+    for kind, many in (("tug", 2), ("belt_loader_low", 1), ("power_unit", 1), ("pushback", 1), ("towbar", 1), ("dumpster", 1), ("airstairs", 1)):
         for _ in range(many):
             if rng.random() > (0.3 if kind == "airstairs" else 0.75):
                 continue
@@ -755,8 +780,8 @@ def edge_rows(ramp, aprons, stands, rng):
     """Parked rows along the outer edges of the ramp, away from taxiways and the stands."""
     ways = lines("taxiways")
     near_stands = unary_union([Polygon([s.at(-9, -20), s.at(-9, 20), s.at(48, 20), s.at(48, -20)]) for s in stands])
-    kinds = ["tractor", "cart", "cart", "cart", "gpu", "beltloader", "tug", "tractor", "cart", "deicer", "airstairs", "fueltruck", "catering",
-             "lavatory", "dumpster", "crewvan", "towbar", "firetruck", "tractor", "cart", "cart"]
+    kinds = ["tug", "cart_empty", "cart", "cart_empty", "power_unit", "belt_loader_low", "pushback", "tug", "cart_empty", "deicer", "airstairs",
+             "fuel_truck", "catering_truck_low", "lavatory", "dumpster", "crewvan", "towbar", "firetruck", "tug", "cart_empty", "cart"]
     shapely.prepare(aprons)
     for part in getattr(aprons, "geoms", [aprons]):
         if part.area < 3000:
@@ -767,7 +792,7 @@ def edge_rows(ramp, aprons, stands, rng):
             if left == 0:
                 kind = str(rng.choice(kinds))
                 # carts and tractors stand in long rows, the big trucks one or two together
-                left = int(rng.integers(3, 9)) if kind in ("cart", "tractor", "gpu", "towbar") else int(rng.integers(1, 3))
+                left = int(rng.integers(3, 9)) if kind in ("cart", "cart_empty", "tug", "power_unit", "towbar") else int(rng.integers(1, 3))
                 d += rng.uniform(1, 10)
             length, width, _ = SIZES[kind]
             a, b = np.array(ring.interpolate(d).coords[0]), np.array(ring.interpolate(d + 1.0).coords[0])
@@ -798,7 +823,7 @@ def service_vans(ramp, aprons, rng):
                 continue
             ahead = (b - a) / np.linalg.norm(b - a)
             heading = np.degrees(np.arctan2(ahead[0], ahead[1]))
-            kind = str(rng.choice(["crewvan", "crewvan", "van", "pickup", "tractor"]))
+            kind = str(rng.choice(["crewvan", "crewvan", "van", "pickup", "tug"]))
             count += ramp.put(kind, a + np.array([ahead[1], -ahead[0]]) * 1.4, heading, WHITE)
     say("vehicles on service roads", count)
 
@@ -811,14 +836,15 @@ def ramp_vehicles(all_buildings):
         if line.startswith("#") or cells[0] == "gate":
             continue
         stands.append(Stand(cells[0], (float(cells[1]), float(cells[2])), float(cells[3])))
-    busy = [line.split("\t")[0] for line in open(f"{REPO}/data/airport/parked.tsv") if not line.startswith(("#", "gate"))]
+    # an aircraft that runs its own power unit is about to leave
+    busy = {row[0]: row[3] == "1" for row in table("data/airport/parked.tsv")}
     ramp = Ramp(obstacles)
     for stand in stands:
         if stand.gate in busy:
             ramp.aircraft += stand.aircraft()
     start = len(places)
     for number, stand in enumerate(s for s in stands if s.gate in busy):
-        busy_stand(ramp, stand, number, np.random.default_rng(sum(map(ord, stand.gate)) * 97 + number))
+        busy_stand(ramp, stand, busy[stand.gate], np.random.default_rng(sum(map(ord, stand.gate)) * 97 + number))
     for stand in stands:
         if stand.gate not in busy:
             idle_stand(ramp, stand, np.random.default_rng(sum(map(ord, stand.gate)) * 131))
@@ -1020,20 +1046,33 @@ def curbside(surfaces):
     say("vehicles at the kerb", count)
 
 
+def write_places(name, about, first, last):
+    """Finished models also need their age, from 0 to 1."""
+    rng = np.random.default_rng(11)
+    with open(f"{REPO}/assets/vehicles/{name}.tsv", "w") as file:
+        file.write(f"# {about}. Made by tools/vehicles/place_vehicles.py; do not edit.\n")
+        file.write("vehicle\teast [m]\tnorth [m]\theight [m]\theading [deg]\tcolour" + ("\tage" if name == "ramp" else "") + "\n")
+        for kind, east, north, height, heading, colour in places[first:last]:
+            row = f"{kind}\t{east:.2f}\t{north:.2f}\t{height:.2f}\t{heading % 360:.1f}\t{colour}"
+            file.write(row + (f"\t{rng.uniform(0.2, 0.85):.2f}" if name == "ramp" else "") + "\n")
+    counts = {}
+    for row in places[first:last]:
+        counts[row[0]] = counts.get(row[0], 0) + 1
+    say(name, last - first, counts)
+
+
 def main():
     all_buildings = buildings()
-    surfaces = Surfaces()
-    car_parks(all_buildings, surfaces)
-    yard_cars(all_buildings)
+    if not RAMP_ONLY:
+        surfaces = Surfaces()
+        car_parks(all_buildings, surfaces)
+        yard_cars(all_buildings)
+        curbside(surfaces)
+        write_places("places", "Vehicles that stand still outside the ramp", 0, len(places))
+        write_lanes(surfaces)
+    first = len(places)
     ramp_vehicles(all_buildings)
-    curbside(surfaces)
-    with open(f"{REPO}/assets/vehicles/places.tsv", "w") as file:
-        file.write("# Vehicles that stand still. Made by tools/vehicles/place_vehicles.py; do not edit.\n")
-        file.write("vehicle\teast [m]\tnorth [m]\theight [m]\theading [deg]\tcolour\n")
-        for kind, east, north, height, heading, colour in places:
-            file.write(f"{kind}\t{east:.1f}\t{north:.1f}\t{height:.2f}\t{heading % 360:.0f}\t{colour}\n")
-    say("placed", len(places), {k: sum(p[0] == k for p in places) for k in SIZES if not k.endswith("_far")})
-    write_lanes(surfaces)
+    write_places("ramp", "Vehicles and equipment on the ramp", first, len(places))
 
 
 main()
