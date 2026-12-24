@@ -2,8 +2,13 @@
 
 Run after build_surfaces.py "photo" and "map", build_shade.py and build_city.py:
     python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER MAP_FOLDER near
+    python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER MAP_FOLDER north
+    python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER MAP_FOLDER south
     python -I clean_land.py GROUND_FOLDER REPOSITORY SCAN_FOLDER MAP_FOLDER mid
-near: reads photo_paved.jpg, writes photo_near.jpg and adds yards and water to ground.png. mid: reads mid.jpg, writes photo_mid.jpg.
+near: reads photo_paved.jpg, writes photo_near.jpg and adds yards and water to ground.png. north and south: read the sharp photos of the
+ground under the approaches. mid: reads mid.jpg, puts north and south into it, writes photo_mid.jpg.
+near, north and south also write cars_*.png for place_vehicles.py: 255 where something brighter or more colourful than the pavement lies
+on it, 128 in shadows.
 Reads shade.npz, pavement.json, the canopy maps, the grids of the laser scan (scan.py) and the roads of the map (segment.parquet).
 
 The game casts its own shadows and stands its own trees, cars and buildings there, so the photo must show the bare ground.
@@ -29,6 +34,8 @@ GROUND, REPO, SCAN, MAP, SHEET = sys.argv[1:6]
 # source, result, west, north and size in metres, map of the tree crowns
 SOURCE, RESULT, WEST, NORTH, SIZE, CANOPY = {
     "near": ("photo_paved.jpg", "photo_near.jpg", -3040.0, 2740.0, 6080.0, "near"),
+    "north": ("north.jpg", "photo_north.jpg", -1800.0, 8680.0, 6080.0, "far"),
+    "south": ("south.jpg", "photo_south.jpg", -3600.0, -3200.0, 6080.0, "far"),
     "mid": ("mid.jpg", "photo_mid.jpg", -6080.0, 5780.0, 12160.0, "far"),
 }[SHEET]
 SCAN_WEST, SCAN_NORTH = -2000, 2400
@@ -240,7 +247,7 @@ def main():
     lots = draw(areas("infrastructure", ["parking"])).astype(bool)
     busy = nd.binary_dilation((roofs | lots | public)[::4, ::4], iterations=int(40 * SCALE / 4))
     quiet = np.repeat(np.repeat(~busy, 4, 0), 4, 1) & draw([(p["points"], p.get("holes", [])) for p in json.load(open(f"{REPO}/data/airport/boundary.json"))["items"]]).astype(bool)
-    hidden = nd.binary_dilation((shadow & scanned & (~quiet | beside_tall)) | roofs | (dark & ~quiet), iterations=3 if SHEET == "near" else 2)
+    hidden = nd.binary_dilation((shadow & scanned & (~quiet | beside_tall)) | roofs | (dark & ~quiet), iterations=2 if SHEET == "mid" else 3)
     # beside the airfield's pavement the photo is a blur of both
     rim = nd.binary_dilation(airfield, iterations=4) & ~airfield
     say("read")
@@ -270,7 +277,7 @@ def main():
 
     small = np.stack(each(lambda k: blocks(photo[..., k]), range(3)), -1)
     levels = np.stack(lab(np.clip(small, 0, 255).astype(np.uint8)), -1)
-    shady = levels[..., 0] < (32.0 if SHEET == "near" else 35.0)
+    shady = levels[..., 0] < (35.0 if SHEET == "mid" else 32.0)
     bases, noises = [], []
     for kind in (PAVED, LAWN):
         own = paved if kind == PAVED else ~paved
@@ -319,18 +326,48 @@ def main():
         base_light, base_red, base_yellow = lab(np.clip(fill - (pattern * 5.0)[..., None], 0, 255).astype(np.uint8))
         odd = np.where(own, (np.abs(light - base_light) > 7) | (np.abs(red - base_red) > 5) | (np.abs(yellow - base_yellow) > 5.5),
                        (np.abs(light - base_light) > 24) | (np.abs(red - base_red) > 11) | (yellow - base_yellow < -13))
-        # beyond the scan the game has cars in the map's car parks alone, so elsewhere those of the photo stay
-        odd = (nd.binary_dilation(odd, iterations=1) & ~quiet[strip] & (scanned[strip] | (lots[strip] & (SHEET == "near")))) | unknown[strip]
+        cars = own & ~(unknown | streets)[strip] & ((light - base_light > 9) | (np.abs(red - base_red) > 6) | (np.abs(yellow - base_yellow) > 7))
+        cars = np.where(cars, 255, np.where(own & (light - base_light < -11), 128, 0)).astype(np.uint8)
+        # further away the game has no cars, so those of the photo stay
+        odd = (nd.binary_dilation(odd, iterations=1) & ~quiet[strip] & (SHEET != "mid")) | unknown[strip]
         blend = np.clip(nd.gaussian_filter(odd.astype(np.float32), 1.1) * 1.7, 0, 1)
         blend[unknown[strip]] = 1.0
         blend = blend * (1 - keep_woods[strip])
         blend[airfield[strip]] = 0.0
-        return [np.clip(view * (1 - blend[..., None]) + fill * blend[..., None], 0, 255).astype(np.uint8), (blend > 0.5)]
-    clean, changed = in_strips(finish)
+        return [np.clip(view * (1 - blend[..., None]) + fill * blend[..., None], 0, 255).astype(np.uint8), (blend > 0.5), cars]
+    clean, changed, cars = in_strips(finish)
+    if SHEET == "mid":
+        clean = with_approaches(clean)
+    else:
+        # the strip along a roof's edge is often a piece of the roof
+        cars[nd.binary_dilation(roofs, iterations=5)] = 0
+        Image.fromarray(cars).save(f"{GROUND}/cars_{SHEET}.png")
     Image.fromarray(clean).save(f"{GROUND}/{RESULT}", quality=92)
     say("cleaned", f"{changed.mean():.1%} of the photo")
     if SHEET == "near":
         write_yards(paved & ~airfield & ~kept & (woods < 0.35), water & ~airfield, clean)
+
+
+def with_approaches(clean):
+    """The sharper photos of the ground under the approaches, where there are any, faded in over 60 m."""
+    clean = clean.copy()
+    for name, west, north in (("north", -1800.0, 8680.0), ("south", -3600.0, -3200.0)):
+        try:
+            sheet = Image.open(f"{GROUND}/photo_{name}.jpg")
+        except FileNotFoundError:
+            continue
+        count = int(round(sheet.width / 2))
+        sharp = np.asarray(sheet.resize((count, count), Image.BOX))
+        with Image.open(f"{GROUND}/{name}.jpg") as source:
+            seen = nd.binary_erosion(np.asarray(source.resize((count, count), Image.BOX)).max(-1) > 8, np.ones((5, 5)), border_value=0)
+        share = np.clip(nd.distance_transform_edt(nd.binary_closing(np.pad(seen, 1), iterations=8)[1:-1, 1:-1]) / (60 * SCALE), 0, 1)[..., None]
+        row, column = int(round((NORTH - north) * SCALE)), int(round((west - WEST) * SCALE))
+        top, left = max(row, 0), max(column, 0)
+        bottom, right = min(row + count, PIXELS), min(column + count, PIXELS)
+        part = (slice(top - row, bottom - row), slice(left - column, right - column))
+        place = (slice(top, bottom), slice(left, right))
+        clean[place] = (clean[place] * (1 - share[part]) + sharp[part] * share[part]).astype(np.uint8)
+    return clean
 
 
 def write_yards(yards, water, clean):

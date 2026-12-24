@@ -1,22 +1,25 @@
-"""Stands the vehicles in the car parks and on the ramp, and lays the lanes that traffic drives along.
+"""Stands the vehicles in the car parks, in yards and on the ramp, and lays the lanes that traffic drives along.
 
-Run after build_vehicles.py and build_roads.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER
-SCAN_FOLDER holds hag.npy, the heights above the ground from the 2022 laser scan (scan.py). The car parks come from the map.
+Run after build_vehicles.py, clean_land.py and build_roads.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER
+SCAN_FOLDER holds hag.npy, the heights above the ground from the 2022 laser scan, and veg.npy (scan.py). The car parks come from the map.
+Beyond the scan clean_land.py has marked the cars of the aerial photo in cars_*.png.
 Writes:
   assets/vehicles/places.tsv   one standing vehicle a line
   assets/roads/stalls.tsv      the painted lines between the stalls of the car parks
   assets/roads/lamps.tsv       the light masts that the scan shows in the car parks
   assets/vehicles/lanes.tsv    the lanes of I-40, Murfreesboro Pike and Donelson Pike as points
 """
+import functools
 import json
+import multiprocessing
 import struct
 import sys
 
 import numpy as np
 import shapely
 from PIL import Image, ImageDraw
+from scipy import fft
 from scipy import ndimage as nd
-from scipy.signal import fftconvolve
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -47,14 +50,22 @@ def say(*words):
     print(*words, flush=True)
 
 
-grid = json.load(open(f"{REPO}/assets/ground/height_near.json"))
-HEIGHTS = np.fromfile(f"{REPO}/assets/ground/height_near.r16", "<u2").reshape(grid["count"], -1) * grid["scale"] + grid["offset"]
+def height_map(name):
+    about = json.load(open(f"{REPO}/assets/ground/height_{name}.json"))
+    return about, np.fromfile(f"{REPO}/assets/ground/height_{name}.r16", "<u2").reshape(about["count"], -1) * about["scale"] + about["offset"]
+
+
+MAPS = [height_map(name) for name in ("near", "mid")]
 
 
 def ground(points):
     points = np.atleast_2d(points)
-    return nd.map_coordinates(HEIGHTS, [(grid["north"] - points[:, 1]) / grid["step"], (points[:, 0] - grid["west"]) / grid["step"]],
-                              order=1, mode="nearest")
+    out = np.full(len(points), np.nan)
+    for about, heights in MAPS:
+        row, column = (about["north"] - points[:, 1]) / about["step"], (points[:, 0] - about["west"]) / about["step"]
+        inside = np.isnan(out) & (np.minimum(row, column) >= 0) & (np.maximum(row, column) <= about["count"] - 1)
+        out[inside] = nd.map_coordinates(heights, [row[inside], column[inside]], order=1)
+    return out
 
 
 def read_glb(path):
@@ -149,6 +160,7 @@ def rectangle(angle, length, width):
 
 STEP = 6
 ANGLES = np.radians(np.arange(0, 180, STEP))
+SHADOW = 3  # cells
 
 
 def car_axes(mask):
@@ -180,23 +192,43 @@ def local_axis(axes, column, row, everywhere):
     return everywhere
 
 
-def find_cars(mask, heights, rng):
+@functools.lru_cache(maxsize=4)
+def templates(rows, columns):
+    """The spectra of a car at every angle, less a third of the gaps beside it, and of its shadow, for pictures of one size."""
+    half = rectangle(0.0, 6.0, 3.6)[0].shape[0] // 2
+    size = fft.next_fast_len(rows + 2 * half, real=True), fft.next_fast_len(columns + 2 * half, real=True)
+    cars, shadows = [], []
+    for angle in ANGLES:
+        along, across = rectangle(angle, 6.0, 3.6)
+        inner = ((np.abs(along) <= 2.0) & (np.abs(across) <= 0.8)).astype(np.float32)
+        sides = ((np.abs(along) <= 2.0) & (np.abs(np.abs(across) - 1.35) <= 0.25)).astype(np.float32)
+        cars.append(fft.rfft2((inner / inner.sum() - 0.35 * sides / sides.sum())[::-1, ::-1], size))
+        # the sun of the photo stands in the south
+        body = (np.abs(along) <= 2.2) & (np.abs(across) <= 0.95)
+        shadow = (np.roll(body, -SHADOW, 0) & ~body).astype(np.float32)
+        shadows.append(fft.rfft2((shadow / shadow.sum())[::-1, ::-1], size))
+    return size, half, cars, shadows
+
+
+def car_scores(mask, dark=None):
+    """For every angle how well a car fits around each cell. With `dark`, only where a shadow lies north of it."""
+    size, half, cars, shadows = templates(*mask.shape)
+    part = slice(half, half + mask.shape[0]), slice(half, half + mask.shape[1])
+    match = lambda picture, spectra: np.array([fft.irfft2(picture * s, size)[part] for s in spectra], np.float32)  # noqa: E731
+    scores = match(fft.rfft2(mask.astype(np.float32), size), cars)
+    if dark is not None:
+        scores = np.minimum(scores, match(fft.rfft2(dark.astype(np.float32), size), shadows) * 1.1)
+    return scores
+
+
+def find_cars(mask, heights, rng, dark=None):
     """Fits car-sized rectangles to what the scan shows. Yields column, row, angle and height above the ground."""
     axes = car_axes(mask)
     everywhere = None
     if len(axes):
         turns = np.exp(2j * axes[:, 2])
         everywhere = float(np.angle(turns.sum()) / 2 % np.pi)
-    image = mask.astype(float)
-    scores = []
-    for angle in ANGLES:
-        along, across = rectangle(angle, 6.0, 3.6)
-        inner = ((np.abs(along) <= 2.0) & (np.abs(across) <= 0.8)).astype(float)
-        sides = ((np.abs(along) <= 2.0) & (np.abs(np.abs(across) - 1.35) <= 0.25)).astype(float)
-        score = fftconvolve(image, inner[::-1, ::-1] / inner.sum(), mode="same")
-        score -= 0.35 * fftconvolve(image, sides[::-1, ::-1] / sides.sum(), mode="same")
-        scores.append(score.astype(np.float32))
-    scores = np.array(scores)
+    scores = car_scores(mask, dark)
     best = scores.max(0)
     peak = (best > 0.42) & (best >= nd.maximum_filter(best, 3) - 1e-6) & mask
     rows, columns = np.nonzero(peak)
@@ -434,6 +466,100 @@ def car_parks(all_buildings, surfaces):
         else:
             scanned += found
     say("cars from the scan", scanned, "by rule", ruled)
+
+
+# ---------------------------------------------------------------- yards
+
+def block_cars(job):
+    """The cars whose middle lies in one block: column, row, angle, height."""
+    mask, heights, dark, (top, left, margin, side), number = job
+    out = []
+    for column, row, angle, high in find_cars(mask, heights, np.random.default_rng(number), dark):
+        if margin[0] <= row < margin[0] + side and margin[1] <= column < margin[1] + side:
+            out.append((column - margin[1] + left, row - margin[0] + top, angle, high))
+    return out
+
+
+def in_blocks(mask, heights, west, north, rng, dark=None, colour=None):
+    """Finds the cars of a large map piece by piece."""
+    side, margin = 480, 40
+    jobs = []
+    for top in range(0, mask.shape[0], side):
+        for left in range(0, mask.shape[1], side):
+            before = min(margin, top), min(margin, left)
+            part = slice(top - before[0], top + side + margin), slice(left - before[1], left + side + margin)
+            if mask[part].sum() > 16:
+                jobs.append((mask[part], heights[part], None if dark is None else dark[part], (top, left, before, side), len(jobs)))
+    count = 0
+    with multiprocessing.get_context("fork").Pool(4) as pool:
+        for column, row, angle, high in (car for found in pool.imap(block_cars, jobs, 4) for car in found):
+            spot = west + (column + 0.5) * CELL, north - (row + 0.5) * CELL
+            kind = car_kind(high, rng) if colour is None else mixed_kind(rng)
+            heading = np.degrees(angle) + (180 if rng.random() < 0.3 else 0) + rng.normal(0, 1.2)
+            place(kind, *spot, heading, winter(rng) if colour is None else colour(*spot, rng))
+            count += 1
+    return count
+
+
+def cells(picture, west, north, size, box_):
+    """A square picture that shows `size` metres, as a map of CELL metres for the box west, south, east, north."""
+    rows = ((north - box_[3]) + (np.arange(int((box_[3] - box_[1]) / CELL)) + 0.5) * CELL) / size * picture.shape[0]
+    columns = ((box_[0] - west) + (np.arange(int((box_[2] - box_[0]) / CELL)) + 0.5) * CELL) / size * picture.shape[1]
+    return picture[np.ix_(rows.astype(int), columns.astype(int))]
+
+
+def paint_seen(name, west, north, size):
+    """The colour of the car that the aerial photo shows at a spot."""
+    photo = Image.open(f"{GROUND}/{name}.jpg").convert("RGB")
+    scale = photo.width / size
+    photo = np.asarray(photo)
+
+    def colour(east, north_, rng):
+        row, column = int((north - north_) * scale), int((east - west) * scale)
+        red, green, blue = photo[row - 1:row + 2, column - 1:column + 2].reshape(-1, 3).mean(0)
+        if red > green + 22:
+            return RED
+        if blue > red + 22:
+            return BLUE
+        return int(rng.choice([WHITE, WHITE, SILVER] if green > 185 else [SILVER, GREY, BROWN]))
+    return colour
+
+
+def yard_cars(all_buildings):
+    """The cars in yards that the map does not call car parks: from the laser scan, and beyond it from the aerial photos."""
+    lots = unary_union(build_roads.car_parks()).buffer(1.5)
+    houses = unary_union([shape for shape, _ in all_buildings.values()]).buffer(0.8)
+    near = (build_roads.WEST, build_roads.NORTH - build_roads.SIZE, build_roads.WEST + build_roads.SIZE, build_roads.NORTH)
+    rng = np.random.default_rng(77)
+
+    heights = np.load(SCAN, mmap_mode="r")
+    scanned = (SCAN_WEST, SCAN_NORTH - heights.shape[0] * CELL, SCAN_WEST + heights.shape[1] * CELL, SCAN_NORTH)
+    heights = np.nan_to_num(heights, nan=0.0)
+    with Image.open(f"{GROUND}/ground.png") as sheet:
+        yards = np.asarray(sheet.getchannel("A")) > 190
+    mask = (heights > 0.75) & (heights < 2.6) & ~nd.binary_dilation(heights > 2.9) & cells(yards, near[0], near[3], build_roads.SIZE, scanned)
+    mask &= ~cells(road_cover(), near[0], near[3], build_roads.SIZE, scanned) & (np.load(SCAN.replace("hag", "veg"), mmap_mode="r")[:] == 0)
+    mask &= ~raster(unary_union([lots, houses]), scanned[0], scanned[3], mask.shape[1], mask.shape[0])
+    mask = nd.binary_opening(mask, np.ones((2, 2))) & mask
+    from_scan = in_blocks(mask, heights, scanned[0], scanned[3], rng)
+    del heights, yards
+
+    from_photo = 0
+    done = [scanned]
+    for name, west, north in (("near", near[0], near[3]), ("north", -1800.0, 8680.0), ("south", -3600.0, -3200.0)):
+        try:
+            seen = np.asarray(Image.open(f"{GROUND}/cars_{name}.png"))
+        except FileNotFoundError:
+            continue
+        size = build_roads.SIZE
+        whole = (west, north - size, west + size, north)
+        seen = cells(seen, west, north, size, whole)
+        mask, dark = seen > 200, (seen > 100) & (seen < 200)
+        mask &= ~raster(unary_union([lots] + [box(*b) for b in done]), west, north, mask.shape[1], mask.shape[0])
+        mask = nd.binary_opening(mask, np.ones((2, 2))) & mask
+        from_photo += in_blocks(mask, np.zeros(mask.shape, np.float32), west, north, rng, dark, paint_seen(name, west, north, size))
+        done.append(whole)
+    say("cars in yards from the scan", from_scan, "from the photo", from_photo)
 
 
 # ---------------------------------------------------------------- ramp
@@ -888,6 +1014,7 @@ def main():
     all_buildings = buildings()
     surfaces = Surfaces()
     car_parks(all_buildings, surfaces)
+    yard_cars(all_buildings)
     ramp_vehicles(all_buildings)
     curbside(surfaces)
     with open(f"{REPO}/assets/vehicles/places.tsv", "w") as file:
