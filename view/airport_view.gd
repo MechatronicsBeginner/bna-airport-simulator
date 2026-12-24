@@ -15,6 +15,7 @@ var _crews: CrewView
 var _ramp: RampTrafficView
 var _riders: RidersView
 var _stations: BusStationView
+var _buildings: BuildingView
 ## Finished models and people are loaded once and shared by everything that shows them.
 var _kit: KitModels = KitModels.new()
 var _people: PeopleModels = PeopleModels.new()
@@ -33,7 +34,7 @@ func build(with_grass: bool) -> void:
 		["runways and taxiways", func() -> void: add_child(PavementView.new()); add_child(StandWearView.new(_ground))],
 		["roads", func() -> void: add_child(RoadView.new())],
 		["trees", func() -> void: add_child(TreeView.new())],
-		["buildings", func() -> void: add_child(BuildingView.new()); add_child(WallView.new(_kit)); _add_stations()],
+		["buildings", func() -> void: _add_buildings()],
 		["jet bridges", func() -> void: add_child(JetBridgeView.new(_kit))],
 		["the city around", func() -> void: add_child(CityView.new())],
 		["lights and signs", func() -> void: _add_airfield()],
@@ -73,6 +74,7 @@ func follow(camera: Camera3D, moment: float) -> void:
 	_terrain.follow(camera)
 	_traffic.show_at(moment, camera.global_position)
 	_kit.set_now(moment)
+	_buildings.set_now(moment)
 	_crews.show_at(moment, camera.global_position)
 	_ramp.show_at(moment, camera.global_position)
 	_riders.show_at(moment, camera.global_position)
@@ -89,6 +91,13 @@ func _add_airfield() -> void:
 	add_child(AidView.new(_ground))
 	_cones = WindConeView.new(_ground)
 	add_child(_cones)
+
+
+func _add_buildings() -> void:
+	_buildings = BuildingView.new()
+	add_child(_buildings)
+	add_child(WallView.new(_kit))
+	_add_stations()
 
 
 func _add_stations() -> void:

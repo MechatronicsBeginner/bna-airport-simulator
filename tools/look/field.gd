@@ -2,6 +2,7 @@ extends Node3D
 ## The airfield as the player will see it, from fixed cameras, one picture a file.
 ## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0 at=EAST,NORTH,HEADING
 ## Without a gate, eyes are east, height above the ground and north, or with vehicle=2 right, up and ahead of that vehicle on the ramp.
+## level=1 counts heights from the airport's zero instead, for places on decks and roofs.
 ## near=1 leaves out what stands far from the terminal. gate=B6 "eyes=NAME:X,Y,Z,X,Y,Z,LENS;..." looks at a gate from its own axes: from and to
 ## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
 ## quick=1 leaves out what only makes edges finer. light="ssil_enabled=true ssao_intensity=3" tries other settings of sky and sun.
@@ -37,7 +38,8 @@ func _ready() -> void:
 	add_child(PavementView.new())
 	add_child(StandWearView.new(_ground.height_at))
 	add_child(RoadView.new())
-	add_child(BuildingView.new())
+	var buildings: BuildingView = BuildingView.new()
+	add_child(buildings)
 	var kit: KitModels = KitModels.new()
 	add_child(JetBridgeView.new(kit))
 	add_child(WallView.new(kit))
@@ -176,6 +178,7 @@ func _ready() -> void:
 			camera.look_at_from_position(_on_ground(from), _on_ground(to))
 		terrain.follow(camera)
 		kit.set_now(float(_options["now"]))
+		buildings.set_now(float(_options["now"]))
 		crews.show_at(float(_options["now"]), camera.position)
 		ramp.show_at(float(_options["now"]), camera.position)
 		riders.show_at(float(_options["now"]), camera.position)
@@ -195,6 +198,7 @@ func _ready() -> void:
 			_adjust(daylight, undo)
 		for moment: String in _options.get("moments", "").split(",", false):
 			kit.set_now(float(moment))
+			buildings.set_now(float(moment))
 			crews.show_at(float(moment), camera.position)
 			ramp.show_at(float(moment), camera.position)
 			riders.show_at(float(moment), camera.position)
@@ -252,7 +256,7 @@ func _own_eyes(ramp: RampTrafficView) -> Dictionary[String, Array]:
 			var ends: Array[Vector3] = []
 			for start: int in [0, 3]:
 				var spot: Vector3 = place * Vector3(numbers[start], numbers[start + 1], -numbers[start + 2])
-				if _options.has("vehicle"):
+				if _options.has("vehicle") or _options.has("level"):
 					spot.y -= _ground.height_at(spot.x, -spot.z)
 				ends.append(Vector3(spot.x, spot.y, -spot.z))
 			eyes[entry.get_slice(":", 0)] = [ends[0], ends[1], numbers[6]]
