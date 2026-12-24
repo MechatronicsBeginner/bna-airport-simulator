@@ -53,7 +53,7 @@ const float ACROSS = 14.5;
 const float BURNING = 2.4;
 const float ROCK_SIZE = 5.75; // metres that the picture of the rock shows
 // Where little of the sky shows, most light comes back from sunlit walls and paving. This is their colour against that of the sky.
-const vec3 BOUNCED = vec3(1.16, 0.99, 0.65);
+const vec3 BOUNCED = vec3(1.09, 0.99, 0.78);
 
 varying flat int kind;
 varying flat vec2 joint;

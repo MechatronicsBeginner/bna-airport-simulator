@@ -2,7 +2,7 @@
 
 The engine lights everything in the shade as if it stood alone in an open field: the whole sky above, sunlit ground below. Under a roof
 both are wrong. Here rays leave every corner. One that gets away brings the light of the sky, one that hits something brings what that
-place throws back, which depends on its own sun, its own view of the sky and its colour.
+place throws back, which depends on its own sun, its own view of the sky, its colour and what it gets from its neighbours.
 """
 import json
 import struct
@@ -17,6 +17,8 @@ SUN, SKY = 4.5 / np.pi, 0.48  # radiance that a white sheet facing the sun throw
 FIELD = 0.20 * (SUN * np.sin(SUN_HEIGHT) + SKY)  # what the engine lets the ground throw back
 TOWARDS_SUN = np.array([np.sin(SUN_AZIMUTH) * np.cos(SUN_HEIGHT), np.cos(SUN_AZIMUTH) * np.cos(SUN_HEIGHT), np.sin(SUN_HEIGHT)])
 RAYS, FIRST_RAYS = 196, 36
+BOUNCES = 2  # how often light goes on from surface to surface before the last look
+LAMP = 2.4  # what a lamp shines with, as in big.gdshader
 AWAY = 0.02
 WORKERS = 4
 KINDS = {5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "u1"}
@@ -56,6 +58,14 @@ def _open(job):
     return SUN * np.maximum(facing, 0) * seen + SKY * sky + FIELD * field
 
 
+def _share(job):
+    """For the triangles of the scene: what the surfaces around them throw at them."""
+    points, normals = job
+    starts, ways = _rays(points, normals, FIRST_RAYS)
+    hit = _scene.run(starts, ways)
+    return np.where(hit < 0, 0.0, _glow[np.maximum(hit, 0)]).reshape(-1, FIRST_RAYS).mean(1)
+
+
 def _gather(job):
     points, normals = job
     starts, ways = _rays(points, normals, RAYS)
@@ -75,13 +85,16 @@ def _shared(task, points, normals, step):
 def spread(models, around, albedo_around):
     """Fills in the light of every part. `around` are triangles that keep light away and throw some back, but are not drawn here."""
     global _scene, _glow
-    corners, albedo = [around], [albedo_around]
+    corners, albedo, shine = [around], [albedo_around], [np.zeros(len(around))]
     for model in models:
         for part in model.parts:
-            if part.material == "big" and part.kind != "lamp":
+            if part.material == "big":
+                lamp = part.kind == "lamp"
+                tone = (np.clip(part.color, 0, 1) ** 2.2)[part.faces].mean((1, 2))
                 corners.append(part.points[part.faces])
-                albedo.append((np.clip(part.color, 0, 1) ** 2.2)[part.faces].mean((1, 2)))
-    corners, albedo = np.concatenate(corners).astype(np.float32), np.concatenate(albedo)
+                albedo.append(np.zeros(len(tone)) if lamp else tone)
+                shine.append(tone * LAMP if lamp else np.zeros(len(tone)))
+    corners, albedo, shine = np.concatenate(corners).astype(np.float32), np.concatenate(albedo), np.concatenate(shine)
     _scene = rtcore_scene.EmbreeScene()
     TriangleMesh(_scene, corners)
     # the first ray makes the scene ready, which has to happen before the work is shared out
@@ -89,8 +102,11 @@ def spread(models, around, albedo_around):
     normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]).astype(float)
     long = np.linalg.norm(normals, axis=1, keepdims=True)
     normals = np.where(long > 1e-9, normals / np.maximum(long, 1e-9), [[0.0, 0.0, 1.0]])
-    received = _shared(_open, corners.mean(1).astype(float), normals, 4000)
-    _glow = received * albedo
+    middles = corners.mean(1).astype(float)
+    received = _shared(_open, middles, normals, 4000)
+    _glow = received * albedo + shine
+    for _ in range(BOUNCES):
+        _glow = (received + _shared(_share, middles, normals, 4000)) * albedo + shine
     parts = [part for model in models for part in model.parts]
     points = np.concatenate([_inside(part) for part in parts])
     light = _shared(_gather, points, np.concatenate([part.normals for part in parts]), 1500)
