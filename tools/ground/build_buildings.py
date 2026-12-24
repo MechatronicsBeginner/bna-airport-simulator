@@ -25,11 +25,13 @@ from shapely.ops import unary_union
 
 sys.path.append(__file__.rsplit("/", 1)[0])
 sys.path.append(__file__.rsplit("/", 2)[0] + "/terminal")
+sys.path.append(__file__.rsplit("/", 2)[0] + "/ops")
 import concourse as pier  # noqa: E402
 import concourse_d  # noqa: E402
 from scan import Scan  # noqa: E402
 from solid import (BRICK, CONCOURSE, CURTAIN, GARAGE, GLASS, HOUSE, METAL_WALL, NODES, OFFICE, PAINTED, PLAIN, RUBBER,  # noqa: E402
                    cuboid, flat, node, parapet, polygons, rectangle, rings, tube, unit, wall, walls_of, write_glb)
+from sweeps import Sweeps  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO, SCAN = sys.argv[1], sys.argv[2], Scan(sys.argv[3])
@@ -549,6 +551,21 @@ def round_joints(shape, at, left, normal):
 # for its driven wheels reach as far as the first one
 SWINGS = (0.42, 0.36, 0.50, 0.30, 0.60, 0.72)
 ROLLS_IN = np.arange(0.0, 30.0, 1.5)  # metres before its stand where an aircraft already rolls straight ahead
+# how far the bridge of a gate without flights turns away from the straight line out of the wall, degrees, the best first
+DRAWN_IN = (18, 0, 36, -18, 55, -40, 75, -60, 90, -80, -95)
+
+
+def service_ground(at, fwd):
+    """Where the vehicles of a gate with flights stand and drive, on the right of the aircraft (tools/vehicles/flight_gates.py)."""
+    right, nose = np.array([fwd[1], -fwd[0]]), at - fwd * NOSE_GAP
+    corners = lambda *spots: Polygon([nose - fwd * back + right * side for back, side in spots])  # noqa: E731
+    return unary_union([corners((-9.2, 3.0), (-9.2, 18.0), (18.5, 18.0), (18.5, 3.0)), corners((2.0, 17.5), (2.0, 21.4), (28.0, 21.4), (28.0, 17.5))])
+
+
+def tug_ground(at, fwd):
+    """Where the tug that pushes an aircraft back waits and hooks on, between the wall and the nose."""
+    nose = at - fwd * NOSE_GAP
+    return LineString([nose - fwd * -9.0, nose - fwd * -0.2]).buffer(1.6, cap_style="flat")
 
 
 def jet_bridges(concourses, ground_y_of, buildings):
@@ -575,6 +592,8 @@ def jet_bridges(concourses, ground_y_of, buildings):
               unary_union([aircraft_plan(at + normal * back, -normal) for back in ROLLS_IN]) for name, at, normal in stands if name in fixed | flying}
     walls = buildings.buffer(0.3)
     taken, built, missed, table = [], 0, [], []
+    sweeps = Sweeps(REPO)
+    service = [service_ground(at, -normal) for name, at, normal in stands if name in flying]
     for name, at, normal in sorted(stands, key=lambda s: s[0] not in planes):
         shape = min(concourses, key=lambda c: c.exterior.distance(Point(at)))
         floor, fwd = ground_y_of(shape), -normal
@@ -602,8 +621,10 @@ def jet_bridges(concourses, ground_y_of, buildings):
             return run, unary_union([run, Point(hub).buffer(2.4), Point(end).buffer(2.0)])
 
         choice = None
-        turns = (18, 0, 36, -18) if not docked else (0,) if name in fixed else SWINGS
-        for (hub, anchor), turn in [(place, d) for place in round_joints(shape, at, left, normal) for d in turns]:
+        turns = DRAWN_IN if not docked else (0,) if name in fixed else SWINGS
+        # a bridge that nobody uses leaves the vehicles beside it their room, and one at a flight's gate the tug, where that is possible
+        for (hub, anchor), turn, polite in [(place, d, p) for p in ((True, False) if name not in fixed else (False,)) for place in round_joints(shape, at, left, normal)
+                                            for d in turns]:
             if docked and (hub - at) @ left <= 0:
                 continue
             end, rest = places(hub, turn)
@@ -615,7 +636,12 @@ def jet_bridges(concourses, ground_y_of, buildings):
             path = unary_union([ground_under(hub, step)[1] for step in steps])
             if path.intersects(walls) or any(path.intersects(o) for o in taken) or any(path.intersects(o) for n, o in planes.items() if n != name):
                 continue
+            if polite and (path.intersects(tug_ground(at, fwd)) if docked else any(path.intersects(ground) for ground in service)):
+                continue
             if docked and ground_under(hub, end)[0].intersects(aircraft_plan(at, fwd)):
+                continue
+            # no other aircraft may pass there on its way, and its own one only while the bridge waits
+            if sweeps.hits(path, name) or sweeps.hits(ground_under(hub, rest)[1]):
                 continue
             if name in flying and ground_under(hub, rest)[1].intersects(planes[name]):
                 continue
@@ -665,27 +691,29 @@ def write_walls():
 
 
 def light_masts(terminal_shapes):
-    """High masts along the edge of the terminal apron, clear of taxiways, runways and buildings."""
+    """High masts along the edge of the terminal apron, clear of taxiways, runways and buildings, and of the wings of all aircraft."""
     outlines = json.load(open(f"{REPO}/data/airport/aprons.json"))["items"]
     aprons = [Polygon(np.array(i["points"]).reshape(-1, 2)).buffer(0) for i in outlines]
     ways = unary_union([LineString(np.array(i["points"]).reshape(-1, 2))
                         for i in json.load(open(f"{REPO}/data/airport/taxiways.json"))["items"]])
     buildings = unary_union(terminal_shapes)
     area = box(TERMINAL_AREA[0] - 150, TERMINAL_AREA[1] - 150, TERMINAL_AREA[2] + 100, TERMINAL_AREA[3] + 100)
-    placed = []
+    placed, sweeps = [], Sweeps(REPO)
     for apron in aprons:
         if not apron.intersects(area) or apron.area < 50000:
             continue
         line = apron.exterior
         for d in np.arange(0, line.length, 80.0):
-            p = np.array(line.interpolate(d).coords[0])
-            point = Point(p)
-            if not area.contains(point) or ways.distance(point) < 24 or buildings.distance(point) < 8:
-                continue
-            if any(np.linalg.norm(p - q) < 55 for q in placed):
-                continue
-            placed.append(p)
-            mast(node("masts"), p, unit(np.array(apron.representative_point().coords[0]) - p))
+            for aside in (0.0, 8.0, -8.0, 16.0, -16.0, 24.0, -24.0):
+                p = np.array(line.interpolate((d + aside) % line.length).coords[0])
+                point = Point(p)
+                if not area.contains(point) or ways.distance(point) < 24 or buildings.distance(point) < 8 or sweeps.hits(point.buffer(2.0)):
+                    continue
+                if any(np.linalg.norm(p - q) < 55 for q in placed):
+                    continue
+                placed.append(p)
+                mast(node("masts"), p, unit(np.array(apron.representative_point().coords[0]) - p))
+                break
     return len(placed)
 
 

@@ -12,16 +12,18 @@ and without anybody driving through anybody. Peter plays it and decides about mi
 
 Gates that follow the flights. The timetable (`data/ops/gate_jobs.tsv`, `ops/turnaround.gd`) turns a visit into a `GateWork` (`data/gate_work.gd`): when each job at
 the gate begins and ends. `ui/stage.gd` hands it to the views in every picture through `AirportView.show_work`. The jet bridges use it already
-(`world/buildings/jet_bridge_view.gd`). It compiles; no picture of a moving bridge has been looked at yet. Vehicles, doors, hoses and crews around the aircraft
-still stand there as fixed scenery from `assets/vehicles/ramp.tsv`, `doors.tsv`, `hoses.tsv` and `assets/people/crew.tsv`.
+(`world/buildings/jet_bridge_view.gd`), but no picture of a moving bridge has been looked at yet.
+
+The ways of the vehicles are laid out: `tools/vehicles/flight_gates.py` writes `assets/vehicles/service.json` (loaders, bag train, fuel or catering truck, push tug, and
+the chocks, cones and cable that people put down). `world/vehicles/gate_service.gd` says where each of them is at any moment. **Nothing draws them yet**: the view
+`world/vehicles/gate_view.gd` comes next. Doors, hoses and crews around the aircraft still do not follow the flights.
 
 ## Next steps
 
-1. **Claude** Ways for the service vehicles of every gate with flights: a new `assets/vehicles/service.json` from `tools/vehicles/place_vehicles.py`, checked
-   against walls, bridges, aircraft that roll in, and each other.
-2. A view that drives them by the timetable (`world/vehicles/`), with the tug that pushes the aircraft back and drives home again.
-3. Doors of the holds and the galley open and close by the timetable (`AircraftView.open_doors` can only open them once so far).
-4. Hoses, cable, chocks and cones only during their job, crews only while they work (`world/people/crew_view.gd`; **Claude** for `tools/people/place_people.py`).
+1. A view that drives them by the timetable (`world/vehicles/gate_view.gd`), with the tug that pushes the aircraft back and drives home again.
+2. Doors of the holds and the galley open and close by the timetable (`AircraftView.open_doors` can only open them once so far).
+3. Hoses, cable, chocks and cones only during their job, crews only while they work (`world/people/crew_view.gd`; **Claude** for `tools/people/place_people.py`).
+4. **Claude** Gates where a vehicle finds no way: B7 and C17 front loader, C14 bag train, C24 and D3 rear loader and bag train, C15 push tug.
 5. **Claude** Liveries for Southwest, American, United, SkyTeam and New Mexico One: `docs/jobs/11-liveries.md`.
 6. Moving ramp traffic (`world/vehicles/ramp_traffic_view.gd`) stops for aircraft that cross its road.
 7. First picture of the game: the flight list is taller than its room for a moment (`ui/game.gd`, `_arrange`).
@@ -29,7 +31,7 @@ still stand there as fixed scenery from `assets/vehicles/ramp.tsv`, `doors.tsv`,
 
 ## Done
 
-- Taxi network, ways, reservations, tower, gates, airlines (`ops/`), tested on 57 random days with turning wind without a fault. More days run.
+- Taxi network, ways, reservations, tower, gates, airlines (`ops/`), tested on 139 random days with turning wind without a fault (before the push at B3 became shorter).
 - Flight module hands aircraft over at the runway exit and takes them back at the lined-up place.
 - Crews choose takeoff power and mass for the runway (`flight/takeoff_plan.gd`), brake late for a far exit, keep a windy approach.
 - Game screen: every aircraft drawn from its plan, flight list, weather panel, camera on any aircraft, lamps and sounds.

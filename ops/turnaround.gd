@@ -35,6 +35,7 @@ func work_for(visit: Visit) -> GateWork:
 	var work: GateWork = GateWork.new()
 	work.gate = visit.gate
 	work.number = visit.number
+	work.ground = _pose.ground
 	var pace: float = 1.0 + VARIES * (2.0 * fposmod(visit.number * SPREAD, 1.0) - 1.0)
 	var is_parked: bool = visit.phase == Visit.Phase.PARKED
 	# once it is pushed, nobody knows any more when it stopped here, and everything that counted from then is over

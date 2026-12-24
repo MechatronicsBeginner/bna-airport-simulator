@@ -10,6 +10,8 @@ Writes:
   assets/vehicles/hoses.tsv    the way of every hose: air from the unit under the jet bridge to the belly, fuel from the truck to the wing
   assets/vehicles/ramp.tsv     one vehicle or piece of equipment a line on the ramp, with its age. data/airport/turnaround.tsv says what
                                stands around an aircraft; finished models from tools/workshop go by their own names
+  assets/vehicles/service.json what comes and goes with every flight at its gate, and on which way (flight_gates.py). Nothing stands or
+                               drives where aircraft pass: tools/ops/save_sweeps.gd has written down where that is
   assets/roads/stalls.tsv      the painted lines between the stalls of the car parks
   assets/roads/lamps.tsv       the light masts that the scan shows in the car parks
   assets/vehicles/lanes.tsv    the lanes of I-40, Murfreesboro Pike and Donelson Pike as points
@@ -38,11 +40,14 @@ sys.path.insert(0, HERE + "/map")
 sys.path.insert(0, HERE + "/ground")
 sys.path.insert(0, HERE + "/terminal")
 sys.path.insert(0, HERE + "/vehicles")
+sys.path.insert(0, HERE + "/ops")
 sys.argv = [sys.argv[0], GROUND, REPO]
 import build_roads  # noqa: E402  (reads its folders from the arguments)
 import curbs  # noqa: E402
+import flight_gates  # noqa: E402
 import plaza  # noqa: E402
 import ways  # noqa: E402
+from sweeps import OUTLINE, Sweeps  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -639,9 +644,21 @@ class Obstacles:
     def bridges():
         """What the jet bridges leave free below them. The sizes are those of world/buildings/jet_bridge_view.gd."""
         out = []
-        for row in table("assets/buildings/bridges.tsv"):
-            wall, hub, cab = (np.array([float(row[i]), float(row[i + 1])]) for i in (1, 4, 8))
-            hub_free, cab_free = float(row[6]) - float(row[7]), float(row[10]) - float(row[11])
+
+        def between(a, b, share):
+            """A place on the way of the cab from a to b, seen from the round joint: it swings and stretches."""
+            turn = np.angle(complex(*b) / complex(*a)) * share
+            far = np.linalg.norm(a) + (np.linalg.norm(b) - np.linalg.norm(a)) * share
+            spot = complex(*a) / abs(complex(*a)) * np.exp(1j * turn) * far
+            return np.array([spot.real, spot.imag])
+
+        # every bridge at the door, where it waits, and on its way between the two
+        rows = [(row, share) for row in table("assets/buildings/bridges.tsv") for share in ((0.0,) if row[8:12] == row[14:18] else np.linspace(0, 1, 6))]
+        for row, share in rows:
+            wall, hub, cab, rest = (np.array([float(row[i]), float(row[i + 1])]) for i in (1, 4, 8, 14))
+            cab = hub + between(cab - hub, rest - hub, share)
+            hub_free = float(row[6]) - float(row[7])
+            cab_free = (float(row[10]) - float(row[11])) * (1 - share) + (float(row[16]) - float(row[17])) * share
             way = (cab - hub) / np.linalg.norm(cab - hub)
             side, far = np.array([way[1], -way[0]]), float(np.linalg.norm(cab - hub))
 
@@ -688,14 +705,7 @@ class Stand:
 
     def aircraft(self):
         """The outline of the parked aircraft with the height that is free under each part."""
-        def shape(points):
-            return Polygon([self.at(b, s) for b, s in points])
-        out = [(shape([(0, -1.9), (0, 1.9), (39.5, 1.9), (39.5, -1.9)]), 1.3)]
-        for side in (-1, 1):
-            out.append((shape([(15.0, side * 1.9), (23.6, side * 17.9), (25.4, side * 17.9), (22.2, side * 6), (22.0, side * 1.9)]), 2.3))
-            out.append((shape([(14.4, side * 4.0), (14.4, side * 6.3), (21.6, side * 6.3), (21.6, side * 4.0)]), 0.4))
-            out.append((shape([(33, side * 1.0), (37.5, side * 7.2), (39.5, side * 7.2), (38, side * 1.0)]), 3.8))
-        return out
+        return [(Polygon([self.at(b, s) for b, s in points]), clear) for points, clear in OUTLINE]
 
 
 # The air unit hangs under the outer of a bridge's three tunnels: that tunnel's length, the lengths of the round joint and the cab before
@@ -758,12 +768,14 @@ def laid(marks, step, gate, kind):
     return np.stack([np.interp(places, along, fine[:, k]) for k in range(3)], 1)
 
 
-def fuel_hose(stand):
+def fuel_hose(stand, reel=(20.02, 14.62)):
     """From the reel of the truck, which stands where turnaround.tsv puts it, over the ground to the connection under the right wing."""
+    lies, port = np.array(reel) + (0.50, -0.62), np.array([19.85, 8.12])
+    across = np.array([-(port - lies)[1], (port - lies)[0]]) / np.linalg.norm(port - lies)
     marks = []
-    for back, side, up in ((20.02, 14.62, 1.36), (20.20, 14.42, 1.02), (20.36, 14.24, 0.50), (20.52, 14.00, None), (21.05, 13.10, None), (20.70, 11.55, None),
-                           (21.35, 10.35, None), (20.75, 8.90, None), (19.85, 8.12, None), (19.38, 7.80, 0.55), (19.24, 7.72, 1.30),
-                           (FUEL_PORT[0], FUEL_PORT[1], FUEL_PORT[2] - NOZZLE)):
+    for back, side, up in ((*reel, 1.36), (reel[0] + 0.18, reel[1] - 0.20, 1.02), (reel[0] + 0.34, reel[1] - 0.38, 0.50), (*lies, None),
+                           *((*(lies + (port - lies) * share + across * aside), None) for share, aside in ((0.18, 0.50), (0.42, -0.10), (0.63, 0.45), (0.86, 0.05))),
+                           (*port, None), (19.38, 7.80, 0.55), (19.24, 7.72, 1.30), (FUEL_PORT[0], FUEL_PORT[1], FUEL_PORT[2] - NOZZLE)):
         spot = stand.at(back, side)
         marks.append(np.append(spot, float(ground(spot[None])[0]) + (FUEL_RADIUS + CLEAR if up is None else up)))
     return laid(marks, FUEL_STEP, stand.gate, "fuel")
@@ -798,8 +810,8 @@ def stations():
 
 
 class Ramp:
-    def __init__(self, obstacles):
-        self.obstacles = obstacles
+    def __init__(self, obstacles, sweeps):
+        self.obstacles, self.sweeps = obstacles, sweeps
         self.taken = driven() + stations()
         self.aircraft = []
 
@@ -810,7 +822,7 @@ class Ramp:
             return None
         if not under and any(height > clear and shape.intersects(other) for other, clear in self.aircraft):
             return None
-        if any(shape.intersects(other) for other in self.taken):
+        if any(shape.intersects(other) for other in self.taken) or self.sweeps.hits(shape):
             return None
         return shape
 
@@ -837,7 +849,7 @@ def colour_of(kind, rng):
 def busy_stand(ramp, stand, leaving, rng):
     """What data/airport/turnaround.tsv lists for an aircraft that is being loaded or about to leave. What does not fit stays away."""
     stands = False
-    for state, kind, back, side, turn, chance, spread, swing, under, along, opens in table("data/airport/turnaround.tsv"):
+    for state, kind, back, side, turn, chance, spread, swing, under, along, opens, _ in table("data/airport/turnaround.tsv"):
         if state != ("leaving" if leaving else "loading") or (along == "1" and not stands):
             continue
         stands = rng.random() <= float(chance)
@@ -926,28 +938,52 @@ def edge_rows(ramp, aprons, stands, rng):
             left -= 1
 
 
+def pushed_back():
+    """For each gate the nose wheel and the aircraft's heading [rad] wherever a push can end."""
+    net, out = json.load(open(f"{REPO}/data/airport/taxi.json")), {}
+    for gate, stand in net["stands"].items():
+        for side in stand["sides"]:
+            points = np.array(net["ways"][abs(side["push"][0]) - 1][4]).reshape(-1, 2)[:: 1 if side["push"][0] > 0 else -1]
+            out.setdefault(gate, []).append((points[0], math.atan2(*(points[1] - points[0]))))
+    return out
+
+
+def check_ways(ramp):
+    """Says where walls, masts, wheels of bridges or a standing aircraft are on the ground that aircraft of the flights pass over."""
+    sweeps = ramp.sweeps
+    labels, count = nd.label(nd.binary_dilation((sweeps.seen != 0) & (ramp.obstacles.low < 1.0), iterations=4))
+    for k, part in enumerate(nd.find_objects(labels), 1):
+        row, column = np.nonzero((labels[part] == k) & (sweeps.seen[part] != 0) & (ramp.obstacles.low[part] < 1.0))
+        bits = int(np.bitwise_or.reduce(sweeps.seen[part][row, column]))
+        east, north = sweeps.west + (part[1].start + column.mean()) * Obstacles.STEP, sweeps.north - (part[0].start + row.mean()) * Obstacles.STEP
+        say(f"  PROBLEM: something stands in the way at {east:.0f}, {north:.0f} of aircraft at", *(gate for gate, bit in sweeps.bits.items() if bits & int(bit)))
+    for shape, _ in ramp.aircraft:
+        if sweeps.hits(shape):
+            say("  PROBLEM: a standing aircraft is in the way at", *(round(v) for v in shape.centroid.coords[0]))
+
+
 def ramp_vehicles(all_buildings):
     obstacles = Obstacles(all_buildings)
-    stands = []
-    for line in open(f"{REPO}/assets/buildings/stands.tsv"):
-        cells = line.rstrip("\n").split("\t")
-        if line.startswith("#") or cells[0] == "gate":
-            continue
-        stands.append(Stand(cells[0], (float(cells[1]), float(cells[2])), float(cells[3])))
+    stands = [Stand(gate, (float(east), float(north)), float(heading)) for gate, east, north, heading in table("assets/buildings/stands.tsv")]
     # an aircraft that runs its own power unit is about to leave
     busy = {row[0]: row[3] == "1" for row in table("data/airport/parked.tsv")}
-    ramp = Ramp(obstacles)
+    flying = {gate for row in table("data/ops/airlines.tsv") for gate in row[-1].split(" ")}
+    ramp = Ramp(obstacles, Sweeps(REPO, TERMINAL))
     for stand in stands:
         if stand.gate in busy:
             ramp.aircraft += stand.aircraft()
+    check_ways(ramp)
     start = len(places)
     docked = {row[0]: dict(zip(BRIDGE, map(float, row[1:]))) for row in table("assets/buildings/bridges.tsv")}
     for number, stand in enumerate(s for s in stands if s.gate in busy):
         if not busy[stand.gate] and docked.get(stand.gate, {}).get("docked") == 1.0:
             hoses.append((stand.gate, "air", air_hose(stand, docked[stand.gate], np.random.default_rng(number + 700))))
         busy_stand(ramp, stand, busy[stand.gate], np.random.default_rng(sum(map(ord, stand.gate)) * 97 + number))
+    gates = flight_gates.Gates(sys.modules[__name__], ramp, [s for s in stands if s.gate in flying])
+    gates.lay_out(docked, pushed_back())
+    gates.write(f"{REPO}/assets/vehicles/service.json")
     for stand in stands:
-        if stand.gate not in busy:
+        if stand.gate not in busy and stand.gate not in flying:
             idle_stand(ramp, stand, np.random.default_rng(sum(map(ord, stand.gate)) * 131))
     aprons = apron_shapes()
     rng = np.random.default_rng(5)

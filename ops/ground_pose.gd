@@ -36,15 +36,15 @@ const BEACON_BEFORE: float = 20.0
 const DARK_BEFORE: float = 45.0
 
 var _net: TaxiNet
-var _ground: GroundMap
+var ground: GroundMap
 var _types: Dictionary[String, AircraftType]
 ## Aircraft at whose gate nothing moves any more keep one state, by number.
 var _still: Dictionary[int, AircraftState] = {}
 
 
-func _init(net: TaxiNet, ground: GroundMap, types: Dictionary[String, AircraftType]) -> void:
+func _init(net: TaxiNet, p_ground: GroundMap, types: Dictionary[String, AircraftType]) -> void:
 	_net = net
-	_ground = ground
+	ground = p_ground
 	_types = types
 
 
@@ -165,8 +165,8 @@ func _stand(state: AircraftState, type: AircraftType, nose_east: float, nose_nor
 	var main_east: float = nose_east - ahead_east * type.wheelbase
 	var main_north: float = nose_north - ahead_north * type.wheelbase
 	var dip: float = maxf(-gaining, 0.0) * NOSE_DIP
-	var nose: float = _ground.height_at(nose_east, nose_north) - dip
-	var main: float = _ground.height_at(main_east, main_north)
+	var nose: float = ground.height_at(nose_east, nose_north) - dip
+	var main: float = ground.height_at(main_east, main_north)
 	state.face(heading, type.parked_pitch + atan((nose - main) / type.wheelbase))
 	state.height = lerpf(main, nose, type.main_back() / type.wheelbase) + type.cg_height
 	state.wing_bend_left = type.wing_bend(0.0)

@@ -19,13 +19,17 @@ Writes data/airport/taxi.json. All lines are the way of the nose wheel, in metre
 import heapq
 import json
 import math
+import sys
 
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
-from shapely.ops import substring
+from shapely.ops import substring, unary_union
 
 REPO = __file__.rsplit("/", 3)[0]
+sys.path += [f"{REPO}/tools/terminal", f"{REPO}/tools/ground"]
+from concourse_a import AREA  # noqa: E402
+
 BLOCK = 60.0
 HOLD = 86.5  # metres from the middle of a runway to its hold lines, as in build_surfaces.py
 SPAN, LENGTH = 35.8, 39.5  # of a 737-800
@@ -38,7 +42,8 @@ NOSE, TAIL = 4.2, 35.3  # metres from the nose wheel to both ends of the aircraf
 CIRCLES = (40.0, 34.0, 30.0, 26.0, 23.0, 20.0, 17.0, 14.0)  # metres of radius on which the main wheels may turn into a stand, the best first
 TIP = 2.4  # metres between the outlines of two parked aircraft
 PASSING = 1.5  # metres between the outlines of a parked aircraft and one that rolls past
-PUSH = 40.0  # metres that a tug pushes on along the taxilane once the aircraft stands straight on it
+PUSHES = (40.0, 34.0, 28.0, 22.0, 17.0, 13.0, 9.0, 5.0)  # metres that a tug pushes on along the taxilane once the aircraft stands straight on it, the best first
+WALL = 3.0  # metres that an aircraft on the move keeps from every building and from the fence of the building site
 BEND_MOST = math.radians(42)  # an aircraft never turns more than this where two ways meet, because every real curve is a way of its own
 # metres behind the nose and to one side: the outline of a 737-800
 OUTLINE = [(0, 0.3), (1.5, 1.3), (4, 1.9), (13.4, 1.9), (18.6, 17.2), (20.6, 17.9), (21.2, 17.9), (20.6, 6), (21.5, 1.9), (32, 1.6), (36.3, 7.0), (38.6, 7.2), (39.0, 1.0), (39.5, 0.3)]
@@ -52,6 +57,14 @@ def table(name):
 
 def pairs(flat):
     return np.array(flat, float).reshape(-1, 2)
+
+
+def walls():
+    items = json.load(open(f"{REPO}/data/airport/buildings.json"))["items"]
+    return shapely.prepared.prep(unary_union([Polygon(pairs(item["points"])).buffer(0) for item in items] + [AREA]).buffer(WALL))
+
+
+WALLS = walls()
 
 
 class Lines:
@@ -184,8 +197,12 @@ def build():
         way = entry(lane, stop, stand["ahead"])
         if way is not None:
             begin, points = way
-            if begin > PUSH:
-                net.mark(lane.interpolate(begin - PUSH).coords[0], ("taxi",))
+            for push in PUSHES:
+                if begin > push + 1.0:
+                    a, b = (np.array(lane.interpolate(begin - push + k).coords[0]) for k in (0.0, 1.0))
+                    if not WALLS.intersects(shape_at(a, heading(a, b))):
+                        net.mark(a, ("taxi",))
+                        break
             points[0] = net.mark(lane.interpolate(begin).coords[0], ("taxi",))
             net.add(points, "stand", gate)
             stand["stop"] = stop
@@ -365,10 +382,14 @@ def find_sides(network, stands):
                 continue
             stand["node"] = way["to"]
             back = network.headings(i + 1)[0] + math.pi
-            steps, far = network.walk(way["from"], back, PUSH * 0.6)
-            if far < PUSH * 0.6:
+            for least in (PUSHES[0], PUSHES[-1]):
+                steps, far = network.walk(way["from"], back, least * 0.6)
+                node, away = network.end(steps[-1]), network.headings(steps[-1])[1]
+                fits = far >= least * 0.6 and not WALLS.intersects(shape_at(network.nodes[node], away + math.pi))
+                if fits:
+                    break
+            if not fits:
                 continue
-            node, away = network.end(steps[-1]), network.headings(steps[-1])[1]
             push = [-s for s in steps[::-1]] + [i + 1]
             tail = network.walk(node, away, TAIL + 5.0)[0]
             spots, headings = rail(network.points(push))

@@ -70,8 +70,13 @@ blurred cars and tree shadows on parking lots under the northern approach.
 - 30 gates can take flights: B3 B4 B5 B7 B8 B11, T1 T2 T4 T5, C14 C15 C17 C19 C21 C22 C23 C24 C26, satellite C4 C5 C7 C8 C9 C10, D2 D3 D4 D8 D9.
   `data/ops/airlines.tsv` uses 24 of them. No room to push back at B1 C1 C2 C3 C20 D1 D11 T6 C11, and none for a bridge at D6 beside D4 and D8.
 - Taxiways are one-way (`data/ops/one_ways.tsv`, headings for the south flow, the north flow is the opposite). Going against counts three times as long,
-  lanes between gates twice. Without that rule, aircraft waited up to 45 minutes. After a change to the network or these rules, run
-  `tools/ops/build_taxi.py`, then `tools/ops/save_routes.gd`.
+  lanes between gates twice. Without that rule, aircraft waited up to 45 minutes.
+- After a change to the network, these rules, or which gates have flights, rebuild in this order: `tools/ops/build_taxi.py`, `tools/ops/save_routes.gd`,
+  `tools/ops/save_sweeps.gd`, `tools/ground/build_buildings.py`, `tools/ground/build_surfaces.py ... markings`, `tools/vehicles/place_vehicles.py ... ramp`,
+  `tools/people/place_people.py`. The steps from `build_buildings.py` on need Claude's ground work folder, so they are **Claude's**.
+- `data/airport/taxi_sweeps.json` holds every place of the nose wheel near the gates. `tools/ops/sweeps.py` turns it into the ground that wings and tails pass
+  over. Everything that a tool puts on the ramp is checked against it, and `place_vehicles.py` prints `PROBLEM` for walls, masts and parked aircraft there. The
+  random days only test aircraft against each other: they did not see that aircraft pushed back from B3 went through the fence of the building site.
 - Times in `data/ops/rules.tsv` are measured in the real physics with `tools/ops/measure_flights.gd`. Measure again after a change in `flight/`.
 - `tests/ops_days.gd` runs whole days with paper aircraft: `-- days=20 seed=1`. Pass: no touches, no jumps, 0 squeezed.
 - `tools/ground/build_buildings.py` gives every gate with flights a bridge place at the door and one to wait. It reads `airlines.tsv` and `parked.tsv`, so run

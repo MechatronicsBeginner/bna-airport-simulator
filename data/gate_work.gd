@@ -16,6 +16,8 @@ var let_go: float = NEVER
 ## The nose wheel: east, north and the heading in which it rolls forward. Now, and where the tug lets go of it.
 var nose: Vector3
 var nose_at_end: Vector3
+## For what drives beside the aircraft.
+var ground: GroundMap
 
 
 ## How far something is that needs `takes` seconds to come and as long to go: 0 away, 1 at its place.
