@@ -1,6 +1,6 @@
 """Stands the vehicles in the car parks, in yards and on the ramp, and lays the lanes that traffic drives along.
 
-Run after build_vehicles.py, clean_land.py and build_roads.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER [ramp]
+Run after build_vehicles.py, clean_land.py, build_roads.py and plan_traffic.py: python -I place_vehicles.py GROUND_FOLDER REPOSITORY SCAN_FOLDER [ramp]
 With ramp at the end only the ramp is arranged anew, which takes seconds instead of a minute and a half.
 SCAN_FOLDER holds hag.npy, the heights above the ground from the 2022 laser scan, and veg.npy (scan.py). The car parks come from the map.
 Beyond the scan clean_land.py has marked the cars of the aerial photo in cars_*.png.
@@ -36,8 +36,10 @@ RAMP_ONLY = sys.argv[4:] == ["ramp"]
 sys.path.insert(0, HERE + "/hangar")
 sys.path.insert(0, HERE + "/map")
 sys.path.insert(0, HERE + "/ground")
+sys.path.insert(0, HERE + "/vehicles")
 sys.argv = [sys.argv[0], GROUND, REPO]
 import build_roads  # noqa: E402  (reads its folders from the arguments)
+import ways  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -764,10 +766,25 @@ def fuel_hose(stand):
     return laid(marks, FUEL_STEP, stand.gate, "fuel")
 
 
+def driven():
+    """The ground that moving vehicles need: the painted roads, and every round with room for what cuts the corners behind a tractor."""
+    corners, out = {}, []
+    for road, east, north, radius, painted in table("data/airport/ramp_roads.tsv"):
+        if painted == "1":
+            corners.setdefault(road, []).append([float(east), float(north), float(radius)])
+    for points in corners.values():
+        points = np.array(points)
+        out.append(LineString(ways.rounded(points[:, :2], points[:, 2])).buffer(3.9))
+    for one in json.load(open(f"{REPO}/assets/vehicles/rounds.json"))["rounds"].values():
+        way = np.array(one["places"]).reshape(-1, 3)[:, :2]
+        out.append(LineString(np.vstack([way, way[:1]])).buffer(2.4))
+    return list(shapely.get_parts(unary_union(out)))
+
+
 class Ramp:
     def __init__(self, obstacles):
         self.obstacles = obstacles
-        self.taken = []
+        self.taken = driven()
         self.aircraft = []
 
     def fits(self, kind, spot, heading, margin=0.15, under=False):
@@ -893,25 +910,6 @@ def edge_rows(ramp, aprons, stands, rng):
             left -= 1
 
 
-def service_vans(ramp, aprons, rng):
-    items = json.load(open(f"{REPO}/data/airport/roads.json"))["items"]
-    count = 0
-    shapely.prepare(aprons)
-    for item in items:
-        if item["kind"] != "service" or item.get("level", 0) not in (0, "0", None):
-            continue
-        line = LineString(np.array(item["points"]).reshape(-1, 2))
-        for d in np.arange(rng.uniform(10, 120), line.length, 140.0):
-            a, b = np.array(line.interpolate(d).coords[0]), np.array(line.interpolate(d + 2.0).coords[0])
-            if not aprons.contains(Point(a)) or np.linalg.norm(b - a) < 1.0:
-                continue
-            ahead = (b - a) / np.linalg.norm(b - a)
-            heading = np.degrees(np.arctan2(ahead[0], ahead[1]))
-            kind = str(rng.choice(["crewvan", "crewvan", "van", "pickup", "tug"]))
-            count += ramp.put(kind, a + np.array([ahead[1], -ahead[0]]) * 1.4, heading, WHITE)
-    say("vehicles on service roads", count)
-
-
 def ramp_vehicles(all_buildings):
     obstacles = Obstacles(all_buildings)
     stands = []
@@ -938,7 +936,6 @@ def ramp_vehicles(all_buildings):
     aprons = apron_shapes()
     rng = np.random.default_rng(5)
     edge_rows(ramp, aprons, stands, rng)
-    service_vans(ramp, aprons, rng)
     say("vehicles on the ramp", len(places) - start)
 
 

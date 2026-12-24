@@ -29,11 +29,11 @@ C4	galley_front
 C5	hold_front
 C5	hold_rear
 C5	galley_front
+C8	hold_front
+C8	hold_rear
+C8	galley_front
 C9	hold_front
 C9	hold_rear
-C11	hold_front
-C11	hold_rear
-C11	galley_front
 C17	hold_front
 C17	hold_rear
 C20	hold_front

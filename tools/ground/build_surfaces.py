@@ -2,7 +2,7 @@
 
 Run after build_photo.py, build_height.py, build_canopy.py, build_bridges.py and build_tunnel.py:
 python build_surfaces.py GROUND_FOLDER REPOSITORY [outline grade photo map mesh markings fixtures]
-Needs shade.npz from build_shade.py, and stands.tsv that build_buildings.py wrote on its last run. "outline" must run first, "grade" before "mesh", "photo" before "map", and "mesh" before "markings". The rest can run at the same time.
+Needs shade.npz from build_shade.py, stands.tsv that build_buildings.py wrote on its last run, and rounds.json from tools/vehicles/plan_traffic.py. "outline" must run first, "grade" before "mesh", "photo" before "map", and "mesh" before "markings". The rest can run at the same time.
 What the photo of 2021 does not show yet comes from the FAA's chart (chart.json, made by read_chart.py) and from paving.json.
 Writes into GROUND_FOLDER:
   photo_paved.jpg  the photo without painted lines, parked aircraft, roofs and their shadows on the pavement, with drips on the stands
@@ -31,8 +31,9 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from skimage import measure
 
-sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/hangar")
+sys.path[:0] = [__file__.rsplit("/", 2)[0] + folder for folder in ("/hangar", "/vehicles")]
 import meshes  # noqa: E402
+import ways  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO = sys.argv[1], sys.argv[2]
@@ -953,6 +954,49 @@ def bridge_zone(row, lines):
     return hatched(zone, np.array([np.cos(middle + 0.785), np.sin(middle + 0.785)]), 1.15, STRIPE)
 
 
+# roads for vehicles across the ramp (FAA AC 150/5340-1M): white edges, a broken middle line, and edges like a zipper where aircraft cross
+ROAD = 3.7  # metres from the middle to the edge line
+LINE = 0.1524
+DASH, GAP = 4.572, 7.62
+ZIP, ZIP_WIDE = 1.2192, 0.3048
+CROSSED = 16.0  # metres from the middle of a taxilane within which the edges are zippers
+BUS_LANE = 1.95
+
+
+def dashes(line, dash, gap, start=0.0):
+    return [LineString([line.interpolate(d), line.interpolate(min(d + dash / 2, line.length)), line.interpolate(min(d + dash, line.length))])
+            for d in np.arange(start, line.length - dash / 2, dash + gap)]
+
+
+def road_paint(free, yellow):
+    """The white lines of the roads in data/airport/ramp_roads.tsv, and of the lanes on which only the buses drive."""
+    corners = {}
+    for row in table("data/airport/ramp_roads.tsv"):
+        if row["painted"] == "1":
+            corners.setdefault(row["road"], []).append([float(row[name]) for name in ("east", "north", "radius")])
+    roads = {name: LineString(ways.rounded(np.array(c)[:, :2], np.array(c)[:, 2])) for name, c in corners.items()}
+    lanes = unary_union([LineString(ring(t)) for t in items("taxiways")]).buffer(CROSSED)
+    out = []
+    for name, road in roads.items():
+        others = unary_union([other.buffer(ROAD - LINE / 2, cap_style="flat") for key, other in roads.items() if key != name])
+        for side in (-1, 1):
+            edge = road.offset_curve(side * ROAD)
+            for line in [part for part in shapely.get_parts(edge.difference(lanes)) if part.length > 0.5]:
+                out.append(line.buffer(LINE / 2, cap_style="flat").difference(others))
+            for line in [part for part in shapely.get_parts(edge.intersection(lanes)) if part.length > 0.5]:
+                for shift, start in ((ZIP_WIDE / 2, 0.0), (-ZIP_WIDE / 2, ZIP)):
+                    row = line.offset_curve(shift)
+                    out += [piece.buffer(ZIP_WIDE / 2, cap_style="flat").difference(others) for piece in dashes(row, ZIP, ZIP, start)]
+        out += [piece.buffer(LINE / 2, cap_style="flat").difference(others) for piece in dashes(road, DASH, GAP, GAP / 2)]
+    ground = unary_union([road.buffer(ROAD + 0.4, cap_style="flat") for road in roads.values()])
+    bus = np.array(json.load(open(f"{REPO}/assets/vehicles/rounds.json"))["rounds"]["bus"]["places"]).reshape(-1, 3)[:, :2]
+    bus = LineString(np.vstack([bus, bus[:1]]))
+    for side in (-1, 1):
+        out.append(bus.offset_curve(side * BUS_LANE).buffer(LINE / 2, cap_style="flat").difference(unary_union([ground, bus.buffer(BUS_LANE - LINE / 2)])))
+    clear = yellow.buffer(0.45)
+    return [shape.intersection(free).difference(clear) for shape in out]
+
+
 def make_fixtures():
     """Places of lights: one row each with kind, east, north and heading in degrees."""
     out = []
@@ -1028,8 +1072,10 @@ def make_markings():
         paint["yellow"].append(line.buffer(0.15, cap_style="flat").intersection(all_paving).difference(crossing))
         paint["black"].append(line.buffer(0.30, cap_style="flat").intersection(all_paving).difference(crossing))
     walls = unary_union([shape_of(b) for b in items("buildings")]).buffer(1.0)
-    for colour, shapes in stand_paint(all_paving.difference(unary_union([crossing, walls]))).items():
+    ramp = all_paving.difference(unary_union([crossing, walls]))
+    for colour, shapes in stand_paint(ramp).items():
         paint[colour] += shapes
+    paint["white"] += road_paint(ramp, unary_union(paint["yellow"]))
     for line, across, name in hold_lines():
         field = across.buffer(1.4, cap_style="flat").intersection(all_paving)
         paint["black"].append(field)

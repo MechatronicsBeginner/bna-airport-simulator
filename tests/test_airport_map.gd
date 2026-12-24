@@ -104,7 +104,7 @@ func test_gates_stand_where_aircraft_park() -> void:
 	var errors: PackedStringArray = []
 	var gates: Array[AirportMap.Gate] = AirportMap.load_gates(errors)
 	equal(errors, PackedStringArray(), "errors")
-	equal(gates.size(), 51, "gates")
+	equal(gates.size(), 49, "gates")
 	var names: Dictionary[String, bool] = {}
 	for gate: AirportMap.Gate in gates:
 		check(not names.has(gate.name), "gate %s appears twice" % gate.name)

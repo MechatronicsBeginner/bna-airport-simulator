@@ -199,6 +199,8 @@ def write_gates(infra: list[dict[str, Any]]) -> None:
 	nearest = min(c6, key=lambda i: math.hypot(gates[i][1] - 712.0, gates[i][2] - 602.0))
 	print("C6 renamed to C12 at %.1f m from (712, 602)" % math.hypot(gates[nearest][1] - 712.0, gates[nearest][2] - 602.0))
 	gates[nearest] = ("C12", gates[nearest][1], gates[nearest][2])
+	# The buses to the satellite have had their station on these two stands since October 2023.
+	gates = [gate for gate in gates if gate[0] not in ("C12", "C13")]
 
 	def order(gate: tuple[str, float, float]) -> tuple[str, int]:
 		return gate[0][0], int(re.sub(r"\D", "", gate[0]) or 0)

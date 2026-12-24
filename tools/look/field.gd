@@ -1,6 +1,7 @@
 extends Node3D
 ## The airfield as the player will see it, from fixed cameras, one picture a file.
 ## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0 at=EAST,NORTH,HEADING
+## Without a gate, eyes are east, height above the ground and north, or with vehicle=2 right, up and ahead of that vehicle on the ramp.
 ## near=1 leaves out what stands far from the terminal. gate=B6 "eyes=NAME:X,Y,Z,X,Y,Z,LENS;..." looks at a gate from its own axes: from and to
 ## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
 ## quick=1 leaves out what only makes edges finer. light="ssil_enabled=true ssao_intensity=3" tries other settings of sky and sun.
@@ -154,7 +155,7 @@ func _ready() -> void:
 		"aerial": [Vector3(1060.8, 217.5, 1182.1), Vector3(722.8, -20.9, 747.5), 37.92, -0.43],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
-	var eyes: Dictionary[String, Array] = _gate_eyes()
+	var eyes: Dictionary[String, Array] = _own_eyes(ramp)
 	places.merge(eyes)
 	for view_name: String in _options["cams"].split(",") if eyes.is_empty() else PackedStringArray(eyes.keys()):
 		var view: Array = views.get(view_name, places.get(view_name, aloft.get(view_name)))
@@ -227,10 +228,24 @@ func _adjust(daylight: Daylight, settings: String) -> String:
 	return " ".join(undo)
 
 
-## The pictures asked for in a gate's axes, as fixed places.
-func _gate_eyes() -> Dictionary[String, Array]:
+## The pictures asked for, as fixed places: east, height above the ground and north, or in the axes of a gate or of a vehicle that drives.
+func _own_eyes(ramp: RampTrafficView) -> Dictionary[String, Array]:
 	var eyes: Dictionary[String, Array] = {}
 	if _options["gate"].is_empty():
+		var place: Transform3D = Transform3D.IDENTITY
+		if _options.has("vehicle"):
+			var vehicle: Node3D = ramp.movers()[int(_options["vehicle"])].drawings[0]
+			ramp.show_at(float(_options["now"]), vehicle.position)
+			place = vehicle.transform
+		for entry: String in _options["eyes"].split(";", false):
+			var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")
+			var ends: Array[Vector3] = []
+			for start: int in [0, 3]:
+				var spot: Vector3 = place * Vector3(numbers[start], numbers[start + 1], -numbers[start + 2])
+				if _options.has("vehicle"):
+					spot.y -= _ground.height_at(spot.x, -spot.z)
+				ends.append(Vector3(spot.x, spot.y, -spot.z))
+			eyes[entry.get_slice(":", 0)] = [ends[0], ends[1], numbers[6]]
 		return eyes
 	var stand: Dictionary = {}
 	for row: Dictionary in _stands():
