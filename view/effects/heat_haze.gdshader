@@ -16,12 +16,18 @@ uniform vec3 drift = vec3(0.0); // how wind and lift bend the plume away: metres
 
 uniform float strength = 170.0; // edges in the eddies are sharper than a smooth cloud; gives about 1.5 mrad across the nozzle
 
+// a ray moves at most by this share of the picture's height. Seen along the plume, all the small bends add up and would tear edges apart.
+uniform float farthest = 0.003;
+uniform float softness = 7.0; // eddies finer than this many pixels are averaged away, or the shimmer would look like noise
+
 const float AIR = 290.0; // kelvin
 const float BENDING = 2.9e-4; // how much more slowly light travels in cold air than in none
 const float SPREAD = 0.10; // the plume widens by this for each metre
 const float CORE = 10.0; // nozzle radii in which the middle stays hot
 const float COOLING = 1.3; // how fast it cools after that: cold air from the fan and from around mixes in
 const int STEPS = 12;
+const vec2 SMALL = vec2(1.9, 1.3); // metres that the picture of the eddies covers along and across the plume
+const vec2 LARGE = vec2(6.1, 4.3);
 
 varying vec3 eye;
 varying vec3 there;
@@ -51,6 +57,8 @@ void fragment() {
 	vec2 angle = vec2(0.0);
 	float all = 0.0;
 	float middle = 0.0;
+	// how many spots of the picture of the eddies, if that were one metre wide, `softness` pixels cover at a distance of one metre
+	float finest = softness * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * float(textureSize(eddies, 0).x);
 	for (int i = 0; i < STEPS; i++) {
 		float far = from + part * (float(i) + 0.5);
 		vec3 place = eye + ray * far;
@@ -61,8 +69,10 @@ void fragment() {
 		hot *= smoothstep(room.z, room.z * 0.6, place.z);
 		float thin = BENDING * hot / (AIR + hot);
 		float along = place.z - flow;
-		vec2 small = texture(eddies, vec2(along / 1.9, (off.x + 0.6 * off.y) / 1.3 + 0.17 * float(i))).rg * 2.0 - 1.0;
-		vec2 large = texture(eddies, vec2(along / 6.1 + 0.31, (off.x - 0.5 * off.y) / 4.3 + 0.11 * float(i))).rg * 2.0 - 1.0;
+		vec2 fine = vec2(along, off.x + 0.6 * off.y) / SMALL + vec2(0.0, 0.17 * float(i));
+		vec2 broad = vec2(along, off.x - 0.5 * off.y) / LARGE + vec2(0.31, 0.11 * float(i));
+		vec2 small = textureLod(eddies, fine, log2(max(finest * far / SMALL.y, 1.0))).rg * 2.0 - 1.0;
+		vec2 large = textureLod(eddies, broad, log2(max(finest * far / LARGE.y, 1.0))).rg * 2.0 - 1.0;
 		float weight = thin * part / wide;
 		angle += mix(small, large, smoothstep(2.0, 25.0, place.z)) * weight;
 		all += weight;
@@ -71,6 +81,8 @@ void fragment() {
 	middle /= max(all, 1.0e-9);
 	angle *= strength * clamp((solid - middle) / solid, 0.0, 1.0);
 	vec2 shift = angle * vec2(abs(PROJECTION_MATRIX[0][0]), abs(PROJECTION_MATRIX[1][1])) * 0.5;
+	float moved = length(shift * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
+	shift *= farthest * tanh(moved / farthest) / max(moved, 1.0e-9);
 	// three rays that bend a little differently, because the air also blurs
 	vec3 seen = vec3(0.0);
 	for (int i = 0; i < 3; i++) {

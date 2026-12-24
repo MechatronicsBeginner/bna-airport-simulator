@@ -313,6 +313,7 @@ func _hang_engines(model: Node3D) -> void:
 			while above != model:
 				from_model = (above as Node3D).transform * from_model
 				above = above.get_parent()
+			hung.owner = null # the mount is not part of the file that the model came from
 			hung.reparent(mount, false)
 			hung.transform = mount.transform.affine_inverse() * from_model
 			_rest[StringName(part_name)] = hung.transform
