@@ -29,10 +29,10 @@ def build():
     car.wheels(m, 0.235, 7)
     car.arch_lips(m, "paint", PAINT, 0.010)
     for side in (-1, 1):
-        car.line(m, side, [(1.12, 0.33), (1.16, 0.62), (1.13, 0.86)])
+        car.line(m, side, [(1.02, 0.33), (1.08, 0.62), (1.07, 0.86)])
         car.line(m, side, [(-0.04, 0.33), (-0.04, 0.86)])
         car.line(m, side, [(-1.17, 0.87), (-1.12, 0.66), (-0.99, 0.54), (-0.94, 0.33)])
-        car.line(m, side, [(1.12, 0.33), (-0.94, 0.33)], 0.009, "plastic", CLAD)
+        car.line(m, side, [(1.02, 0.33), (-0.94, 0.33)], 0.009, "plastic", CLAD)
         car.line(m, side, [(1.05, 0.90), (0.0, 0.915), (-1.0, 0.955), (-1.70, 0.995)], 0.008, "chrome", CHROME)
         if side < 0:
             car.line(m, side, [(-1.65, 0.90), (-1.82, 0.90), (-1.82, 0.77), (-1.65, 0.77), (-1.65, 0.90)], 0.004)
@@ -69,7 +69,7 @@ def front(m, car):
 
 def rear(m, car):
     for side in (-1, 1):
-        a, b = sorted((side * 0.42, side * 0.83))
+        a, b = sorted((side * 0.42, side * 0.805))
         car.patch(m, "plastic", BLACK, -1, a - 0.01, b + 0.01, 0.855, 0.975, 0.010, 10, 2)
         car.patch(m, "red", (0.55, 0.01, 0.01), -1, a, b, 0.87, 0.96, 0.021, 10, 2)
         car.patch(m, "lamp", (0.9, 0.9, 0.9), -1, *sorted((side * 0.44, side * 0.56)), 0.88, 0.905, 0.027, 4, 1)

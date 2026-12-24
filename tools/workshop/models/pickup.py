@@ -33,10 +33,10 @@ def build():
     car.wheels(m, 0.28, 6)
     car.arch_lips(m, "plastic", CLAD, 0.035)
     for side in (-1, 1):
-        car.line(m, side, [(1.50, 0.60), (1.52, 1.00), (1.50, 1.30)])
+        car.line(m, side, [(1.40, 0.60), (1.45, 1.00), (1.44, 1.30)])
         car.line(m, side, [(0.36, 0.60), (0.36, 1.30)])
         car.line(m, side, [(-0.76, 0.60), (-0.76, 1.30)])
-        car.line(m, side, [(1.50, 0.60), (-0.76, 0.60)])
+        car.line(m, side, [(1.40, 0.60), (-0.76, 0.60)])
         # the gap between cab and bed
         car.line(m, side, [(-0.85, 0.54), (-0.85, 1.31)], 0.009)
         if side < 0:
