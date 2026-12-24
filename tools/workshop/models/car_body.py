@@ -332,6 +332,9 @@ class Car:
     @staticmethod
     def _emit(m, made, side):
         for kind, raw in made.items():
+            if kind in ("seal", "gloss"):
+                # a hair apart from the paint, as the cladding is
+                raw.points = raw.points + ((side * 0.0006, 0.0, 0.0) if side else (0.0, 0.0, 0.0006))
             if kind == "paint":
                 m.add(raw, "paint", PAINT)
             elif kind == "gloss":
@@ -475,5 +478,6 @@ class Car:
 
     def exhaust(self, m, x, z):
         y = self.rear + 0.30
-        m.pipe("steel", (0.2, 0.2, 0.2), [(x, y + 0.2, z), (x, self.rear + 0.05, z)], 0.038, 12, caps=False)
-        m.pipe("dark", SOOT, [(x, self.rear + 0.09, z), (x, self.rear + 0.07, z)], 0.032, 12)
+        end = self.end_y(x, max(z + 0.08, self.low(self.rear + 0.05) + 0.03), -1)
+        m.pipe("steel", (0.2, 0.2, 0.2), [(x, y + 0.2, z), (x, end, z)], 0.038, 12, caps=False)
+        m.pipe("dark", SOOT, [(x, end + 0.04, z), (x, end - 0.002, z)], 0.032, 12)
