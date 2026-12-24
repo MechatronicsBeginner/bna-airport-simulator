@@ -5,8 +5,8 @@ from pathlib import Path
 
 import numpy as np
 from big import Big, joints, polygons, unit
-from frame import (ACROSS, ALONG, DARK_GREY, DEPARTURES, GREEN_GLASS, GREY, GROUND, LIGHT_GREY, PALE, RAMP, ROOF_BLACK, ROOF_WHITE, TEAL,
-                   TERRACOTTA, TURN, WHITE, outline, patch, place)
+from frame import (ACROSS, ALONG, CLEAR_GLASS, DARK_GREY, DEPARTURES, GREEN_GLASS, GREY, GROUND, LIGHT_GREY, PALE, RAMP, ROOF_BLACK, ROOF_WHITE,
+                   TEAL, TERRACOTTA, TURN, WHITE, outline, patch, place)
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
@@ -39,6 +39,12 @@ BLOCKS = {
                -3.42, RAMP, "black"),
 }
 METAL = ("panel", GREY, joints(1.5, 0.9))
+# the gates T1 to T6: their outer wall from north to south, how far the storey above it stands back, and where that storey begins
+WEST_WALL = np.array([(682.5, 856.3), (748.0, 645.0)])
+SET_BACK = 0.45
+OVER_GATES = concourse.D_FLOOR + concourse.TOP - 0.15
+ALONG_GATES = {"arrivals_north": [(683.6, 855.2), (706.4, 777.6)], "arrivals_middle": [(706.4, 777.6), (727.8, 718.4)],
+               "arrivals_south": [(727.8, 718.4), (748.0, 645.0)]}
 
 
 def finished():
@@ -113,6 +119,24 @@ def glass_front(m, line, low, high, posts=1.5, rows=1.45, out=0.12):
             m.block(middle, way, long + 0.2, out + 0.18, z, z + 0.14, "paint", LIGHT_GREY)
 
 
+def over_gates(m, shape, roof):
+    """The upper storey above the gates T1 to T6. Passengers from abroad walk along its ribbon of glass to the border control."""
+    way = unit(WEST_WALL[1] - WEST_WALL[0])
+    out = np.array([way[1], -way[0]])
+    ring = np.array(shape.exterior.coords) if shape.exterior.is_ccw else np.array(shape.exterior.coords)[::-1]
+    for a, b in zip(ring[:-1], ring[1:]):
+        long = float(np.linalg.norm(b - a))
+        if long < 4.0 or abs((a - WEST_WALL[0]) @ out + SET_BACK) > 0.1 or abs((b - WEST_WALL[0]) @ out + SET_BACK) > 0.1:
+            continue
+        low, high = roof - 4.3, roof - 1.5
+        p, q = a + unit(b - a) * 1.5 + out * 0.10, b - unit(b - a) * 1.5 + out * 0.10
+        m.wall([p, q], low, high, "glazing", CLEAR_GLASS, joints(1.524, 1.4), fine=3.0)
+        for z in (low - 0.14, high):
+            m.block((p + q) / 2, unit(q - p), long - 2.7, 0.34, z, z + 0.14, "paint", WHITE)
+        for d in np.arange(0.0, long - 3.0, 9.144):
+            m.block(p + unit(q - p) * d, unit(q - p), 0.22, 0.30, low, high, "paint", WHITE)
+
+
 def outlines():
     """The final outline of every block, and what stands around them already. A higher roof wins where two outlines touch."""
     shapes = {name: _shape(row[0]) for name, row in BLOCKS.items()}
@@ -121,6 +145,14 @@ def outlines():
     taken = list(piers)
     for name in sorted(BLOCKS, key=lambda name: -BLOCKS[name][1]):
         shape = shapes[name].difference(unary_union([s.buffer(0.02, join_style="mitre") for s in taken]))
+        if name in ALONG_GATES:
+            # the scan's outlines run up to three metres beside the wall, so they are drawn out to one straight line
+            line = unit(WEST_WALL[1] - WEST_WALL[0])
+            back = np.array([-line[1], line[0]])
+            start = WEST_WALL[0] + back * SET_BACK
+            a, b = (start + line * ((np.array(corner) - start) @ line) for corner in ALONG_GATES[name])
+            shape = unary_union([shape, Polygon([a, b, b + back * 6.0, a + back * 6.0])])
+            shape = shape.intersection(Polygon([a - line * 30, b + line * 30, b + line * 30 + back * 200, a - line * 30 + back * 200]))
         shapes[name] = max(polygons(shape), key=lambda p: p.area)
         taken.append(shapes[name])
     return shapes, taken, west_gates
@@ -132,7 +164,12 @@ def models():
     shapes, taken, west_gates = outlines()
     for name in sorted(BLOCKS, key=lambda name: -BLOCKS[name][1]):
         _, roof, foot, look = BLOCKS[name]
-        body(m, shapes[name], foot, roof, look)
+        gates = name.startswith("arrivals")
+        body(m, shapes[name], OVER_GATES if gates else foot, roof, look)
+        if gates:
+            over_gates(m, shapes[name], roof)
+            for part in polygons(shapes[name].difference(west_gates.buffer(0.1))):
+                m.round(part, foot, OVER_GATES, *METAL, floor=foot)
         plant(m, shapes[name], roof, rng, max(1, int(shapes[name].area / 420)))
     # low roofs close what the scan's outlines leave open between them
     inner = unary_union([finished()[1], concourse.WEST_HALL]).intersection(concourse.HALL_ROOF)

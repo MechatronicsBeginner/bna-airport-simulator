@@ -720,7 +720,8 @@ def building(item, number, shape, photo):
             if part.area < 1500:
                 continue
             above = floor + (rise_of(part) + pier.ROOF if simple else 10.6)
-            for piece, y in roof_levels(part, floor) or []:
+            # tools/terminal draws what rises above the gates T1 to T6
+            for piece, y in [] if part.within(pier.WEST_GATES.buffer(0.5)) else roof_levels(part, floor) or []:
                 # taller readings here are cranes
                 if 12.1 < y - floor < 19.0 and piece.area > 150:
                     raised(here, piece, floor, above, y, number, photo.colour(piece), share)

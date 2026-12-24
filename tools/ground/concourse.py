@@ -15,7 +15,7 @@ from solid import polygons
 HALL = Polygon([(690, 838), (722, 900), (745, 945), (790, 955), (835, 925), (900, 760), (915, 660), (880, 615),
                 (800, 610), (770, 662), (728, 800)])
 # the chart's west wall between concourses B and C lies further out than the map's outline
-WEST_HALL = Polygon([(681, 855), (745, 646), (772, 662), (750, 760), (728, 858), (705, 868)])
+WEST_HALL = Polygon([(682.5, 856.3), (748.0, 645.0), (772, 662), (750, 760), (728, 858), (705, 868)])
 HALL_ROOF = unary_union([HALL, WEST_HALL])
 # the gates T1 to T6 along that west wall have walls like the concourses, up to the height of theirs
 WEST_GATES = Polygon([(682.5, 856.3), (748.0, 645.0), (757.5, 648.0), (692.0, 859.3)])
@@ -52,6 +52,8 @@ UNDER = ("bay_doors", "bay_store", "bay_hall", "bay_doors", "bay_plant", "bay_st
 def pieces(outline):
     """The concourses in the map's outline of the terminal, without the one that was taken down, and the gates along the west wall."""
     found = polygons(unary_union([outline.buffer(0), WEST_HALL]).difference(HALL_ROOF))
+    # without the slivers where two outlines nearly touch
+    found = [q for p in found for q in polygons(p.buffer(-0.2, join_style="mitre").buffer(0.2, join_style="mitre"))]
     found = [p for p in found if p.area > 60 and not CONCOURSE_A.contains(p.centroid)]
     return [*found, max(polygons(WEST_GATES.difference(unary_union(found))), key=lambda p: p.area)]
 
