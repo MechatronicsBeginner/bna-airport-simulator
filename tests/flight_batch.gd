@@ -157,7 +157,7 @@ func _land_one(plan: Dictionary) -> Aircraft:
 ## Speed over the ground and through the air at liftoff, length of the run, steepest pitch on the ground, average climb.
 func _take_off_one(plan: Dictionary) -> PackedFloat64Array:
 	var one: Aircraft = _start(plan)
-	one.pilot.begin_takeoff(one.air)
+	one.pilot.begin_takeoff(one.air, FlightModule.FIRST_PLACE, GroundMap.new())
 	var ground := GroundMap.new()
 	var body: Airframe = one.airframe
 	var start: float = one.pilot.wheels_along()

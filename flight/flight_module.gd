@@ -2,7 +2,8 @@ class_name FlightModule
 extends SimModule
 ## Every aircraft that flies by the full physics: on approach, landing, stopped on a runway or taking off.
 ##
-## One event every 16 ms moves all of them. While nobody flies, there are no events.
+## One event every 16 ms moves all of them. While nobody flies, there are no events. Who runs the airport brings aircraft in and takes them
+## over again with events, and hears what happens to them if `news_to` names the kind of event for that.
 
 const STEP: StringName = &"flight.step"
 const STEP_PRIORITY: int = 4
@@ -17,6 +18,14 @@ const FARTHEST_START: float = 25000.0
 ## A departing aircraft leaves the simulation this far out and this high.
 const GONE_DISTANCE: float = 9000.0
 const GONE_HEIGHT: float = 600.0
+## Who takes off without having taxied stands with its middle so many metres after the beginning of the runway.
+const FIRST_PLACE: float = 60.0
+## What the news can say. Each comes with the number of the aircraft.
+const TOUCHED_DOWN: StringName = &"touched down"
+const AT_EXIT: StringName = &"at exit"
+const AIRBORNE: StringName = &"airborne"
+const WENT_AROUND: StringName = &"went around"
+const GONE: StringName = &"gone"
 
 var ground: GroundMap
 var runways: Dictionary[String, RunwayFrame] = {}
@@ -25,6 +34,7 @@ var surfaces: Dictionary[String, Surface] = {}
 ## Shared by all aircraft, so a change reaches those already in the air.
 var weather := Weather.new()
 var aircraft: Array[Aircraft] = []
+var news_to: StringName = &""
 
 var _next_number: int = 1
 var _stepping: bool = false
@@ -33,15 +43,19 @@ var _stepping: bool = false
 ## The real airport and every aircraft type that has a table.
 static func at_airport(errors: PackedStringArray) -> FlightModule:
 	var module := FlightModule.new()
+	module.load_airport(errors)
+	return module
+
+
+func load_airport(errors: PackedStringArray) -> void:
 	var ends: Array[AirportMap.RunwayEnd] = AirportMap.load_runway_ends(errors)
 	var taxiways: Array[AirportMap.Shape] = AirportMap.load_layer("taxiways", errors)
-	module.ground = GroundMap.at_airport(ends, errors)
+	ground = GroundMap.at_airport(ends, errors)
 	for end: AirportMap.RunwayEnd in ends:
-		module.runways[end.name] = RunwayFrame.from_end(end, module.ground, taxiways)
-	module.surfaces = Surface.load_all(errors)
+		runways[end.name] = RunwayFrame.from_end(end, ground, taxiways)
+	surfaces = Surface.load_all(errors)
 	for type_id: String in AircraftType.all_ids():
-		module.types[type_id] = AircraftType.load_type(type_id, errors)
-	return module
+		types[type_id] = AircraftType.load_type(type_id, errors)
 
 
 func id() -> StringName:
@@ -49,7 +63,7 @@ func id() -> StringName:
 
 
 func event_kinds() -> Array[StringName]:
-	return [STEP]
+	return [STEP, LAND, TAKE_OFF, GO_AROUND, REMOVE]
 
 
 func command_types() -> Array[StringName]:
@@ -63,13 +77,33 @@ func find(number: int) -> Aircraft:
 	return null
 
 
-func handle(sim: Sim, _event: SimEvent) -> void:
+## Seconds until this aircraft crosses the threshold, 0 once it has, INF for one that is not on approach.
+func seconds_to_threshold(number: int) -> float:
+	var one: Aircraft = find(number)
+	if one == null or one.pilot.phase not in [Pilot.Phase.APPROACH, Pilot.Phase.FLARE]:
+		return INF
+	return maxf(-one.pilot.wheels_along() / maxf(one.pilot.ground_speed(), 1.0), 0.0)
+
+
+func handle(sim: Sim, event: SimEvent) -> void:
+	if event.kind != STEP:
+		var refusal: String = _carry_out(sim, event.kind, event.data)
+		if refusal != "":
+			push_error("%s for number %d: %s" % [event.kind, event.data.get("number", 0), refusal])
+		return
 	var gone: Array[Aircraft] = []
 	for each: Aircraft in aircraft:
 		if each.parked():
 			continue
+		var phase: int = each.pilot.phase
 		each.tick(ground)
-		if each.pilot.phase in [Pilot.Phase.CLIMB, Pilot.Phase.GO_AROUND] and _has_left(each):
+		if each.pilot.phase != phase:
+			_tell_phase(sim, each)
+		if each.pilot.phase == Pilot.Phase.ROLLOUT and each.pilot.leaves_at_exit and each.pilot.wheels_along() >= each.pilot.exit_place:
+			_tell(sim, each, AT_EXIT, {"exit": each.pilot.exit_index, "state": each.handover()})
+			gone.append(each)
+		elif each.pilot.phase in [Pilot.Phase.CLIMB, Pilot.Phase.GO_AROUND] and _has_left(each):
+			_tell(sim, each, GONE, {})
 			gone.append(each)
 	for each: Aircraft in gone:
 		aircraft.erase(each)
@@ -78,20 +112,44 @@ func handle(sim: Sim, _event: SimEvent) -> void:
 
 
 func apply(sim: Sim, command: Command) -> String:
-	match command.type:
+	return _carry_out(sim, command.type, command.data)
+
+
+func _carry_out(sim: Sim, what: StringName, data: Dictionary) -> String:
+	match what:
 		LAND:
-			return _land(sim, command.data)
+			return _land(sim, data)
 		TAKE_OFF:
-			return _take_off(sim, command.data)
+			return _take_off(sim, data)
 		WEATHER:
-			return _change_weather(command.data)
-	var one: Aircraft = find(command.data.get("number", 0) as int)
+			return _change_weather(data)
+	var one: Aircraft = find(data.get("number", 0) as int)
 	if one == null:
 		return "There is no such aircraft."
-	if command.type == GO_AROUND:
-		return one.pilot.go_around()
+	if what == GO_AROUND:
+		var refusal: String = one.pilot.go_around()
+		if refusal == "":
+			_tell_phase(sim, one)
+		return refusal
 	aircraft.erase(one)
 	return ""
+
+
+func _tell_phase(sim: Sim, one: Aircraft) -> void:
+	match one.pilot.phase:
+		Pilot.Phase.ROLLOUT:
+			_tell(sim, one, TOUCHED_DOWN, {"exit": one.pilot.exit_index, "seconds": one.pilot.seconds_to_exit()})
+		Pilot.Phase.CLIMB:
+			_tell(sim, one, AIRBORNE, {})
+		Pilot.Phase.GO_AROUND:
+			_tell(sim, one, WENT_AROUND, {})
+
+
+func _tell(sim: Sim, one: Aircraft, what: StringName, more: Dictionary) -> void:
+	if news_to != &"":
+		more["number"] = one.number
+		more["what"] = String(what)
+		sim.schedule(sim.now, news_to, more)
 
 
 func save_state() -> Dictionary:
@@ -132,6 +190,8 @@ func _land(sim: Sim, data: Dictionary) -> String:
 	if refusal != "":
 		return refusal
 	var one: Aircraft = _add(sim, data, true)
+	if data.has("exits"):
+		one.pilot.leave_at(data["exits"] as Array)
 	one.pilot.begin_approach(one.air, distance)
 	return ""
 
@@ -141,7 +201,7 @@ func _take_off(sim: Sim, data: Dictionary) -> String:
 	if refusal != "":
 		return refusal
 	var one: Aircraft = _add(sim, data, false)
-	one.pilot.begin_takeoff(one.air)
+	one.pilot.begin_takeoff(one.air, data.get("place", FIRST_PLACE - one.pilot.runway.displaced) as float, ground)
 	return ""
 
 
@@ -171,9 +231,10 @@ func _add(sim: Sim, data: Dictionary, landing: bool) -> Aircraft:
 	var spread: float = type.mass_landing_spread if landing else type.mass_takeoff_spread
 	var heaviest: float = type.mass_max_landing if landing else type.mass_max_takeoff
 	var mass: float = clampf(chance.randfn(middle, spread), type.mass_empty, heaviest)
-	var one := Aircraft.new(_next_number, type, data.get("mass", mass) as float, runways[data["runway"]], weather,
+	var number: int = data.get("number", _next_number)
+	var one := Aircraft.new(number, type, data.get("mass", mass) as float, runways[data["runway"]], weather,
 			surfaces[weather.surface], chance.randi())
-	_next_number += 1
+	_next_number = maxi(_next_number, number + 1)
 	one.callsign = data.get("callsign", "")
 	one.paint = data.get("paint", "")
 	one.pilot.draw_habits()

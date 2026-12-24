@@ -1,0 +1,97 @@
+class_name GroundPlan
+extends RefCounted
+## Who may use which block when. Every entry covers a whole visit, the blocks around it included, so two aircraft whose entries do not
+## overlap can never meet.
+
+## Milliseconds. Later than any game lasts.
+const FOREVER: int = 1 << 50
+
+## For each block: from, until, number of the aircraft, and so on.
+var _rows: Array[PackedInt64Array] = []
+var _blocks_of: Dictionary[int, PackedInt32Array] = {}
+
+
+func _init(blocks: int) -> void:
+	for _block: int in blocks:
+		_rows.append(PackedInt64Array())
+
+
+## The entries of a block: three numbers each.
+func of_block(block: int) -> PackedInt64Array:
+	return _rows[block]
+
+
+## Puts a trip into the plan in place of whatever this aircraft had. What it already stands on is taken from `now` on.
+func take(number: int, trip: GroundTrip, now: int) -> void:
+	give_back(number)
+	var path: TaxiPath = trip.path
+	var blocks: PackedInt32Array = []
+	for index: int in path.zone.size():
+		_add(path.zone[index], trip.takes(path.zone_from[index], now), trip.leaves(path.zone_until[index]), number, now)
+		blocks.append(path.zone[index])
+	_blocks_of[number] = blocks
+
+
+## Holds single blocks and those near them until further notice, as an aircraft does that is parked.
+func park(number: int, net: TaxiNet, block: int, now: int) -> void:
+	give_back(number)
+	var blocks: PackedInt32Array = [block]
+	blocks.append_array(net.near[block])
+	for each: int in blocks:
+		_add(each, now, FOREVER, number, now)
+	_blocks_of[number] = blocks
+
+
+func give_back(number: int) -> void:
+	for block: int in _blocks_of.get(number, PackedInt32Array()) as PackedInt32Array:
+		var row: PackedInt64Array = _rows[block]
+		for at: int in range(row.size() - 3, -1, -3):
+			if row[at + 2] == number:
+				row.remove_at(at + 2)
+				row.remove_at(at + 1)
+				row.remove_at(at)
+		_rows[block] = row
+	_blocks_of.erase(number)
+
+
+## Whether a trip comes closer than `apart` milliseconds to anybody else's entries.
+func clashes(number: int, trip: GroundTrip, now: int, apart: int) -> bool:
+	var path: TaxiPath = trip.path
+	for index: int in path.own.size():
+		var row: PackedInt64Array = _rows[path.own[index]]
+		if row.is_empty():
+			continue
+		var from: int = trip.takes(path.own_from[index], now)
+		var until: int = trip.leaves(path.own_until[index])
+		for at: int in range(0, row.size(), 3):
+			if row[at + 2] != number and from < row[at + 1] + apart and until + apart > row[at]:
+				return true
+	return false
+
+
+func save_state() -> Dictionary:
+	var rows: Dictionary = {}
+	for block: int in _rows.size():
+		if not _rows[block].is_empty():
+			rows[block] = _rows[block]
+	return {"rows": rows, "blocks_of": _blocks_of}
+
+
+func load_state(state: Dictionary) -> void:
+	for block: int in _rows.size():
+		_rows[block] = PackedInt64Array((state["rows"] as Dictionary).get(block, PackedInt64Array()))
+	_blocks_of.clear()
+	_blocks_of.assign(state["blocks_of"] as Dictionary)
+
+
+func _add(block: int, from: int, until: int, number: int, now: int) -> void:
+	var row: PackedInt64Array = _rows[block]
+	for at: int in range(row.size() - 3, -1, -3):
+		if row[at + 1] < now:
+			row.remove_at(at + 2)
+			row.remove_at(at + 1)
+			row.remove_at(at)
+	row.append(from)
+	row.append(until)
+	row.append(number)
+	_rows[block] = row

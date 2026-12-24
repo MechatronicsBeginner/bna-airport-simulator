@@ -14,6 +14,7 @@ const STATE: PackedStringArray = [
 	"phase", "landing_flaps", "takeoff_flaps", "target_speed", "time_in_phase", "exit_place", "exit_speed",
 	"_speed", "_drag", "_path_trim", "_across_trim", "_speed_trim", "_pitch_wanted", "_flare_time", "_flare_fan", "_wobble",
 	"_time_to_wobble", "_autobrake", "_nose_down", "_airborne", "_heading_wanted", "_unstable", "went_around",
+	"exits", "exit_speeds", "exit_index", "leaves_at_exit",
 ]
 const HABITS: PackedStringArray = [
 	"speed_error", "height_error", "across_aim", "flare_height", "sink_aim", "idle_height", "straighten_height", "crab_kept", "pace",
@@ -59,6 +60,13 @@ var time_in_phase: float = 0.0
 ## Where the aircraft plans to leave the runway, metres past the threshold, and how fast it may be there.
 var exit_place: float = 0.0
 var exit_speed: float = 15.0 * KNOT
+## Exits that lead to the gate: metres of the main wheels past the threshold, and how fast one may turn off there. Without them the crew
+## takes any exit of the runway.
+var exits: PackedFloat64Array = []
+var exit_speeds: PackedFloat64Array = []
+var exit_index: int = -1
+## Whether somebody else takes the aircraft over at the exit. Otherwise it stops there.
+var leaves_at_exit: bool = false
 ## Why the crew broke off the landing by itself, or "".
 var went_around: String = ""
 
@@ -180,18 +188,31 @@ func begin_approach(air: Air, before_threshold: float) -> void:
 	went_around = ""
 
 
-## Puts the aircraft at rest at the start of the runway, ready to go.
-func begin_takeoff(air: Air) -> void:
+## Which exits may be taken: [metres of the nose wheel past the threshold, speed] for each, the nearest first.
+func leave_at(places: Array) -> void:
+	leaves_at_exit = true
+	for place: Array in places:
+		exits.append(float(place[0]) - airframe.type.wheelbase)
+		exit_speeds.append(float(place[1]))
+
+
+## Seconds until it is at its exit, if it slows down evenly.
+func seconds_to_exit() -> float:
+	return 2.0 * maxf(exit_place - wheels_along(), 0.0) / maxf(ground_speed() + exit_speed, 1.0)
+
+
+## Puts the aircraft at rest on the runway, ready to go. `along` is where its centre of gravity stands, metres past the landing threshold.
+func begin_takeoff(air: Air, along: float, ground: GroundMap) -> void:
 	phase = Phase.LINED_UP
 	time_in_phase = 0.0
 	var type: AircraftType = airframe.type
 	airframe.set_attitude(0.0, type.parked_pitch, runway.heading)
-	airframe.east = runway.east_at(60.0 - runway.displaced, 0.0)
-	airframe.north = runway.north_at(60.0 - runway.displaced, 0.0)
+	airframe.east = runway.east_at(along, 0.0)
+	airframe.north = runway.north_at(along, 0.0)
 	airframe.velocity_north = 0.0
 	airframe.velocity_east = 0.0
 	airframe.velocity_down = 0.0
-	airframe.height = runway.threshold_height + type.cg_height
+	airframe.height = ground.height_at(airframe.east, airframe.north) + type.cg_height
 	airframe.above_ground = type.cg_height
 	airframe.flaps = takeoff_flaps
 	airframe.want_flaps = takeoff_flaps
@@ -208,8 +229,8 @@ func begin_takeoff(air: Air) -> void:
 	airframe.stabilizer = -type.pitch_per_angle * angle / type.pitch_per_stabilizer * 0.7
 	airframe.want_stabilizer = airframe.stabilizer
 	hands.settle()
-	for leg: LandingLeg in airframe.legs:
-		leg.strut = 0.75 * leg.stroke
+	for index: int in airframe.legs.size():
+		airframe.legs[index].strut = type.parked_leg(index == 2)[0]
 
 
 ## Rotation speed on the airspeed indicator.
@@ -265,7 +286,7 @@ func _above_runway() -> float:
 
 ## Metres per second at which the runway comes up to meet the aircraft because it slopes.
 func _runway_rise() -> float:
-	return runway.slope_at(wheels_along()) * _ground_speed()
+	return runway.slope_at(wheels_along()) * ground_speed()
 
 
 func _across() -> float:
@@ -276,7 +297,8 @@ func _across_speed() -> float:
 	return airframe.velocity_east * cos(runway.heading) - airframe.velocity_north * sin(runway.heading)
 
 
-func _ground_speed() -> float:
+## Along the runway, m/s.
+func ground_speed() -> float:
 	return airframe.velocity_north * cos(runway.heading) + airframe.velocity_east * sin(runway.heading)
 
 
@@ -322,7 +344,7 @@ func _fly_approach(air: Air, dt: float) -> void:
 	target_speed = _approach_speed(air, -along)
 	var above_threshold: float = airframe.height - airframe.above_ground + airframe.main_wheel_height() - runway.threshold_height
 	var glide_path: float = CROSSING_HEIGHT + height_error - along * tan(GLIDE)
-	var climb: float = -_ground_speed() * tan(GLIDE)
+	var climb: float = -ground_speed() * tan(GLIDE)
 	if wheels > LOW:
 		climb += clampf(0.22 * (glide_path - above_threshold), -2.5, 2.5)
 		_hold_climb(air, climb, 0.0, 0.7, dt)
@@ -401,9 +423,15 @@ func _fly_flare(air: Air, dt: float) -> void:
 ## Picks the first exit the aircraft can reach with comfortable braking, and the brake setting for it.
 func _plan_braking() -> void:
 	var here: float = wheels_along()
-	var speed: float = _ground_speed()
+	var speed: float = ground_speed()
 	exit_place = runway.length - 120.0
-	for place: float in runway.exits:
+	exit_index = -1
+	for place: float in runway.exits if exits.is_empty() else exits:
+		exit_index += 1
+		if not exits.is_empty():
+			# one of these it must take, if need be the last
+			exit_place = place
+			exit_speed = exit_speeds[exit_index]
 		if _braking_to(place, here, speed) <= comfortable_braking:
 			exit_place = place
 			break
@@ -423,7 +451,7 @@ func _braking_to(place: float, here: float, speed: float) -> float:
 
 func _roll_out(dt: float) -> void:
 	var type: AircraftType = airframe.type
-	var speed: float = _ground_speed()
+	var speed: float = ground_speed()
 	var along: float = wheels_along()
 	var nose_leg: LandingLeg = airframe.legs[2]
 	_airborne = 0.0 if airframe.on_ground else _airborne + dt
@@ -500,7 +528,7 @@ func _steer(speed: float, dt: float) -> void:
 
 func _take_off(dt: float) -> void:
 	var type: AircraftType = airframe.type
-	var speed: float = _ground_speed()
+	var speed: float = ground_speed()
 	if phase == Phase.LINED_UP:
 		# Both engines settle at a low setting first, so they speed up evenly.
 		airframe.want_fan = 0.4

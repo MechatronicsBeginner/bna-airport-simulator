@@ -1,0 +1,42 @@
+# The numbers that the airport runs by. "Estimate" marks those without a measured source.
+name	value	unit	source
+taxi_speed	20	kt	Boeing 737 flight crew training manual: about 20 kt on straight taxiways
+lane_speed	13	kt	Estimate: crews go slower between the gates
+turn_push	0.7	m/s2	Estimate: about 10 kt in a turn of 38 m radius, as the manual advises for turns
+turn_speed	3.5	m/s	Estimate: the slowest that crews go in a tight turn, so the aircraft does not stop in it
+stand_speed	2.5	m/s	Estimate: a fast walk, because the marshaller walks along
+stand_distance	30	m	Estimate: length of the last piece at that speed
+speed_up	0.35	m/s2	Estimate from videos: 30 s from standing to 20 kt
+slow_down	0.5	m/s2	Estimate: a braking that passengers hardly feel
+slow_down_most	1.5	m/s2	Estimate: a firm braking after the runway
+tug_speed	1.4	m/s	Walking pace: the ramp agents walk beside the wings
+tug_speed_up	0.15	m/s2	Estimate
+start_up_least	60	s	Estimate: tug and bar off, both engines running, wave-off
+start_up_most	100	s	Estimate, as above
+apart	10	s	Design: time between two aircraft on the same piece of taxiway
+hold_gap	10	m	Design: metres between the nose of a waiting aircraft and the piece that it waits for
+hold_every	90	m	Design: least distance between two places where an aircraft may be told to wait
+hold_at_least_every	200	m	Design: as above, where nothing crosses
+wait_most	600	s	Design: the longest wait that is planned ahead
+stop_cost	25	s	Design: a stop on the way counts as much as this much waiting at the gate
+approach_distance	15000	m	Design: an approach is flown by the full physics from here on, 8 nautical miles
+approach_time	205	s	Measured in the simulation: from there to the threshold
+first_distance	4500	m	Design: the first arrival of a new game begins here, so that something happens within a minute
+landing_gap	95	s	FAA order 7110.65: 3 nautical miles behind another airliner, about 75 s, and time to leave the runway
+landing_gap_mixed	150	s	Design: as above, with room for one takeoff in between
+takeoff_gap	60	s	FAA order 7110.65: 6000 ft and airborne at the least; about a minute in practice
+line_up_before	110	s	Design: an aircraft enters the runway only when the next arrival is this far from the threshold
+takeoff_before	52	s	Design: and begins to roll only when it is still this far
+takeoff_roll	45	s	Measured in the flight tests: from the beginning of the takeoff until the wheels leave the ground
+decision_time	14	s	Design: an arrival goes around when the runway will not be free and it is this far from the threshold, about half a mile
+again_after	480	s	Estimate: from a go-around back to the final approach
+exit_from	2000	m	Measured in the simulation: with ordinary braking a 737-800 can leave the runway from here on
+roll_time	42	s	Measured in the simulation: from the threshold to the exit
+unsure	20	s	Design: extra time that an arrival keeps free around it, because nobody knows to the second when it leaves the runway
+gate_time_least	38	min	Southwest plans 737 turnarounds of 35 to 50 minutes
+gate_time_most	60	min	As above, and an hour for the other airlines
+arrivals_an_hour	22	1	Design: about half of what BNA has at its busiest, because only 25 gates take part so far
+filled_at_start	16	1	Design: gates that are taken when a new game begins
+retry	15	s	Design: time between two tries to find a free way
+most_waiting	5	1	Design: places in the line at a runway end
+tailwind_most	5	kt	FAA order 8400.9: runways are changed at a tailwind of 5 kt or more

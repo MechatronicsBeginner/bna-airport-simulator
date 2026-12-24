@@ -14,7 +14,7 @@ func _new_aircraft(weather: Weather, seed_: int = 5, mass: float = 61500.0) -> A
 func test_a_parked_aircraft_stays_where_it_is() -> void:
 	var one: Aircraft = _new_aircraft(Weather.new())
 	one.air.gust_strength = 0.0
-	one.pilot.begin_takeoff(one.air)
+	one.pilot.begin_takeoff(one.air, FlightModule.FIRST_PLACE, GroundMap.new())
 	var body: Airframe = one.airframe
 	var ground := GroundMap.new()
 	# Ten seconds to settle on the legs, then ten more in which nothing may move.

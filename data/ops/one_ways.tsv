@@ -1,0 +1,14 @@
+# The direction in which taxiways are used while aircraft land and take off to the south. While they do so to the north, it is the opposite one.
+# My own arrangement: arrivals come in by the connection nearest to where they leave the runway, departures go out by the other one, so the two
+# streams do not meet head on. An aircraft may still go against it where no other way is free.
+taxiway	heading [deg]	why
+B	18	along runway 20R: arrivals from its south end and departures to its north end
+H	18	along runway 20L in the same way
+J	108	departures to 20L
+R	288	arrivals from 20L
+T1	288	departures to 20R
+T2	288	departures to 20R
+K	133	arrivals from 20R
+T4	40	arrivals from K to the terminal
+T5	40	arrivals from K to the terminal
+T6	40	arrivals from K to the terminal

@@ -103,6 +103,13 @@ func state() -> AircraftState:
 	return copy
 
 
+## What somebody needs who moves the aircraft on from here without the full physics.
+func handover() -> Dictionary:
+	return {"east": airframe.east, "north": airframe.north, "heading": airframe.heading(), "speed": pilot.ground_speed(), "mass": airframe.mass,
+		"flaps": airframe.flaps, "spoiler": airframe.spoiler, "fan": airframe.fan_left, "apu": airframe.apu,
+		"wheels": airframe.legs[0].wheel_angle}
+
+
 ## Everything that a saved game must keep. The type, runway, weather and surface are saved by name.
 func to_dictionary() -> Dictionary:
 	var legs: Array[Dictionary] = []

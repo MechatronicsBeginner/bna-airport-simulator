@@ -7,7 +7,8 @@ Writes data/airport/taxi.json. All lines are the way of the nose wheel, in metre
   ways     lines between two nodes: [from, to, kind, name, points]. The kinds are taxi, runway (its middle line) and stand (from a taxilane to
            where the nose wheel stops)
   blocks   every way cut into pieces of at most BLOCK metres: [way, begin, end]
-  near     for each block the others on which no second aircraft may move at the same time
+  near     for each block the others on which no second aircraft may move at the same time. Blocks that follow each other are not among them,
+           so aircraft may stand in a row
   stands   for each gate its `node`, the `heading` of a parked aircraft, the gates it `excludes` because two wings would touch, and one entry in
            `sides` for every direction it can be reached from: `way`, the gates that must be `empty` for it, and how a tug pushes an aircraft
            back to that side: `push` lists the ways from where the push ends to the stand, `tail` the ways under the tail at that moment.
@@ -28,7 +29,9 @@ REPO = __file__.rsplit("/", 3)[0]
 BLOCK = 60.0
 HOLD = 86.5  # metres from the middle of a runway to its hold lines, as in build_surfaces.py
 SPAN, LENGTH = 35.8, 39.5  # of a 737-800
-APART = SPAN + 5.0  # metres between two lines on which aircraft may pass each other
+SIDE = SPAN / 2 + 2.5  # metres that an aircraft needs to each side of its line
+TOUCH = 15.0  # square metres that two such strips may share where one leads on into the other around a bend
+ROW = 2.0  # metres before the nose and behind the tail where blocks are cut at the places in which departures wait
 STOP = 13.9  # metres from the wall to the nose wheel of a parked 737
 WHEELBASE = 15.6
 NOSE, TAIL = 4.2, 35.3  # metres from the nose wheel to both ends of the aircraft
@@ -379,21 +382,58 @@ def find_sides(network, stands):
     return parked
 
 
-def cut_blocks(network):
+def find_cuts(network, queues):
+    """Where blocks must end so that aircraft can wait in a row: before the nose and behind the tail of each place. {way: [metres]}"""
+    cuts = {}
+
+    def follow(node, ahead, metres):
+        for s in network.onward(node, ahead, ("taxi", "runway")):
+            length = network.ways[abs(s) - 1]["length"]
+            if length < metres:
+                follow(network.end(s), network.headings(s)[1], metres - length)
+            else:
+                cuts.setdefault(abs(s) - 1, set()).add(round(metres if s > 0 else length - metres, 2))
+
+    for queue in queues.values():
+        for node, turn in queue["places"]:
+            follow(node, math.radians(turn), NOSE + ROW)
+            follow(node, math.radians(turn) + math.pi, TAIL + ROW)
+    return cuts
+
+
+def cut_blocks(network, cuts):
+    """Cuts every way into pieces and finds the pairs of them where two aircraft would touch."""
     blocks, lines = [], []
     for i, way in enumerate(network.ways):
         line = LineString(way["points"])
-        count = max(1, math.ceil(line.length / BLOCK))
-        for k in range(count):
-            begin, end = line.length * k / count, line.length * (k + 1) / count
-            blocks.append([i, begin, end])
-            lines.append(substring(line, begin, end))
-    tree = shapely.STRtree(lines)
-    first, second = tree.query(lines, predicate="dwithin", distance=APART)
+        ends = [0.0] + [cut for cut in sorted(cuts.get(i, ())) if 1.0 < cut < line.length - 1.0] + [line.length]
+        for first, last in zip(ends, ends[1:]):
+            count = max(1, math.ceil((last - first) / BLOCK))
+            for k in range(count):
+                begin, end = first + (last - first) * k / count, first + (last - first) * (k + 1) / count
+                blocks.append([i, begin, end])
+                lines.append(substring(line, begin, end))
+    strips = [line.buffer(SIDE, cap_style="flat") for line in lines]
+    follows = set()  # pairs of which one leads on into the other
+    at = {}
+    for b, (i, begin, end) in enumerate(blocks):
+        if begin > 0:
+            follows |= {(b, b - 1), (b - 1, b)}
+        else:
+            at[i + 1] = b
+        if end > network.ways[i]["length"] - 0.01:
+            at[-i - 1] = b
+    for i, way in enumerate(network.ways):
+        for step in (i + 1, -i - 1):
+            for other in network.onward(network.end(step), network.headings(step)[1]):
+                pair = (at[-step], at[other])
+                follows |= {pair, pair[::-1]}
+    tree = shapely.STRtree(strips)
     near = [[] for _ in blocks]
-    for a, b in zip(first, second):
-        if a != b:
+    for a, b in zip(*tree.query(strips, predicate="intersects")):
+        if a < b and (int(a), int(b)) not in follows and strips[a].intersection(strips[b]).area > TOUCH:
             near[a].append(int(b))
+            near[b].append(int(a))
     return blocks, [sorted(each) for each in near]
 
 
@@ -436,7 +476,7 @@ def find_queues(network, ends):
                 steps = network.route(here, ahead, {goal: turn if goal == nodes[0] else None})
                 if steps is None or network.length(steps) > 400:
                     break
-                headings.append(network.headings(steps[0])[0])
+                headings.append(ahead)
                 here, ahead = goal, network.headings(steps[-1])[1]
             else:
                 found = headings
@@ -490,9 +530,9 @@ def main():
     net, ends, stands = build()
     network = Network(*graph(net))
     parked = find_sides(network, stands)
-    blocks, near = cut_blocks(network)
     exits = find_exits(network, ends, np.array([768.0, 727.0]))
     queues = find_queues(network, ends)
+    blocks, near = cut_blocks(network, find_cuts(network, queues))
     kilometres = sum(way["length"] for way in network.ways) / 1000
     print(f"{len(network.nodes)} nodes, {len(network.ways)} ways, {kilometres:.1f} km, {len(blocks)} blocks with {np.mean([len(n) for n in near]):.1f} neighbours on average")
     check(network, stands, exits, queues, parked)
