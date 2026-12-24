@@ -25,7 +25,7 @@ func _init(ground: Callable) -> void:
 func build(with_grass: bool) -> void:
 	var steps: Array[Array] = [
 		["ground", func() -> void: _terrain = TerrainView.new(); add_child(_terrain)],
-		["runways and taxiways", func() -> void: add_child(PavementView.new())],
+		["runways and taxiways", func() -> void: add_child(PavementView.new()); add_child(StandWearView.new(_ground))],
 		["roads", func() -> void: add_child(RoadView.new())],
 		["trees", func() -> void: add_child(TreeView.new())],
 		["buildings", func() -> void: add_child(BuildingView.new())],

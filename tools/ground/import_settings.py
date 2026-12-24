@@ -1,6 +1,6 @@
 """Writes Godot's import settings for the large pictures, so that every machine imports them the same way.
 
-Run: python import_settings.py REPOSITORY, then let Godot import. Existing settings files are replaced.
+Run: python import_settings.py REPOSITORY, then let Godot import. Pictures that have settings already keep them.
 """
 import sys
 from pathlib import Path
@@ -16,13 +16,15 @@ def kind_of(path):
     # the trees keep three directions and shade in one picture, which a normal map has no room for
     if "relief" in path.stem and "trees" not in path.parts:
         return "relief"
-    return "paint" if "aircraft" in path.parts else "color"
+    return "paint" if "aircraft" in path.parts or "wear" in path.stem else "color"
 
 
-for picture in sorted(p for p in ASSETS.rglob("*") if p.suffix in (".png", ".jpg")):
+# the finished models of tools/workshop have settings of their own
+for picture in sorted(p for p in ASSETS.rglob("*") if p.suffix in (".png", ".jpg") and "kit" not in p.parts):
     mode, fine, normal = KINDS[kind_of(picture)]
     place = "res://" + picture.relative_to(sys.argv[1]).as_posix()
-    Path(str(picture) + ".import").write_text(f"""[remap]
+    file = Path(str(picture) + ".import")
+    text = f"""[remap]
 
 importer="texture"
 type="CompressedTexture2D"
@@ -43,5 +45,7 @@ roughness/mode=1
 process/fix_alpha_border=false
 process/size_limit=0
 detect_3d/compress_to=0
-""")
-    print(kind_of(picture), place)
+"""
+    if not file.exists():
+        file.write_text(text)
+        print(kind_of(picture), place)

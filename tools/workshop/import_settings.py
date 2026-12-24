@@ -18,7 +18,7 @@ source_file="res://assets/kit/{name}"
 
 [params]
 
-compress/mode=2
+compress/mode={mode}
 compress/high_quality={fine}
 {more}
 """
@@ -28,9 +28,12 @@ LAYERS = "compress/channel_pack=0\nmipmaps/generate=true\nmipmaps/limit=-1\nslic
 
 for picture in sorted(KIT.glob("*.png")):
     if picture.name == "detail.png":
-        text = PICTURE.format(importer="2d_array_texture", type="CompressedTexture2DArray", name=picture.name, fine="true", more=LAYERS)
+        text = PICTURE.format(importer="2d_array_texture", type="CompressedTexture2DArray", name=picture.name, mode=2, fine="true", more=LAYERS)
     else:
-        text = PICTURE.format(importer="texture", type="CompressedTexture2D", name=picture.name, fine="true", more=FLAT)
+        # the shades are read by code, point by point
+        plain = picture.name.startswith("shade")
+        text = PICTURE.format(importer="texture", type="CompressedTexture2D", name=picture.name, mode=0 if plain else 2, fine="true",
+                              more=FLAT.replace("generate=true", "generate=false") if plain else FLAT)
     file = Path(str(picture) + ".import")
     wanted = text.split("[params]")[1].split()
     if not file.exists() or not set(wanted) <= set(file.read_text().split()):

@@ -59,6 +59,7 @@ func _init() -> void:
 	drawing.material_override = _material
 	drawing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	drawing.custom_aabb = AABB(Vector3(-13000.0, LOWEST, -13000.0), Vector3(26000.0, HIGHEST - LOWEST, 26000.0))
+	drawing.layers |= GroundShade.GROUND_LAYER
 	add_child(drawing)
 
 

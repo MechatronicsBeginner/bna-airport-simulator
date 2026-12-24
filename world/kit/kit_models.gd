@@ -9,6 +9,7 @@ var _grime: Texture2D = load(FOLDER + "grime.png")
 var _label: ShaderMaterial = ShaderMaterial.new()
 var _glass: ShaderMaterial = ShaderMaterial.new()
 var _meshes: Dictionary[String, Mesh] = {}
+var _shade: GroundShade = GroundShade.common()
 
 
 func _init() -> void:
@@ -26,11 +27,14 @@ static func has(model: String) -> bool:
 
 ## One copy of a model. `look` is its paint in red, green and blue, and in alpha its age from 0 to 1.
 ## Every copy is a node of its own, so that each gets the detail its own distance needs. Godot still draws equal ones together.
-func copy(model: String, place: Transform3D, look: Color) -> MeshInstance3D:
+## One that `stands` on its zero point also shades the ground.
+func copy(model: String, place: Transform3D, look: Color, stands: bool = true) -> MeshInstance3D:
 	var drawing: MeshInstance3D = MeshInstance3D.new()
 	drawing.mesh = mesh(model)
 	drawing.transform = place
 	drawing.set_instance_shader_parameter("look", look)
+	if stands and _shade.has(model):
+		drawing.add_child(_shade.under(model))
 	return drawing
 
 

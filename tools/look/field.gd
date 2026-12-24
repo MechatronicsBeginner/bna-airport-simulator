@@ -3,6 +3,7 @@ extends Node3D
 ## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0 at=EAST,NORTH,HEADING
 ## near=1 leaves out what stands far from the terminal. gate=B6 "eyes=NAME:X,Y,Z,X,Y,Z,LENS;..." looks at a gate from its own axes: from and to
 ## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
+## quick=1 leaves out what only makes edges finer. light="ssil=1 ssao_intensity=3" tries other settings of the environment.
 
 const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
 const RUNWAY_HEADING: float = 197.6515
@@ -16,15 +17,27 @@ var _ground: GroundPoints
 func _ready() -> void:
 	var began: int = Time.get_ticks_msec()
 	for argument: String in OS.get_cmdline_user_args():
-		var pair: PackedStringArray = argument.split("=")
-		if pair.size() == 2:
-			_options[pair[0]] = pair[1]
+		var cut: int = argument.find("=")
+		if cut > 0:
+			_options[argument.left(cut)] = argument.substr(cut + 1)
 	_ground = GroundPoints.new()
 	var daylight: Daylight = Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), _options["mirror"] == "1")
 	add_child(daylight)
+	if _options.has("quick"):
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		daylight.environment.sky.radiance_size = Sky.RADIANCE_SIZE_128
+	for setting: String in _options.get("light", "").split(" ", false):
+		var part: String = setting.get_slice("=", 0)
+		var value: Variant = str_to_var(setting.get_slice("=", 1))
+		if part in daylight.environment:
+			daylight.environment.set(part, value)
+		elif part in daylight.sun:
+			daylight.sun.set(part, value)
 	var terrain: TerrainView = TerrainView.new()
 	add_child(terrain)
 	add_child(PavementView.new())
+	add_child(StandWearView.new(_ground.height_at))
 	add_child(RoadView.new())
 	add_child(BuildingView.new())
 	var kit: KitModels = KitModels.new()
@@ -153,7 +166,7 @@ func _ready() -> void:
 		terrain.follow(camera)
 		if grass != null:
 			grass.follow(camera, _ground.height_at(camera.position.x, -camera.position.z))
-		for frame: int in 3:
+		for frame: int in (1 if _options.has("quick") else 3):
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [_options["out"], view_name], 0.93)

@@ -25,6 +25,9 @@ const STAIR_WHEEL: float = 0.13
 const PLATE: Vector3 = Vector3(1.735, 0.53, -1.55)
 const LETTER: float = 0.44
 const INK: Color = Color(0.02, 0.05, 0.14)
+## The rubber that the driven wheels leave, and the ground its picture covers.
+const SCUFFS: String = "res://assets/ground/bridge_wear.png"
+const SCUFFED: Vector3 = Vector3(14.0, 2.0, 10.0)
 const REACH: float = 2500.0
 const SIGN_REACH: float = 300.0
 
@@ -76,9 +79,12 @@ func _add(row: Dictionary) -> void:
 	var look: Color = Color(0.86, 0.86, 0.84, age)
 	var flat: Vector3 = Vector3(cab.x, 0.0, cab.z)
 	var level: Basis = _along(flat)
-	_part(gate, "bridge_foot", [Transform3D(level, Vector3(0.0, ground, 0.0))], look)
+	_part(gate, "bridge_foot", [Transform3D(level, Vector3(0.0, ground, 0.0))], look, true)
 	_part(gate, "bridge_rotunda", [Transform3D(level, Vector3.ZERO)], look)
+	_dim(gate, "bridge_rotunda", Transform3D(level, Vector3.ZERO), ground)
 	_walkway(gate, wall, look)
+	for share: float in [0.25, 0.75]:
+		_dim(gate, "bridge_walk", Transform3D(_along(wall), wall * share), ground)
 	_curtains(gate, wall, flat, look)
 	# three tunnels, each running in the next one, drawn out evenly
 	var start: Vector3 = flat.normalized() * ROTUNDA
@@ -87,13 +93,19 @@ func _add(row: Dictionary) -> void:
 	var slack: float = start.distance_to(stop) - TUNNEL
 	var slope: Basis = _along(way)
 	for index: int in 3:
-		_part(gate, "bridge_tunnel_" + "abc"[index], [Transform3D(slope, start + way * slack * index / 2.0)], look)
+		var tunnel: Transform3D = Transform3D(slope, start + way * slack * index / 2.0)
+		_part(gate, "bridge_tunnel_" + "abc"[index], [tunnel], look)
+		_dim(gate, "bridge_tunnel_" + "abc"[index], tunnel, lerpf(ground, cab_ground, (index + 0.5) / 3.0))
 	# lifting columns hang on the outer tunnel, their inner posts stand on the driven wheels
 	var lift: Vector3 = stop - way * (CARRIAGE_BACK - CAB)
 	_part(gate, "bridge_lift", [Transform3D(level, lift)], look)
-	_part(gate, "bridge_carriage", [Transform3D(level, Vector3(lift.x, cab_ground, lift.z))], look)
+	_part(gate, "bridge_carriage", [Transform3D(level, Vector3(lift.x, cab_ground, lift.z))], look, true)
+	var scuffs: Decal = StandWearView.lay(load(SCUFFS) as Texture2D, SCUFFED)
+	scuffs.transform = Transform3D(level, Vector3(lift.x, cab_ground, lift.z))
+	gate.add_child(scuffs)
 	var turn: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(float(row["cab_heading"]))), cab)
 	_part(gate, "bridge_cab", [turn], look)
+	_dim(gate, "bridge_cab", turn, cab_ground)
 	for side: float in [-1.0, 1.0]:
 		_sign(gate, str(row["gate"]), turn * Transform3D(Basis(Vector3.UP, side * PI / 2.0), PLATE * Vector3(side, 1.0, 1.0)))
 	_stairs(gate, stop - way * (LANDING_AT - CAB), slope, level, cab_ground, look)
@@ -160,8 +172,20 @@ func _sign(gate: Node3D, text: String, place: Transform3D) -> void:
 	gate.add_child(drawing)
 
 
-func _part(gate: Node3D, model: String, places: Array[Transform3D], look: Color) -> void:
-	var drawing: GeometryInstance3D = _models.copy(model, places[0], look) if places.size() == 1 else _models.cluster(model, places, look)
+func _part(gate: Node3D, model: String, places: Array[Transform3D], look: Color, stands: bool = false) -> void:
+	var drawing: GeometryInstance3D
+	if places.size() == 1:
+		drawing = _models.copy(model, places[0], look, stands)
+	else:
+		drawing = _models.cluster(model, places, look)
 	drawing.name = model
 	drawing.visibility_range_end = REACH
 	gate.add_child(drawing)
+
+
+## The shade on the ground below a part that hangs in the air. `ground` is the height of the ground there.
+func _dim(gate: Node3D, model: String, place: Transform3D, ground: float) -> void:
+	var shade: Decal = GroundShade.common().under(model)
+	var level: Basis = _along(Vector3(-place.basis.z.x, 0.0, -place.basis.z.z))
+	shade.transform = Transform3D(level, Vector3(place.origin.x, ground, place.origin.z) + level * shade.position)
+	gate.add_child(shade)

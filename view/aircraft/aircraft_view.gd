@@ -12,6 +12,11 @@ const GROUND_PANEL_WAY: float = 1.4
 ## The share of the light from the ground that reaches the belly of a standing aircraft, and the metres of height in which the rest comes.
 const LIGHT_BELOW: float = 0.55
 const LIGHT_HEIGHT: float = 10.0
+## The shade below an aircraft: metres from the ground to the middle of the body when it stands, the clearance at which nothing is
+## left to see, and the climb that makes the shade twice as wide.
+const BODY_HEIGHT: float = 2.9
+const SHADE_UP_TO: float = 40.0
+const SHADE_WIDENS: float = 12.0
 ## Kelvin above the air at the nozzle, at idle and for full fan speed on top, and for the APU. Estimates from the exhaust
 ## temperatures that crews see: 400 to 500 degrees at idle, 850 at takeoff, and less at the nozzle than at the gauge.
 const HEAT_IDLE: float = 330.0
@@ -42,6 +47,8 @@ var _bending: Array[ShaderMaterial] = []
 var _mounts: Dictionary[String, Node3D] = {}
 var _hazes: Dictionary[String, HeatHaze] = {}
 var _shown: AircraftState
+var _shade: Decal
+var _shade_middle: Vector3
 
 
 ## `folder` holds the model and its pictures, for example "res://assets/aircraft/b738".
@@ -83,6 +90,9 @@ static func create(folder: String) -> AircraftView:
 		for node_name: String in ["wheel_nose"] if wheel == "nose" else ["wheel_main_l", "wheel_main_r"]:
 			for value: String in size:
 				(view._parts[StringName(node_name)] as MeshInstance3D).set_instance_shader_parameter(StringName(value), float(size[value]))
+	view._shade = GroundShade.common().under(type)
+	view._shade_middle = Vector3(view._shade.position.x, 0.0, view._shade.position.z)
+	view.add_child(view._shade)
 	view.lights = AircraftLights.new(type)
 	view.add_child(view.lights)
 	view.spin_fans(0.0, 0.0)
@@ -107,6 +117,7 @@ func show_state(state: AircraftState, delta: float, ground: float = -INF) -> voi
 	var clearance: float = maxf(state.height - ground - _type.leg_hang(false), 0.0)
 	for paint: ShaderMaterial in _painted:
 		paint.set_shader_parameter("below", 1.0 - (1.0 - LIGHT_BELOW) * exp(-clearance / LIGHT_HEIGHT))
+	_shade_ground(ground, clearance)
 	_turn_by(&"gear_nose_turn", -state.steering)
 	var grounded: bool = state.leg_load[0] + state.leg_load[1] > 0.0
 	set_spoilers("l", state.spoiler_left, grounded)
@@ -123,6 +134,19 @@ func show_state(state: AircraftState, delta: float, ground: float = -INF) -> voi
 	_bend(state)
 	_shimmer(state, delta)
 	lights.run(delta)
+
+
+## Keeps the shade flat on the ground below. The higher the aircraft, the less sky it hides and the more the edges blur.
+func _shade_ground(ground: float, clearance: float) -> void:
+	_shade.visible = clearance < SHADE_UP_TO
+	if not _shade.visible:
+		return
+	var ahead: Vector3 = Vector3(-transform.basis.z.x, 0.0, -transform.basis.z.z).normalized()
+	var level: Basis = Basis.looking_at(ahead, Vector3.UP)
+	var wide: float = 1.0 + clearance / SHADE_WIDENS
+	var spot: Vector3 = Vector3(transform.origin.x, ground, transform.origin.z)
+	_shade.transform = transform.affine_inverse() * Transform3D(level.scaled_local(Vector3(wide, 1.0, wide)), spot + level * _shade_middle * wide)
+	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + clearance) * (1.0 - clearance / SHADE_UP_TO)
 
 
 ## Moves one part. Slide and turn run from 0 (at rest) to 1 (fully out); some parts also turn the other way below 0.

@@ -9,6 +9,7 @@ uniform sampler2D asphalt_relief : hint_normal, filter_linear_mipmap_anisotropic
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_relief : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ground_map : filter_linear, repeat_disable; // red: distance to the edge of the pavement, blue: share of concrete
+uniform sampler2D apron_wear : filter_linear_mipmap_anisotropic, repeat_enable; // 0.5: clean; darker and lighter spots on 4 by 5 slabs
 uniform vec2 lane_ahead = vec2(0.0); // east and north along the lanes, for surfaces whose UV2 is empty
 
 const vec2 SLAB = vec2(7.62, 6.096); // metres across and along
@@ -32,6 +33,15 @@ float covered(float away, float wide, float pixel) {
 
 float chance(vec2 cell) {
 	return fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// What years of use left on the slabs. Every block of slabs shows the picture shifted and turned over by whole slabs, so it does not repeat.
+float worn(vec2 slab) {
+	const vec2 BLOCK = vec2(4.0, 5.0);
+	vec2 block = floor(slab / BLOCK);
+	vec2 mirror = 1.0 - 2.0 * step(0.5, vec2(chance(block + 3.0), chance(block + 11.0)));
+	vec2 spot_ = (slab + floor(vec2(chance(block + 5.0), chance(block + 17.0)) * BLOCK)) * mirror / BLOCK;
+	return textureGrad(apron_wear, spot_, dFdx(slab) * mirror / BLOCK, dFdy(slab) * mirror / BLOCK).r * 2.0;
 }
 
 void fragment() {
@@ -69,7 +79,10 @@ void fragment() {
 	float seam = covered((0.5 - abs(fract(slab.x * 2.0) - 0.5)) * SLAB.x * 0.5, 0.05, pixel.x) * smoothstep(0.92, 1.06, ragged);
 	tone *= mix(1.0 - 0.45 * seam, (1.0 - 0.72 * seal) * (1.0 - 0.22 * smear * clamp(1.9 - ragged, 0.3, 1.5)), bare);
 
-	ALBEDO = tone * tint * mix(vec3(1.0), grain, 0.8);
+	// dirt is browner than the concrete, repairs are greyer
+	vec3 wear = pow(vec3(mix(1.0, worn(slab), bare)), vec3(0.94, 1.0, 1.10));
+
+	ALBEDO = tone * tint * mix(vec3(1.0), grain, 0.8) * wear;
 	// soil and dead grass creep over the edge
 	float inside = (map.r * 255.0 - 128.0) * 0.1;
 	float patchy = dot(texture(concrete, place / 11.0).rgb, vec3(0.333)) / dot(textureLod(concrete, vec2(0.5), 20.0).rgb, vec3(0.333));
@@ -80,7 +93,7 @@ void fragment() {
 	vec3 lean = (VIEW_MATRIX * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz;
 	NORMAL = normalize(NORMAL + lean * 0.35 * (1.0 - 0.8 * ground_wetness) * exp(-length(VERTEX) / 60.0));
 	// rubber is smoother than the bare surface
-	float rough = mix(0.62, 0.88, smoothstep(0.04, 0.16, tone));
+	float rough = mix(0.62, 0.88, smoothstep(0.04, 0.16, tone)) - 0.25 * clamp(0.8 - wear.g, 0.0, 0.5);
 	float shine = 0.35;
 	vec3 color = ALBEDO;
 	float wide = dot(textureLod(concrete, place / 61.0, 5.0).rgb / textureLod(concrete, vec2(0.5), 20.0).rgb, vec3(0.333));

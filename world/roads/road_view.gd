@@ -27,6 +27,7 @@ func _init() -> void:
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var part: MeshInstance3D = node as MeshInstance3D
 		var shadows: bool = part.name.begins_with("bridge")
+		part.layers |= GroundShade.GROUND_LAYER
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for index: int in part.mesh.get_surface_count():
 			var kind: String = part.mesh.surface_get_material(index).resource_name

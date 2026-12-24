@@ -13,6 +13,7 @@ func _init() -> void:
 	surface.shader = preload("res://world/terrain/pavement.gdshader")
 	GroundPhoto.dress(surface)
 	surface.set_shader_parameter("ground_map", load(FOLDER + "ground.png"))
+	surface.set_shader_parameter("apron_wear", load(FOLDER + "apron_wear.png"))
 	for kind: Array in [["asphalt", "asphalt_04"], ["concrete", "asphalt_06"]]:
 		surface.set_shader_parameter(str(kind[0]), load(FOLDER + "%s_color.jpg" % kind[1]))
 		surface.set_shader_parameter("%s_relief" % kind[0], load(FOLDER + "%s_relief.jpg" % kind[1]))
@@ -45,6 +46,7 @@ func _add(file: String, materials: Dictionary[String, Material], shadows: bool =
 	add_child(model)
 	for node: Node in model.find_children("*", "MeshInstance3D", true, false):
 		var part: MeshInstance3D = node as MeshInstance3D
+		part.layers |= GroundShade.GROUND_LAYER
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for index: int in part.mesh.get_surface_count():
 			part.set_surface_override_material(index, materials[part.mesh.surface_get_material(index).resource_name])
