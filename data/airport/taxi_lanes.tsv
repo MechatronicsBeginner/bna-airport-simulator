@@ -1,0 +1,11 @@
+# Lines that aircraft follow and that OpenStreetMap does not have, measured on the aerial photo of 2021. tools/ops/build_taxi.py joins their ends to
+# the lines they lie on. B: along the north side of Concourse B. YA and YB: the ends of taxilanes Y1 and Y2 between Concourses C and D.
+lane	east [m]	north [m]
+B	497.0	1065.4
+B	600.0	1007.5
+B	731.7	950.6
+B	754.0	941.0
+YA	850.74	549.3
+YA	812.0	583.3
+YB	822.85	516.94
+YB	784.0	551.0
