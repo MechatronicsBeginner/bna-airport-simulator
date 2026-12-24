@@ -3,11 +3,15 @@ extends RefCounted
 ## The finished models from tools/workshop with their materials. Every model has its own wear map; patterns, dirt and labels are shared.
 
 const FOLDER: String = "res://assets/kit/"
+## Vehicles of the public roads: polished paint and darker windows.
+const ROAD: PackedStringArray = ["saloon", "suv", "pickup", "van", "shuttle"]
+const ROAD_TINT: float = 0.58
 
 var _detail: TextureLayered = load(FOLDER + "detail.png")
 var _grime: Texture2D = load(FOLDER + "grime.png")
 var _label: ShaderMaterial = ShaderMaterial.new()
 var _glass: ShaderMaterial = ShaderMaterial.new()
+var _tinted: ShaderMaterial = ShaderMaterial.new()
 var _window: ShaderMaterial = ShaderMaterial.new()
 var _meshes: Dictionary[String, Mesh] = {}
 var _rolling: Dictionary[String, ShaderMaterial] = {}
@@ -20,6 +24,9 @@ func _init() -> void:
 	_label.set_shader_parameter("grime", _grime)
 	_glass.shader = preload("res://world/kit/kit_glass.gdshader")
 	_glass.set_shader_parameter("grime", _grime)
+	_tinted.shader = _glass.shader
+	_tinted.set_shader_parameter("grime", _grime)
+	_tinted.set_shader_parameter("tint", ROAD_TINT)
 	_window.shader = preload("res://world/kit/kit_window.gdshader")
 	_window.set_shader_parameter("grime", _grime)
 	_window.set_shader_parameter("crowd", preload("res://assets/people/crowd.png"))
@@ -84,11 +91,28 @@ func mesh(model: String) -> Mesh:
 			"label":
 				material = _label
 			"glass":
-				material = _glass
+				material = _tinted if ROAD.has(model) else _glass
 			"window":
 				material = _window
 		found.surface_set_material(surface, material)
 	_meshes[model] = found
+	return found
+
+
+## The mesh of a model for a MultiMesh far away, where the custom data holds the look of every copy. It has no labels, and its windows
+## are dark. Its simpler versions follow the distance to the nearest copy.
+func distant(model: String) -> Mesh:
+	var found: ArrayMesh = ResourceLoader.load(FOLDER + model + ".res", "", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
+	var windows: ShaderMaterial = ShaderMaterial.new()
+	windows.shader = preload("res://world/kit/kit_dark_glass.gdshader")
+	for surface: int in range(found.get_surface_count() - 1, -1, -1):
+		match found.surface_get_name(surface):
+			"label":
+				found.surface_remove(surface)
+			"glass":
+				found.surface_set_material(surface, windows)
+			_:
+				found.surface_set_material(surface, _body(model, preload("res://world/kit/kit_many.gdshader")))
 	return found
 
 
@@ -98,6 +122,7 @@ func _body(model: String, shader: Shader) -> ShaderMaterial:
 	body.set_shader_parameter("wear_map", load(FOLDER + model + "_wear.png"))
 	body.set_shader_parameter("detail", _detail)
 	body.set_shader_parameter("grime", _grime)
+	body.set_shader_parameter("polish", 1.0 if ROAD.has(model) else 0.0)
 	return body
 
 

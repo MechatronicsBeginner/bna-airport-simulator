@@ -1,8 +1,16 @@
 // One material for every finished model from tools/workshop: ramp vehicles, jet bridges and what stands around them.
 // UV: place in the model's wear map. UV2: metres along the part. COLOR: paint, and in its alpha what the surface is made of,
 // in the order of KINDS in tools/workshop/bench.py. Every copy has its own `look`: its paint, and how old it is (0 new, 1 worn out).
+// With MANY it stands in the custom data of a MultiMesh.
 
+#ifdef MANY
+#define LOOK INSTANCE_CUSTOM
+#else
 instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
+#define LOOK look
+#endif
+// 1 for the smooth, clean paint of road cars, 0 for machines that work on a ramp
+uniform float polish = 0.0;
 #ifdef ROLLING
 // metres the wheels have rolled, and how far the front ones are turned to the left, in radians
 instance uniform vec2 rolling = vec2(0.0);
@@ -51,9 +59,9 @@ varying vec3 out_way;
 void vertex() {
 	kind = int(COLOR.a * 255.0 + 0.5);
 	// corner colours arrive as numbers from 0 to 1 as they were written: linear light is worked out here, once
-	paint = COLOR.rgb * (kind == PAINT || kind == PRECAST ? look.rgb : vec3(1.0));
+	paint = COLOR.rgb * (kind == PAINT || kind == PRECAST ? LOOK.rgb : vec3(1.0));
 	paint = pow(paint, vec3(2.2));
-	age = look.a;
+	age = LOOK.a;
 #ifdef ROLLING
 	// CUSTOM0: the middle of the corner's wheel and its radius, negative when it steers
 	if (CUSTOM0.w != 0.0) {
@@ -77,6 +85,13 @@ void fragment() {
 	float rough = ROUGH[kind] * (0.6 + 0.8 * fine.b);
 	float metal = METAL[kind];
 
+	if (kind == PAINT) {
+		rough = mix(rough, 0.13, polish);
+		// grey paints of road cars have metal flakes in them
+		float tone = max(paint.r, max(paint.g, paint.b));
+		float grey = 1.0 - smoothstep(0.03, 0.12, (tone - min(paint.r, min(paint.g, paint.b))) / (tone + 0.01));
+		metal = 0.55 * polish * grey * smoothstep(0.03, 0.08, tone) * (1.0 - smoothstep(0.45, 0.60, tone));
+	}
 	if (kind == HAZARD) {
 		float band = fract((UV2.x + UV2.y) / 0.20);
 		float soft = fwidth((UV2.x + UV2.y) / 0.20) + 0.004;
@@ -100,7 +115,7 @@ void fragment() {
 	// edges rub down to the metal, in chips where the noise allows it
 	float chips = wear.g * (0.75 + 0.6 * age) + dirt.g * 0.62 - 0.98 + wear.b * 0.10;
 	float bare = clamp(chips * 9.0, 0.0, 1.0) * RUBS[kind];
-	bare = max(bare, smoothstep(0.55, 0.9, dirt.a) * RUBS[kind] * 0.22 * age);
+	bare = max(bare, smoothstep(0.55, 0.9, dirt.a) * RUBS[kind] * 0.22 * age) * (1.0 - polish);
 	vec3 metal_colour = mix(BARE, RUST, clamp(dirt.r * 1.7 - 0.55 - wear.g * 0.4, 0.0, 1.0));
 	colour = mix(colour, metal_colour, bare);
 	rough = mix(rough, 0.55, bare);
@@ -110,6 +125,7 @@ void fragment() {
 	float streaks = smoothstep(0.50, 0.95, dirt.b) * wear.a * (0.35 + 0.65 * wear.a);
 	float settled = wear.b * (0.45 + 0.75 * dirt.r) + sky * 0.28 * smoothstep(0.25, 0.9, broad) + 0.10 * broad;
 	float soil = clamp((settled * (0.55 + 0.75 * age) + streaks * (0.25 + 0.5 * age)) * SOILS[kind], 0.0, 0.92);
+	soil *= 1.0 - 0.7 * polish;
 	float greasy = clamp(wear.b * 1.6 - 0.75 + (dirt.r - 0.5) * 0.7, 0.0, 1.0) * SOILS[kind] * 0.8;
 	colour = mix(colour, mix(DUST, GREASE, 0.45 - 0.35 * sky), soil * 0.62);
 	colour = mix(colour, GREASE, greasy * 0.75);
@@ -117,7 +133,7 @@ void fragment() {
 	metal *= 1.0 - soil * 0.8;
 
 	// the pattern's slope, laid along the part with the screen's own differences, so that models need no tangents
-	vec2 slope = (fine.rg * 2.0 - 1.0) * RELIEF[kind];
+	vec2 slope = (fine.rg * 2.0 - 1.0) * RELIEF[kind] * (kind == PAINT ? 1.0 - polish : 1.0);
 	vec3 step_x = dFdx(VERTEX);
 	vec3 step_y = dFdy(VERTEX);
 	vec2 along_x = dFdx(UV2);

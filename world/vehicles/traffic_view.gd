@@ -13,6 +13,9 @@ const MOST: int = 400
 const DETAIL: float = 220.0
 const REACH: float = 3000.0
 const KINDS: PackedStringArray = ["saloon", "suv", "pickup", "van", "boxtruck", "semi", "shuttle"]
+## Finished models that are ready before the first one comes near, of each kind.
+const READY: int = 16
+const AGE: float = 0.12
 ## How often each kind is met, on the pikes and on the motorway.
 const SHARES: PackedFloat32Array = [0.33, 0.36, 0.17, 0.07, 0.04, 0.02, 0.01]
 const MOTORWAY_SHARES: PackedFloat32Array = [0.29, 0.31, 0.14, 0.05, 0.07, 0.14, 0.0]
@@ -33,14 +36,19 @@ var _near: PackedByteArray = PackedByteArray()
 var _drawn: PackedInt32Array = PackedInt32Array()
 var _buffers: Array[PackedFloat32Array] = []
 var _many: Array[MultiMesh] = []
+var _kit: KitModels
+## For each kind: the finished models, whose wheels turn. None for a kind that has only a plain one.
+var _pools: Array[Array] = []
+var _used: PackedInt32Array = PackedInt32Array()
 var _time: float = 0.0
 var _reach: float = REACH
 var _checked: int = 0
 var _seen_from: Vector3 = Vector3(INF, INF, INF)
 
 
-func _init() -> void:
+func _init(kit: KitModels = null) -> void:
 	name = "Traffic"
+	_kit = kit if kit != null else KitModels.new()
 	_read()
 	_fill()
 	var models: VehicleModels = VehicleModels.new()
@@ -61,7 +69,13 @@ func _init() -> void:
 			var buffer: PackedFloat32Array = PackedFloat32Array()
 			buffer.resize(MOST * 16)
 			_buffers.append(buffer)
+		var pool: Array[MeshInstance3D] = []
+		_pools.append(pool)
+		if KitModels.has(kind):
+			for index: int in READY:
+				_add_to(_pools.size() - 1)
 	_drawn.resize(_many.size())
+	_used.resize(KINDS.size())
 
 
 func _process(delta: float) -> void:
@@ -70,11 +84,31 @@ func _process(delta: float) -> void:
 		show_at(_time + delta, camera.global_position)
 
 
+func _add_to(kind: int) -> void:
+	var drawing: MeshInstance3D = _kit.driving(KINDS[kind], Transform3D.IDENTITY, Color.WHITE)
+	drawing.visible = false
+	add_child(drawing)
+	_pools[kind].append(drawing)
+
+
+## Puts the next finished model of a kind onto the road.
+func _show_finished(kind: int, place: Transform3D, paint: Color, rolled: float) -> void:
+	if _used[kind] == _pools[kind].size():
+		_add_to(kind)
+	var drawing: MeshInstance3D = _pools[kind][_used[kind]]
+	_used[kind] += 1
+	drawing.visible = true
+	drawing.transform = place
+	drawing.set_instance_shader_parameter("look", Color(paint, AGE))
+	drawing.set_instance_shader_parameter("rolling", Vector2(rolled, 0.0))
+
+
 ## Draws the traffic as it is `time` seconds after the start, for a camera at `eye`.
 func show_at(time: float, eye: Vector3) -> void:
 	_time = time
 	_look(eye)
 	_drawn.fill(0)
+	_used.fill(0)
 	var total: int = 0
 	for index: int in _lane.size():
 		if _near[index] == 0 or total >= MOST:
@@ -92,8 +126,11 @@ func show_at(time: float, eye: Vector3) -> void:
 		var up: Vector3 = ahead.cross(-right)
 		var at: int = _drawn[slot] * 16
 		var paint: Color = _paint[index]
-		_drawn[slot] += 1
 		total += 1
+		if away < DETAIL * DETAIL and not _pools[_kind[index]].is_empty():
+			_show_finished(_kind[index], Transform3D(right, up, -ahead, spot), paint, along * STEP)
+			continue
+		_drawn[slot] += 1
 		_buffers[slot][at] = right.x
 		_buffers[slot][at + 1] = up.x
 		_buffers[slot][at + 2] = -ahead.x
@@ -114,6 +151,9 @@ func show_at(time: float, eye: Vector3) -> void:
 		_many[slot].visible_instance_count = _drawn[slot]
 		if _drawn[slot] > 0:
 			_many[slot].buffer = _buffers[slot]
+	for kind: int in _pools.size():
+		for index: int in range(_used[kind], _pools[kind].size()):
+			(_pools[kind][index] as MeshInstance3D).visible = false
 
 
 ## Keeps the list of vehicles near the camera: a few each frame, or all of them after a jump.

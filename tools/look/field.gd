@@ -46,7 +46,7 @@ func _ready() -> void:
 	var stations: BusStationView = BusStationView.new(kit)
 	add_child(stations)
 	if _options["near"] == "0":
-		for part: Node3D in [TreeView.new(), CityView.new(), CarParkView.new(), TrafficView.new()]:
+		for part: Node3D in [TreeView.new(), CityView.new(), CarParkView.new(), TrafficView.new(kit)]:
 			add_child(part)
 	add_child(FixtureView.new(_ground.height_at))
 	add_child(ApproachLightView.new())

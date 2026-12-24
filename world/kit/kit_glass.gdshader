@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_never, cull_back;
 
 instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float tint = 0.24; // the share of light that the pane swallows
 
 varying float age;
 
@@ -18,5 +19,5 @@ void fragment() {
 	ROUGHNESS = 0.05 + 0.10 * dirt.r;
 	SPECULAR = 0.6;
 	float grazing = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	ALPHA = clamp(0.24 + film + 0.6 * grazing, 0.0, 1.0);
+	ALPHA = clamp(tint + film + 0.6 * grazing, 0.0, 1.0);
 }
