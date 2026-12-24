@@ -4,6 +4,7 @@ A personal airport simulator modelled on Nashville International Airport. It sta
 
 - The plan: [master plan](https://claude.ai/artifact/D4bSp8hcmao2ac7FdGpcvr)
 - The technical design: [docs/blueprint.md](docs/blueprint.md)
+- For an AI that works here: [AGENTS.md](AGENTS.md), and [how work passes from one AI to another](docs/handoff/README.md)
 - Built with [Godot 4.8](https://godotengine.org). Open the folder in Godot to run it, or use a ready version from the Google Drive folder "Airport Simulator".
 
 Private project. Airline names and logos belong to their owners, and parts of the aircraft come from FlightGear under the GPL, so talk about licences before sharing it.
