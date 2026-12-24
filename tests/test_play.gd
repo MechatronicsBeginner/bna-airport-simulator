@@ -88,3 +88,17 @@ func test_a_replay_ends_where_the_landing_ended() -> void:
 	replay.seek(replay.first() + 5000.0)
 	near(lerpf(replay.before().aircraft[0].north, replay.after().aircraft[0].north, replay.share()),
 			tape.pictures[tape.index_at(replay.first() + 5000.0)].aircraft[0].north, 1.5, "a jump goes where it should")
+
+
+func test_the_guard_acts_only_when_the_chip_is_slow_for_seconds() -> void:
+	var guard := SpeedGuard.new(null, null)
+	var acted: int = 0
+	for frame: int in 600:
+		acted += int(guard.too_slow(1.0 / 60.0, 400.0 if frame == 200 else 9.0, &"chase"))
+	equal(acted, 0, "one stutter in ten quick seconds")
+	var first: float = -1.0
+	for frame: int in 400:
+		if guard.too_slow(1.0 / 40.0, 22.0, &"tower") and first < 0.0:
+			first = frame / 40.0
+	near(first, SpeedGuard.SETTLE + SpeedGuard.WATCH, 0.1, "seconds until it acts after a change to a slow camera")
+	guard.free()

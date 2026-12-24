@@ -22,6 +22,7 @@ var _new_view: int = 0
 var _pictures: Dictionary[StringName, PackedFloat32Array] = {}
 var _chip: Dictionary[StringName, float] = {}
 var _most_triangles: int = 0
+var _notes: PackedStringArray = PackedStringArray()
 
 
 func _init(path: String, game: Game, loading_seconds: float) -> void:
@@ -56,6 +57,11 @@ func _process(_delta: float) -> void:
 		_write()
 
 
+## Adds a line to the report, with the camera it happened in.
+func note(what: String) -> void:
+	_notes.append("Made simpler after %.0f s in the %s view: %s" % [Time.get_ticks_msec() / 1000.0, _game.rig.view, what])
+
+
 func _write() -> void:
 	var lines: PackedStringArray = [
 		"BNA Airport Simulator, version %s" % ProjectSettings.get_setting("application/config/version", "?"),
@@ -74,6 +80,7 @@ func _write() -> void:
 			total += one
 		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f" % [
 			view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)], sorted[-1], _chip[view] / sorted.size()])
+	lines.append_array(_notes)
 	lines.append_array(_errors())
 	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)
 	if file != null:

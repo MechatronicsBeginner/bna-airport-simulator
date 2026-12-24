@@ -18,6 +18,8 @@ const AIM_POINT: float = 420.0
 const TOWER: Vector3 = Vector3(265.5, 48.8, -889.7)
 ## Seconds the list of controls stays open after the start.
 const HELP_TIME: float = 25.0
+## Pictures drawn behind the loading screen, because the first ones take the graphics chip longest.
+const WARM_UP: int = 12
 ## The loudspeakers never get more than this, in dB below full scale.
 const LOUDEST: float = -1.0
 ## How much of the wind along the aircraft a camera hears. Cameras that stand on the ground hear none.
@@ -73,15 +75,23 @@ func _ready() -> void:
 	_build_panels(layer)
 	_read_choices()
 	start_landing()
+	if not _options.has("out"):
+		show_now(0.0, 0.0)
+		for _i: int in WARM_UP:
+			await get_tree().process_frame
 	_ready_to_play = true
 	loading.queue_free()
 	if _options.has("out"):
 		add_child(PictureRun.new(self))
-	else:
-		_help_button.button_pressed = true
-		get_tree().create_timer(HELP_TIME).timeout.connect(func() -> void: _help_button.button_pressed = false)
+		return
+	_help_button.button_pressed = true
+	get_tree().create_timer(HELP_TIME).timeout.connect(func() -> void: _help_button.button_pressed = false)
+	var guard: SpeedGuard = SpeedGuard.new(rig, airport)
+	add_child(guard)
 	if _options.has("report"):
-		add_child(SpeedLog.new(_options["report"], self, (Time.get_ticks_msec() - began) / 1000.0))
+		var report: SpeedLog = SpeedLog.new(_options["report"], self, (Time.get_ticks_msec() - began) / 1000.0)
+		add_child(report)
+		guard.simplified.connect(report.note)
 
 
 func _process(delta: float) -> void:
