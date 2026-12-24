@@ -96,6 +96,12 @@ func test_the_guard_acts_only_when_the_chip_is_slow_for_seconds() -> void:
 	for frame: int in 600:
 		acted += int(guard.too_slow(1.0 / 60.0, 400.0 if frame == 200 else 9.0, &"chase"))
 	equal(acted, 0, "one stutter in ten quick seconds")
+	for frame: int in 600:
+		acted += int(guard.too_slow(1.0 / 60.0, 16.0, &"chase"))
+	equal(acted, 0, "every picture in time, though the chip takes it easy")
+	for frame: int in 400:
+		acted += int(guard.too_slow(1.0 / 40.0, 9.0, &"chase"))
+	equal(acted, 0, "late pictures that are not the chip's fault")
 	var first: float = -1.0
 	for frame: int in 400:
 		if guard.too_slow(1.0 / 40.0, 22.0, &"tower") and first < 0.0:
