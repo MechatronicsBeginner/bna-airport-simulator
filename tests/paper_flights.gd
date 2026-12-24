@@ -3,12 +3,15 @@ extends FlightModule
 ## Flights on paper, for tests of the airport: when somebody lands and takes off, without the physics in between.
 
 const NEXT: StringName = &"paper.next"
-const APPROACH_SPEED: float = 73.0
-const FLOAT_TIME: float = 7.0
-const ROLL_LEAST: float = 26.0
-const ROLL_MOST: float = 42.0
-const CLIMB_LEAST: float = 36.0
-const CLIMB_MOST: float = 50.0
+## Times as tools/ops/measure_flights.gd finds them: seconds for each metre of the approach, and for that and each m/s of headwind, then from
+## the threshold to the touchdown and on to the exit, and from the clearance until airborne.
+const APPROACH: float = 180.0 / 15000.0
+const APPROACH_WIND: float = 3.2 / 15000.0
+const FLOAT_TIME: float = 6.0
+const ROLL_LEAST: float = 48.0
+const ROLL_MOST: float = 61.0
+const CLIMB_LEAST: float = 39.0
+const CLIMB_MOST: float = 52.0
 const LEAVES: float = 95.0
 ## How well the crew knows at touchdown when it will be at the exit, in seconds.
 const GUESS: float = 4.0
@@ -52,7 +55,8 @@ func handle(sim: Sim, event: SimEvent) -> void:
 	match event.kind:
 		LAND:
 			paper = event.data.duplicate()
-			var flies: float = float(paper["distance"]) / APPROACH_SPEED * chance.randf_range(0.95, 1.05)
+			var wind: float = weather.headwind(runways[paper["runway"]].heading)
+			var flies: float = float(paper["distance"]) * (APPROACH + APPROACH_WIND * wind) * chance.randf_range(0.95, 1.05)
 			paper["lands"] = sim.now + int(flies * 1000.0)
 			_papers[number] = paper
 			_then(sim, number, TOUCHED_DOWN, flies + FLOAT_TIME)

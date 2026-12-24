@@ -1,10 +1,15 @@
 class_name PictureRun
 extends Node
-## Takes pictures of a landing without a player, then ends the program.
+## Takes pictures of the game without a player, then ends the program.
 ##
-## Arguments after --: cam=chase at=SECONDS out=FILE, as often as wanted. The seconds count from the start of the landing.
+## Arguments after --: cam=chase at=SECONDS out=FILE, as often as wanted. The seconds count from the first approach.
+## who= names what the followed aircraft does: approach, rollout, taxi_in, parked, taxi_out, waiting, line_up or takeoff. The clock runs on
+## until somebody does. It also takes a gate or the number of a flight. for=SECONDS waits until it has done so for that long.
 ## A camera also takes zoom=, turn= and drag=X,Y as one wish before the picture. replay=SECONDS shows the replay at this many
 ## seconds after the touchdown.
+
+## Seconds of game time after which nobody is looked for any more.
+const LONGEST_SEARCH: float = 5400.0
 
 var _game: Game
 
@@ -23,7 +28,7 @@ func _ready() -> void:
 		shot[key] = argument.substr(key.length() + 1)
 		if key == "out":
 			await _take(shot, began)
-			for once: String in ["zoom", "turn", "drag"]:
+			for once: String in ["zoom", "turn", "drag", "who", "for", "replay"]:
 				shot.erase(once)
 	# Godot 4.8 hangs for ever if it quits while shaders still compile in the background
 	OS.kill(OS.get_process_id())
@@ -33,6 +38,8 @@ func _take(shot: Dictionary[String, String], began: int) -> void:
 	var clock: PlayClock = _game.clock
 	var wait: float = float(shot["at"]) - SimTime.to_seconds(_game.sim.now - began)
 	clock.jump(maxf(wait, 0.0))
+	if shot.has("who"):
+		_find(shot["who"], float(shot.get("for", "0")))
 	if shot.has("replay"):
 		_game.start_replay()
 		_game.replay.seek(_game.replay.moment + (Replay.LEAD + float(shot["replay"])) * 1000.0)
@@ -52,5 +59,23 @@ func _take(shot: Dictionary[String, String], began: int) -> void:
 	var file: String = shot["out"]
 	DirAccess.make_dir_recursive_absolute(file.get_base_dir())
 	get_viewport().get_texture().get_image().save_jpg(file, 0.92)
-	var state: AircraftState = _game.aircraft.state_of(_game.number)
-	print("%s: %s at %.1f m, camera %s, lens %.1f" % [file, state.phase, state.height, _game.rig.position, _game.rig.fov])
+	var visit: Visit = _game.ops.find(_game.number)
+	print("%s: number %d %s, camera %s, lens %.1f, game time %.0f s" % [file, _game.number,
+		"%s %s at gate %s" % [visit.callsign, Visit.NAMES[visit.phase], visit.gate] if visit != null else "", _game.rig.position, _game.rig.fov,
+		SimTime.to_seconds(_game.sim.now)])
+
+
+## Lets the airport run until somebody does what is wanted, and follows them.
+func _find(who: String, already: float) -> void:
+	var searched: float = 0.0
+	while searched < LONGEST_SEARCH:
+		for visit: Visit in _game.ops.visits:
+			var does: bool = visit.phase < Visit.NAMES.size() and Visit.Phase.keys()[visit.phase] == who.to_upper()
+			if (does and SimTime.to_seconds(_game.sim.now - visit.since) >= already) or visit.gate == who and visit.phase == Visit.Phase.PARKED \
+					or str(visit.number) == who:
+				_game.show_now(0.0, 0.0)
+				_game.follow(visit.number)
+				return
+		_game.clock.jump(1.0)
+		searched += 1.0
+	print("nobody found for who=%s" % who)

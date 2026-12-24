@@ -214,6 +214,9 @@ func _check_flight(data: Dictionary) -> String:
 	var mass: float = data.get("mass", type.mass_landing)
 	if mass < type.mass_empty or mass > type.mass_max_takeoff:
 		return "This aircraft weighs between %.0f and %.0f kg." % [type.mass_empty, type.mass_max_takeoff]
+	# a tower keeps the runway clear by itself, and lets an approach begin while others still use it
+	if news_to != &"":
+		return ""
 	var runway: RunwayFrame = runways[data["runway"]]
 	for each: Aircraft in aircraft:
 		var place: float = runway.along(each.airframe.east, each.airframe.north)

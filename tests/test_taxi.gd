@@ -14,10 +14,10 @@ func test_every_gate_can_be_reached_and_left() -> void:
 	for airline: Airline in ops.airlines:
 		for gate: String in airline.gates:
 			for end: String in ops.runways:
-				var ways_in: Array[OpsModule.Choice] = ops._ways_in(end, gate)
+				var ways_in: Array[OpsModule.Choice] = ops.ways_in(end, gate)
 				check(not ways_in.is_empty() and ops.net.length_of(ways_in[0].way) < LONGEST_IN, "%s can be reached from %s" % [gate, end])
 				for place: int in int(ops.rules.most_waiting):
-					var ways_out: Array[OpsModule.Choice] = ops._ways_out(gate, end, place)
+					var ways_out: Array[OpsModule.Choice] = ops.ways_out(gate, end, place)
 					check(not ways_out.is_empty() and ops.net.length_of(ways_out[0].way) < LONGEST_OUT,
 							"%s can be left for place %d at %s" % [gate, place, end])
 
@@ -44,5 +44,5 @@ func test_the_places_in_a_line_are_free_of_each_other() -> void:
 
 
 func _path_to(gate: String, end: String, place: int) -> TaxiPath:
-	var choice: OpsModule.Choice = ops._ways_out(gate, end, place)[0]
+	var choice: OpsModule.Choice = ops.ways_out(gate, end, place)[0]
 	return TaxiPath.leaving(ops.net, ops.rules, gate, choice.side, choice.way, ops.net.queues[end].headings[place])

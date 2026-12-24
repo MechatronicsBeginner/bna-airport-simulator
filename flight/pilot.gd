@@ -13,7 +13,7 @@ const PHASE_NAMES: PackedStringArray = ["approach", "flare", "rollout", "stopped
 const STATE: PackedStringArray = [
 	"phase", "landing_flaps", "takeoff_flaps", "target_speed", "time_in_phase", "exit_place", "exit_speed",
 	"_speed", "_drag", "_path_trim", "_across_trim", "_speed_trim", "_pitch_wanted", "_flare_time", "_flare_fan", "_wobble",
-	"_time_to_wobble", "_autobrake", "_nose_down", "_airborne", "_heading_wanted", "_unstable", "went_around",
+	"_time_to_wobble", "_slowest", "_autobrake", "_nose_down", "_airborne", "_heading_wanted", "_unstable", "went_around",
 	"exits", "exit_speeds", "exit_index", "leaves_at_exit",
 ]
 const HABITS: PackedStringArray = [
@@ -33,6 +33,12 @@ const AUTOBRAKES: PackedFloat64Array = [1.22, 1.52, 2.19, 4.27]
 const PEDALS_BELOW: float = 65.0 * KNOT
 const REVERSE_UNTIL: float = 60.0 * KNOT
 const STOW_BELOW: float = 30.0 * KNOT
+## With an exit still far away the crew lets the aircraft roll and brakes late, to leave the runway soon: no brakes while less than the first
+## number would do, all that is needed from the second on, m/s².
+const LATE_BRAKING: Vector2 = Vector2(0.5, 0.8)
+## Below this speed a little power keeps it rolling to such an exit, and the most power that takes.
+const ROLL_LEAST: float = 30.0 * KNOT
+const ROLL_FAN: float = 0.5
 ## Below this the approach must be steady, or the crew goes around. Airlines use 500 ft in clear weather.
 const STEADY_BELOW: float = 500.0 * FEET
 ## The ground proximity warning calls "sink rate" below this height for the rate: 572 ft less than 0.6035 ft
@@ -86,6 +92,8 @@ var full_reverse: float = 1.0
 var takeoff_fan: float = 0.92
 var rotation_rate: float = 2.5 * PI / 180.0
 
+## True airspeed below which the crew gives the approach up. What is added for wind and gusts is there to be used.
+var _slowest: float = 0.0
 var _speed: float = 0.0
 var _drag: float = 0.0
 var _path_trim: float = 0.0
@@ -223,6 +231,10 @@ func begin_takeoff(air: Air, along: float, ground: GroundMap) -> void:
 	airframe.want_fan = type.fan_idle_ground
 	airframe.want_brake = type.brake_force_max
 	airframe.brake = type.brake_force_max
+	air.pass_over(airframe.height, airframe.above_ground, 0.0, type.span, 0.0)
+	var plan: TakeoffPlan = TakeoffPlan.new(type, air, takeoff_flaps, air.weather.headwind(runway.heading), runway.length - wheels_along())
+	airframe.set_mass(plan.heaviest(airframe.mass))
+	takeoff_fan = plan.fan_for(airframe.mass, takeoff_fan)
 	airframe.refresh(air)
 	# Set close to the climb speed, so the aircraft holds it nearly hands off.
 	var angle: float = airframe.angle_for_lift(airframe.mass * GRAVITY, AircraftType.SEA_LEVEL_DENSITY, climb_speed(), 0.0)
@@ -233,9 +245,8 @@ func begin_takeoff(air: Air, along: float, ground: GroundMap) -> void:
 		airframe.legs[index].strut = type.parked_leg(index == 2)[0]
 
 
-## Rotation speed on the airspeed indicator.
 func rotation_speed() -> float:
-	return 1.13 * airframe.type.stall_speed(airframe.mass, takeoff_flaps) - 4.0 * KNOT
+	return TakeoffPlan.rotation_speed(airframe.type, airframe.mass, takeoff_flaps)
 
 
 func climb_speed() -> float:
@@ -330,7 +341,9 @@ func _configure(before_threshold: float) -> void:
 func _approach_speed(air: Air, before_threshold: float) -> float:
 	var weather: Weather = air.weather
 	var for_wind: float = 0.5 * maxf(weather.headwind(runway.heading), 0.0) + maxf(weather.wind_gust - weather.wind_speed, 0.0)
-	var indicated: float = airframe.type.reference_speed(airframe.mass, landing_flaps) + clampf(for_wind, 5.0 * KNOT, 15.0 * KNOT)
+	var reference: float = airframe.type.reference_speed(airframe.mass, landing_flaps)
+	_slowest = (reference - 5.0 * KNOT) * sqrt(AircraftType.SEA_LEVEL_DENSITY / air.density)
+	var indicated: float = reference + clampf(for_wind, 5.0 * KNOT, 15.0 * KNOT)
 	if before_threshold > 7500.0:
 		# Still slowing down: faster with fewer flaps, down to the final speed four miles out.
 		indicated += clampf((before_threshold - 7500.0) / 250.0, 0.0, 30.0) * KNOT
@@ -375,7 +388,7 @@ func _watch(wheels: float, too_high: float, dt: float) -> void:
 	# this warning listens to the radio altimeter, which sees the ground below
 	if airframe.velocity_down > (airframe.main_wheel_height() + WARNING_OFFSET) / WARNING_SLOPE:
 		problem = "sinking too fast"
-	elif airframe.airspeed < target_speed - 10.0 * KNOT:
+	elif airframe.airspeed < _slowest:
 		problem = "too slow"
 	elif wheels < LOW and airframe.airspeed > target_speed + 20.0 * KNOT:
 		problem = "too fast"
@@ -472,6 +485,8 @@ func _roll_out(dt: float) -> void:
 		airframe.want_reverser = 1.0
 	elif speed < STOW_BELOW:
 		airframe.want_reverser = 0.0
+	if speed < REVERSE_UNTIL and _braking_now(along, speed) < LATE_BRAKING.x:
+		airframe.want_reverser = 0.0
 	var reversing: bool = full_reverse > 0.5 and airframe.reverser > 0.95 and speed > REVERSE_UNTIL
 	airframe.want_fan = type.reverse_fan if reversing else (type.fan_idle_air if time_in_phase < 4.0 else type.fan_idle_ground)
 
@@ -485,10 +500,15 @@ func _roll_out(dt: float) -> void:
 		slowing = _autobrake
 		if speed < PEDALS_BELOW:
 			slowing = clampf(_braking_now(along, speed), 0.0, 3.0)
+			slowing *= smoothstep(LATE_BRAKING.x, LATE_BRAKING.y, slowing)
 	if phase == Phase.STOPPED:
 		slowing = 1.5
-	var free: float = airframe.drag - _thrust_now(speed) + 0.015 * airframe.mass * GRAVITY
+	var held_back: float = airframe.drag + 0.015 * airframe.mass * GRAVITY
+	var free: float = held_back - _thrust_now(speed)
 	airframe.want_brake = clampf(airframe.mass * slowing - free, 0.0, type.brake_force_max) if slowing > 0.0 else 0.0
+	if phase == Phase.ROLLOUT and speed < ROLL_LEAST and slowing <= 0.0 and airframe.reverser < 0.05:
+		var share: float = held_back / (2.0 * type.thrust_max * 0.85)
+		airframe.want_fan = clampf(pow(share, 1.0 / type.thrust_exponent), type.fan_idle_ground, ROLL_FAN)
 	if speed < 0.5 and phase == Phase.ROLLOUT:
 		_enter(Phase.STOPPED)
 

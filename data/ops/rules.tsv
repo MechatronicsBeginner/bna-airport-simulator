@@ -20,18 +20,19 @@ hold_at_least_every	200	m	Design: as above, where nothing crosses
 wait_most	600	s	Design: the longest wait that is planned ahead
 stop_cost	25	s	Design: a stop on the way counts as much as this much waiting at the gate
 approach_distance	15000	m	Design: an approach is flown by the full physics from here on, 8 nautical miles
-approach_time	205	s	Measured in the simulation: from there to the threshold
+approach_time	180	s	Measured with tools/ops/measure_flights.gd: from there to the threshold in calm air
+approach_wind	3.2	s/(m/s)	Measured likewise: how much longer it takes for each metre a second of headwind
 first_distance	4500	m	Design: the first arrival of a new game begins here, so that something happens within a minute
 landing_gap	95	s	FAA order 7110.65: 3 nautical miles behind another airliner, about 75 s, and time to leave the runway
 landing_gap_mixed	150	s	Design: as above, with room for one takeoff in between
 takeoff_gap	60	s	FAA order 7110.65: 6000 ft and airborne at the least; about a minute in practice
 line_up_before	110	s	Design: an aircraft enters the runway only when the next arrival is this far from the threshold
 takeoff_before	52	s	Design: and begins to roll only when it is still this far
-takeoff_roll	45	s	Measured in the flight tests: from the beginning of the takeoff until the wheels leave the ground
+takeoff_roll	50	s	Measured with tools/ops/measure_flights.gd: from the clearance until the wheels have left the ground, 39 to 50 s
 decision_time	14	s	Design: an arrival goes around when the runway will not be free and it is this far from the threshold, about half a mile
 again_after	480	s	Estimate: from a go-around back to the final approach
 exit_from	2000	m	Measured in the simulation: with ordinary braking a 737-800 can leave the runway from here on
-roll_time	42	s	Measured in the simulation: from the threshold to the exit
+roll_time	60	s	Measured with tools/ops/measure_flights.gd: from the threshold to the exit, 54 to 67 s
 unsure	20	s	Design: extra time that an arrival keeps free around it, because nobody knows to the second when it leaves the runway
 gate_time_least	38	min	Southwest plans 737 turnarounds of 35 to 50 minutes
 gate_time_most	60	min	As above, and an hour for the other airlines

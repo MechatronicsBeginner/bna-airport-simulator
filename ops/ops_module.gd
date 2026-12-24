@@ -340,7 +340,7 @@ static func _is_south(end: String) -> bool:
 
 
 ## All ways from the first good exit of a runway to a gate.
-func _ways_in(end: String, gate: String) -> Array[Choice]:
+func ways_in(end: String, gate: String) -> Array[Choice]:
 	var key: String = "in %s %s" % [end, gate]
 	if _ways.has(key):
 		return _ways[key]
@@ -359,7 +359,7 @@ func _ways_in(end: String, gate: String) -> Array[Choice]:
 
 
 ## All ways from a gate to a place in the line of a runway.
-func _ways_out(gate: String, end: String, place: int) -> Array[Choice]:
+func ways_out(gate: String, end: String, place: int) -> Array[Choice]:
 	var key: String = "out %s %s %d" % [gate, end, place]
 	if _ways.has(key):
 		return _ways[key]
@@ -405,13 +405,14 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 				visit.gate = gates[0]
 				visit.changes += 1
 	var stand: TaxiNet.Stand = net.stands[visit.gate]
-	var lands: int = sim.now + int(rules.approach_time * visit.distance / rules.approach_distance * SECOND)
+	var wind: float = _flights.weather.headwind(_flights.runways[FLOWS[flow][0]].heading)
+	var lands: int = sim.now + int((rules.approach_time + rules.approach_wind * wind) * visit.distance / rules.approach_distance * SECOND)
 	var choices: Array[Choice] = []
 	for end: String in FLOWS[flow]:
 		var use: RunwayUse = runways[end]
 		var gap: float = rules.landing_gap if use.queue.is_empty() else rules.landing_gap_mixed
 		if _last_arrival(use, sim.now) + int(gap * SECOND) <= lands:
-			choices.append_array(_ways_in(end, visit.gate))
+			choices.append_array(ways_in(end, visit.gate))
 	var choice: Choice = _next_choice(sim, visit, choices)
 	if choice == null:
 		return
@@ -480,7 +481,7 @@ func _try_departure(sim: Sim, visit: Visit) -> void:
 	for end: String in FLOWS[flow]:
 		var place: int = runways[end].queue.size()
 		if place < int(rules.most_waiting):
-			choices.append_array(_ways_out(visit.gate, end, place))
+			choices.append_array(ways_out(visit.gate, end, place))
 	var choice: Choice = _next_choice(sim, visit, choices)
 	if choice == null:
 		return
@@ -577,9 +578,9 @@ func find_all_ways() -> void:
 	for airline: Airline in airlines:
 		for gate: String in airline.gates:
 			for end: String in runways:
-				_ways_in(end, gate)
+				ways_in(end, gate)
 				for place: int in int(rules.most_waiting):
-					_ways_out(gate, end, place)
+					ways_out(gate, end, place)
 
 
 # Working out a path takes a while, so the last ones are kept

@@ -4,7 +4,7 @@ extends RefCounted
 ## Here everything is in metres and seconds.
 
 const FILE: String = "res://data/ops/rules.tsv"
-const UNITS: Dictionary[String, float] = {"m": 1.0, "s": 1.0, "min": 60.0, "m/s": 1.0, "m/s2": 1.0, "kt": 1852.0 / 3600.0, "1": 1.0}
+const UNITS: Dictionary[String, float] = {"m": 1.0, "s": 1.0, "s/(m/s)": 1.0, "min": 60.0, "m/s": 1.0, "m/s2": 1.0, "kt": 1852.0 / 3600.0, "1": 1.0}
 
 var taxi_speed: float = NAN
 var lane_speed: float = NAN
@@ -31,6 +31,7 @@ var stop_cost: float = NAN
 
 var approach_distance: float = NAN
 var approach_time: float = NAN
+var approach_wind: float = NAN
 var first_distance: float = NAN
 ## Seconds between two arrivals at the threshold, without and with a takeoff in between.
 var landing_gap: float = NAN
