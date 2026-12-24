@@ -42,6 +42,7 @@ def wheels(m):
     for s in (-1, 1):
         for y in (FRONT_AXLE, BACK_AXLE):
             wheel(m, (s * 0.915, y, TYRE), TYRE, 0.24, 0.54, s, (0.78, 0.79, 0.78), nuts=6, holes=4 if y == BACK_AXLE else 0)
+            wheel_back(m, (s * 0.915, y, TYRE), TYRE, 0.24, 0.54, s)
             m.add(turned([(0, 0.05), (0.09, 0.05, 0.015), (0.11, -0.03)], 14), "steel", STEEL, at(s * 0.77, y, TYRE, (0, -90 * s, 0)), density=0.4)
     for y in (FRONT_AXLE, BACK_AXLE):
         m.pipe("steel", STEEL, [(-0.80, y, TYRE), (0.80, y, TYRE)], 0.045, 10)

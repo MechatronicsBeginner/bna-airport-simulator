@@ -56,6 +56,7 @@ def running_gear(m):
     for y in (AXLE, -AXLE):
         for s in (-1, 1):
             wheel(m, (s * 0.655, y, WHEEL), WHEEL, 0.11, 0.55, s, (0.62, 0.63, 0.63), nuts=4, grooves=0, sides=24)
+            wheel_back(m, (s * 0.655, y, WHEEL), WHEEL, 0.11, 0.55, s)
             m.add(turned([(0, 0.03), (0.034, 0.03, 0.008), (0.04, 0)], 12), "zinc", ZINC, at(s * 0.70, y, WHEEL, (0, 90 * s, 0)), density=0.4)
             m.box("coat", DARK, s * 0.55, s * 0.595, y - 0.06, y + 0.06, WHEEL - 0.035, WHEEL + 0.07, 0.008)
         m.box("coat", DARK, -0.59, 0.59, y - 0.035, y + 0.035, WHEEL + 0.015, WHEEL + 0.075, 0.008, 2)
