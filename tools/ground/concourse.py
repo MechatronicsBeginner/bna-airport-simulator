@@ -1,13 +1,26 @@
-"""Splits the outside walls of concourses A, B and C into finished pieces from the workshop (tools/workshop/models/concourse.py).
+"""Splits the outside walls of concourses B and C into finished pieces from the workshop (tools/workshop/models/concourse.py).
 
 The laser scan shows bays of 30 feet, a roof 28 feet above the ramp, and closed blocks as wide as a house where the jet bridges dock. An
 aerial photo shows which bays have windows, on both sides of concourse B and on one wall of C. The other walls follow the same pattern.
-Used by build_buildings.py, which writes the rows into assets/buildings/walls.tsv.
+Used by build_buildings.py, which writes the rows into assets/buildings/walls.tsv. Concourse D has its upper floor from tools/terminal and
+only the ramp level in such pieces.
 """
 import numpy as np
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point, Polygon, box
+from shapely.ops import unary_union
 
 from solid import polygons
+
+# the middle of the map's outline of the terminal is drawn by tools/terminal, what lies outside of it are the concourses
+HALL = Polygon([(690, 838), (722, 900), (745, 945), (790, 955), (835, 925), (900, 760), (915, 660), (880, 615),
+                (800, 610), (770, 662), (728, 800)])
+# the chart's west wall between concourses B and C lies further out than the map's outline
+WEST_HALL = Polygon([(681, 855), (745, 646), (772, 662), (750, 760), (728, 858), (705, 868)])
+HALL_ROOF = unary_union([HALL, WEST_HALL])
+# the gates T1 to T6 along that west wall have walls like the concourses, up to the height of theirs
+WEST_GATES = Polygon([(682.5, 856.3), (748.0, 645.0), (757.5, 648.0), (692.0, 859.3)])
+# closed in autumn 2025 and taken down since; the new one opens in 2028
+CONCOURSE_A = box(745, 900, 910, 1260)
 
 BAY, SHORT = 9.144, 3.048
 ROOF, TOP, UPPER_FLOOR = 8.65, 9.30, 4.10
@@ -17,6 +30,8 @@ RISE_OF_C = 0.55
 BLOCK, SIDE, CORNER = 20.0, 8.0, 5.2
 LEAST_END = 1.2
 PAINT = (0.90, 0.89, 0.865)
+# concourse D: the ramp level's zero, and the floor of its lounges above that, where the jet bridges dock
+D_FLOOR, D_DECK = -12.69, 4.4
 # where the first corner of a wall is, the start of its first whole bay, and which bays have windows (W) or closed panels (P)
 SEEN = [
     ((699.7, 876.2), 0.0, "WWWWW"), ((643.6, 900.1), 1.77, "PPPWW"), ((585.3, 925.5), 4.11, "PPWW"),
@@ -32,6 +47,18 @@ SKYLIGHTS = [((566.7, 919.2), (0.92, -0.39)), ((583.6, 911.9), (0.92, -0.39)), (
 DOMES = [((702.0, 544.0), 3.0), ((713.0, 465.0), 3.0), ((682.0, 501.0), 4.6)]
 MEMBRANE = (0.27, 0.325, 0.33)
 UNDER = ("bay_doors", "bay_store", "bay_hall", "bay_doors", "bay_plant", "bay_store", "bay_doors", "bay_hall")
+
+
+def pieces(outline):
+    """The concourses in the map's outline of the terminal, without the one that was taken down, and the gates along the west wall."""
+    found = polygons(unary_union([outline.buffer(0), WEST_HALL]).difference(HALL_ROOF))
+    found = [p for p in found if p.area > 60 and not CONCOURSE_A.contains(p.centroid)]
+    return [*found, max(polygons(WEST_GATES.difference(unary_union(found))), key=lambda p: p.area)]
+
+
+def inside(shape):
+    """What hides the walls of one of these pieces: the rest of the terminal."""
+    return unary_union([HALL_ROOF, WEST_GATES]).difference(shape.buffer(0.01))
 
 
 def corners(shape):
@@ -132,6 +159,33 @@ def dress(shape, floor, rise, hidden, ground, rng):
             put("wall_window" if bay == "W" else "wall_panel", at, way, middle, BAY, BAY, floor + rise)
             put(UNDER[(turn + k) % len(UNDER)], at, way, middle, BAY, BAY, ground(at + way * middle + out * 0.5))
     return rows
+
+
+def is_newest(shape):
+    """Concourse D begins south-east of the hall."""
+    return shape.centroid.x > 880 and shape.centroid.y < 700
+
+
+def ramp_level(shape, hidden, towards_ramp, ground, rng):
+    """The ramp level of concourse D: rows for walls.tsv, and the stretches with a plain wall instead, each as its two ends."""
+    rows, plain = [], []
+    for at, way, length, _, _ in walls(shape, hidden):
+        out = np.array([way[1], -way[0]])
+        count = int((length - 2 * LEAST_END) // BAY) if towards_ramp(at + way * length / 2, out) else 0
+        if count < 2:
+            plain.append((at, at + way * length))
+            continue
+        begin = (length - count * BAY) / 2
+        turn = int(rng.integers(len(UNDER)))
+        parts = [("bay_last", 0.0, begin), ("bay_first", length - begin, length)]
+        parts += [(UNDER[(turn + k) % len(UNDER)], begin + k * BAY, begin + (k + 1) * BAY) for k in range(count)]
+        for piece, start, end in parts:
+            spot = at + way * (start + end) / 2
+            tone = rng.uniform(0.965, 1.0)
+            own = BAY if end - start > SHORT * 2 else SHORT
+            heading = np.degrees(np.arctan2(way[1], -way[0])) % 360
+            rows.append((piece, *spot, ground(spot + out * 0.5), heading, (end - start) / own, *(c * tone for c in PAINT), rng.uniform(0.25, 0.5)))
+    return rows, plain
 
 
 def shell(shape, rows):

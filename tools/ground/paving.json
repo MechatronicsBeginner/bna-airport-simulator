@@ -35,6 +35,10 @@
 "ponds": [
  {"name": "lined pond", "points": [[61,801],[72,802],[80,797],[82,785],[80,772],[92,755],[106,738],[112,725],[110,719],[102,720],[88,728],[72,745],[57,763],[54,776],[57,790]]}
 ],
+"built_note": "Paved since the photo was taken and missing on the chart too, which draws the longer concourse D only roughly. An assumption.",
+"built": [
+ {"name": "stands D7 to D11 with the service road around the round end", "kind": "concrete", "points": [[1088,462],[1060,405],[1040,375],[1010,330],[985,306],[927,233],[945,199],[1047,168],[1056,183],[1080,190],[1098,208],[1111,232],[1112,252],[1104,273],[1131,349],[1133,398],[1124,456],[1106,470]]}
+],
 "unpaved_note": "Looks like pavement in the photo, but is something else.",
 "unpaved": [
  {"name": "jet blast deflector above I-40", "points": [[-1662,1925],[-1640,1915],[-1598,1960],[-1610,1975]]},

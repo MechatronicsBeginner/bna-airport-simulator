@@ -1,7 +1,7 @@
-"""Builds the tunnel that takes Murfreesboro Pike under runway 2C/20C and taxiway S.
+"""Builds the tunnel that takes Murfreesboro Pike under runway 2C/20C and taxiway S. tools/terminal/pike_mouth.py builds what frames its mouths.
 
-Measured in the laser scan of 2022: the planes and corners of both head walls, the road, the ground above, the blocks beside
-the eastern mouth. Not measured, because no scan sees inside: the ceiling, the wall between the two halves, the lamps.
+Measured in the laser scan of 2022: the planes and corners of both head walls, the road, the ground above. Measured in two street pictures
+of the eastern mouth (November 2025): the parapet, the clear height and the places of the lamps. The inside is a guess beyond that.
 
 Run after build_height.py: python build_tunnel.py GROUND_FOLDER REPOSITORY
 Writes assets/ground/tunnel.glb, and assets/ground/mouths.json with the places where the drawn ground must open.
@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, __file__.rsplit("/", 2)[0] + "/hangar")
 import meshes  # noqa: E402
-from masonry import ASPHALT, CONCRETE, LAMP, RIBBED, ROOF, STEEL, WHITE, YELLOW, Frame, Survey, block, level, sheet, steps  # noqa: E402
+from masonry import ASPHALT, CONCRETE, LAMP, STEEL, WHITE, YELLOW, Frame, Survey, block, level, sheet, steps  # noqa: E402
 
 POST = 3.0  # metres between fence posts
 
@@ -23,8 +23,9 @@ class Tunnel(Frame):
     FIRST, LAST = -0.55, 307.6  # the faces of the head walls
     HALF = 17.2  # from the middle to a side wall
     KERB, MEDIAN = 15.2, 0.8
-    WALL = 0.45  # half of the wall in the middle
-    CLEAR = 5.6  # ceiling above the crown of the road
+    WALL = 0.43  # half of the wall in the middle
+    CLEAR = 4.9  # ceiling above the crown of the road, falling to the sides by
+    FALL = 0.30
     CROWN = 2.3  # half of the level strip in the middle of the road
     OUTSIDE, WALK = 3.0, 14.0  # how far the floor and the sidewalks go on in front of the mouths
 
@@ -36,8 +37,12 @@ class Tunnel(Frame):
         """A crown in the middle, falling 2.6% to both sides, and 0.6% down to the east."""
         return -11.72 - 0.00574 * np.asarray(s, float) - 0.026 * np.maximum(np.abs(t) - self.CROWN, 0)
 
-    def ceiling(self, s):
-        return self.road(s, 0.0) + self.CLEAR
+    def ceiling(self, s, t=0.0):
+        return self.road(s, 0.0) + self.CLEAR - self.FALL * np.abs(t) / self.HALF
+
+    def parapet(self, face, t):
+        """The upper edge of what stands over a mouth."""
+        return -4.30 - 0.60 * np.asarray(t, float) / self.HALF if face == self.LAST else self.top(face, t) + 0.35
 
     def top(self, s, t):
         """The ground above. The survey blurs the edges over the mouths, so they repeat what lies further in."""
@@ -57,7 +62,7 @@ class Tunnel(Frame):
         return np.exp(-inside / 8.0) * (1 - 0.17) + np.maximum(lamps, 0.17 * np.exp(-inside / 8.0))
 
 
-LAMPS = 9.0  # metres between lamps
+LAMPS = 13.5  # metres between the lamps on the side walls
 
 
 class Lanes:
@@ -126,12 +131,16 @@ def inside(part, x, lanes):
         sheet(part, x, s, side * x.MEDIAN, x.road(s, 0.0) + np.array([[-0.1, 0.13]]), (0, side, 0), CONCRETE)
         up = np.linspace(0, 1, 5)[None]
         for at, looks in ((side * x.HALF, -side), (side * x.WALL, side)):
-            low, high = x.road(along, at) - 0.2, x.ceiling(along)
+            low, high = x.road(along, at) - 0.2, x.ceiling(along, at)
             sheet(part, x, along[:, None], at, low[:, None] * (1 - up) + high[:, None] * up, (0, looks, 0), CONCRETE)
-        sheet(part, x, along[:, None], side * np.linspace(0, x.HALF, 5)[None], x.ceiling(along)[:, None], (0, 0, -1), CONCRETE, 0.8 * x.daylight(along)[:, None])
-        for across in (6.0, 12.0):
-            for s0 in np.arange(x.FIRST + LAMPS / 2, x.LAST, LAMPS):
-                block(part, x, s0 - 0.6, s0 + 0.6, side * across - 0.14, side * across + 0.14, lambda s, t: x.ceiling(s) - 0.14, lambda s, t: x.ceiling(s), LAMP, 1.0)
+        t = side * np.linspace(0, x.HALF, 5)[None]
+        sheet(part, x, along[:, None], t, x.ceiling(along[:, None], t), (0, 0, -1), CONCRETE, 0.8 * x.daylight(along)[:, None])
+        # lamps high on the side walls, and fewer on the wall in the middle
+        for at, apart in ((side * (x.HALF - 0.16), LAMPS), (side * (x.WALL + 0.16), LAMPS * 1.5)):
+            for s0 in np.arange(x.FIRST + 5.0, x.LAST - 2.0, apart):
+                high = x.ceiling(s0, at) - 0.45
+                block(part, x, s0 - 0.24, s0 + 0.24, at - 0.13, at + 0.13, level(high - 0.16), level(high), LAMP, 1.0)
+                block(part, x, s0 - 0.27, s0 + 0.27, at - 0.16, at + 0.16, level(high), level(high + 0.10), STEEL)
     for place, colour, broken in lanes.lines():
         runs = [(a, a + 3.05) for a in np.arange(x.FIRST, x.LAST - 3, 12.19)] if broken else [(floor[0], floor[-1])]
         for a, b in runs:
@@ -140,20 +149,18 @@ def inside(part, x, lanes):
 
 
 def heads(part, x):
-    """Both head walls with their openings, copings and fences."""
-    for face, out, reach in ((x.FIRST, -1, (-17.6, 46.2)), (x.LAST, 1, (-17.6, 17.6))):
+    """The ground and the fences above both mouths, and the walls beside the western one."""
+    for face, out in ((x.FIRST, -1), (x.LAST, 1)):
         t = steps(-x.HALF, x.HALF, 2.0)
-        high = x.top(face, t) + 0.1
-        sheet(part, x, np.full((2, len(t)), face), t[None], np.stack([np.full(len(t), x.ceiling(face)), high]), (out, 0, 0), CONCRETE, 1.0)
-        block(part, x, face - out * 2.0, face + out * 0.01, -x.WALL, x.WALL, lambda s, t: x.road(s, t) - 0.2, lambda s, t: x.ceiling(s), light=1.0)
-        # the coping
-        across = steps(*reach, 3.0)
-        for a, b in zip(across[:-1], across[1:]):
-            block(part, x, face + out * 0.12, face - out * 2.6, a, b, lambda s, t: x.top(s, t) - 0.4, lambda s, t: x.top(s, t) + 0.22, light=1.0)
-        # behind it a strip of ground, because the drawn ground opens there
-        sheet(part, x, face - out * np.array([[2.6], [4.2]]), t[None], x.top(face - out * np.array([[2.6], [4.2]]), t[None]) + 0.05, (0, 0, 1), ASPHALT, 1.6)
-        places = x.place_each(face - out * 0.45, across)
-        fence(part, places, x.top(face, across) + 0.22, 2.3)
+        # a strip of ground, because the drawn ground opens there
+        behind = face - out * np.array([[0.1], [2.0], [4.2]])
+        sheet(part, x, behind, t[None], x.top(behind, t[None]) + 0.05, (0, 0, 1), ASPHALT, 1.6)
+        fence(part, x.place_each(face + out * 0.12, t), x.parapet(face, t) + 0.15, 1.45)
+    # the coping of the western wall over the slope to the south
+    across = steps(x.HALF, 46.2, 3.0)
+    for a, b in zip(across[:-1], across[1:]):
+        block(part, x, x.FIRST - 0.12, x.FIRST + 2.6, a, b, lambda s, t: x.top(s, t) - 0.4, lambda s, t: x.top(s, t) + 0.22, light=1.0)
+    fence(part, x.place_each(x.FIRST + 0.45, across), x.top(x.FIRST, across) + 0.22, 2.3)
     # the western wall goes on over the slope to the south
     t = steps(x.HALF, 46.0, 2.0)
     sheet(part, x, np.full((2, len(t)), x.FIRST), t[None], np.stack([np.minimum(x.before(-4.0, t), x.top(0.0, t)) - 1.2, x.top(0.0, t) + 0.1]), (-1, 0, 0), CONCRETE, 1.0)
@@ -165,16 +172,6 @@ def heads(part, x):
     sheet(part, x, np.array([[-4.0], [x.FIRST]]), -x.HALF, np.array([[-12.6, -4.5]]), (0, 1, 0), CONCRETE, 1.0)
 
 
-def corner_blocks(part, x):
-    """Flat-roofed blocks on both sides of the eastern mouth, 9 m tall."""
-    for s1, t0, t1, door in ((322.7, -26.8, -17.2, -17.2), (321.8, 17.2, 25.8, 17.2)):
-        block(part, x, x.LAST - 0.3, s1, t0, t1, level(-14.4), level(-4.67), CONCRETE, 1.0)
-        block(part, x, x.LAST - 0.1, s1 - 0.25, t0 + 0.25, t1 - 0.25, level(-5.0), level(-4.62), ROOF, 1.0)
-        looks = -np.sign(door)
-        s = np.array([[312.0], [314.4]])
-        sheet(part, x, s, door + looks * 0.03, np.array([[-13.45, -10.9]]), (0, looks, 0), RIBBED, s)
-
-
 def main():
     ground, repository = sys.argv[1], sys.argv[2]
     x = Tunnel(Survey(ground))
@@ -182,7 +179,6 @@ def main():
     part = meshes.Part("murfreesboro_pike", (-middle[1], 0, -middle[0]))
     inside(part, x, Lanes())
     heads(part, x)
-    corner_blocks(part, x)
     # a low wall holds the slope over the cutting's north side
     s = steps(352.0, 436.0, 6.0)
     wall(part, x.place_each(s, np.full(len(s), -25.3)), x.before(s, -23.0) - 0.6, x.before(s, -27.5) + 0.15, 0.35)

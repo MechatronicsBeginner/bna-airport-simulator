@@ -24,7 +24,9 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 sys.path.append(__file__.rsplit("/", 1)[0])
+sys.path.append(__file__.rsplit("/", 2)[0] + "/terminal")
 import concourse as pier  # noqa: E402
+import concourse_d  # noqa: E402
 from scan import Scan  # noqa: E402
 from solid import (BRICK, CONCOURSE, CURTAIN, GARAGE, GLASS, HOUSE, METAL_WALL, NODES, OFFICE, PAINTED, PLAIN, RUBBER,  # noqa: E402
                    cuboid, flat, node, parapet, polygons, rectangle, rings, tube, unit, wall, walls_of, write_glb)
@@ -33,31 +35,22 @@ Image.MAX_IMAGE_PIXELS = None
 GROUND, REPO, SCAN = sys.argv[1], sys.argv[2], Scan(sys.argv[3])
 RADIUS = 3000.0
 TERMINAL_AREA = (450.0, 150.0, 1150.0, 1300.0)  # east from, north from, east to, north to
-# the middle of b3104 is the tall check-in hall, the rest of it are the two-storey concourses
-HALL = Polygon([(690, 838), (722, 900), (745, 945), (790, 955), (835, 925), (900, 760), (915, 660), (880, 615),
-                (800, 610), (770, 662), (728, 800)])
-# the chart's west wall between concourses B and C lies further out than the map's outline
-WEST_HALL = Polygon([(681, 855), (745, 646), (772, 662), (750, 760), (728, 858), (705, 868)])
-HALL_ROOF = unary_union([HALL, WEST_HALL])
-CONCOURSE_D = box(890, 480, 1060, 680)  # newer than the others, with another kind of wall
 WALL_ROWS = []
-CONCOURSE_IDS = ("b3104", "b1025")
+CONCOURSE_IDS = ("b3104", "b1025", "b3367")
 TOWER_AT, TOWER_FLOOR = (265.55, -889.65), -8.96
 # buildings on the chart that the map lacks: middle (east, north), area on the chart in square metres, height (from the scan
-# where it saw them, else by kind: the last seven are newer than the scan)
-CHART_BUILDINGS = [((1056, 287), 5212, 8.5), ((70, -699), 461, 3.5), ((1027, 796), 372, 17.0), ((-576, 2204), 373, 7.0),
+# where it saw them, else by kind: the last seven are newer than the scan). The chart's rough bar at (1056, 287) is the longer concourse D.
+CHART_BUILDINGS = [((70, -699), 461, 3.5), ((1027, 796), 372, 17.0), ((-576, 2204), 373, 7.0),
                    ((567, -552), 2963, 11.0), ((2014, 1849), 7128, 11.0), ((-1173, -727), 4438, 11.0), ((-1096, -608), 3186, 11.0),
                    ((-558, 1404), 600, 8.0), ((-628, 1404), 600, 8.0), ((-593, 1342), 600, 8.0)]
 # new since the photo was taken, so the photo says nothing about their roofs
-NEW_SINCE_PHOTO = {"b1025": (0.30, 0.31, 0.32), "hall": (0.72, 0.73, 0.72), "b4637": (0.66, 0.67, 0.68)}
-GARAGES = ("b3695", "b5143", "b3124")
-TOWERS = ("b4391",)
-HOTEL_PARTS = ("b1671",)  # the block beside the hotel tower
-# still building sites with cranes when the scan flew, so the map's height is the better one
-UNFINISHED_IN_SCAN = ("b4391", "b1671", "b4637")
+NEW_SINCE_PHOTO = {"b1025": (0.30, 0.31, 0.32), "b3367": (0.78, 0.78, 0.77)}
 TANKS = ("b0732", "b1393", "b3729", "b4825", "b4881", "b5002")  # the fuel farm beside Donelson Pike
 DOMES = ("b2020",)
 TUNNEL_BLOCKS = ("b2961", "b6064")  # beside the mouth of Murfreesboro Pike's tunnel, drawn by build_tunnel.py
+# drawn by tools/terminal: the north check-in hall, the curbs with their canopies, the hotel, the garages and the end of concourse D
+TERMINAL = ("b2448", "b4637", "b0521", "b2167", "b4391", "b1671", "b3124", "b5143", "b3695", "b3367")
+INSIDE_CONCOURSE_D = ("b0216", "b4997")  # on the map, but the concourse stands there since 2020
 
 
 start = time.time()
@@ -370,7 +363,7 @@ def raised(here, shape, floor, foot, top, number, roof, photo_share):
 
 
 def built_of_bays(shape):
-    return HALL_ROOF.buffer(80).intersects(shape) and not CONCOURSE_D.contains(Point(shape.centroid))
+    return pier.HALL_ROOF.buffer(80).intersects(shape) and not pier.is_newest(shape)
 
 
 def rise_of(shape):
@@ -381,7 +374,7 @@ def rise_of(shape):
 def bays(here, shape, number, floor, foot, roof, photo_share, rng):
     """Concourses A, B and C: walls of finished pieces, a flat roof behind their parapet, and a dark core under the upper floor."""
     top = floor + rise_of(shape) + pier.ROOF
-    rows = pier.dress(shape, floor, rise_of(shape), HALL_ROOF, lambda p: float(ground(p)[0]), rng)
+    rows = pier.dress(shape, floor, rise_of(shape), pier.inside(shape), lambda p: float(ground(p)[0]), rng)
     WALL_ROWS.extend(rows)
     flat(here["roof"], shape.buffer(-0.28, join_style="mitre"), top, (0.25, number), pier.MEMBRANE)
     for part in pier.shell(shape, rows):
@@ -465,79 +458,6 @@ def dense(ring, step=3.0):
     return np.array(out)
 
 
-def wave_sheet(mesh, shape, way, height, uv2, color, down=False):
-    """A roof surface whose height changes along `way`, cut into narrow slices so that it bends smoothly."""
-    side = np.array([-way[1], way[0]])
-    centre = np.array(shape.centroid.coords[0])
-    along = (np.array([p for g in polygons(shape) for p in g.exterior.coords]) - centre) @ way
-    for s in np.arange(np.floor(along.min() / 3) * 3, along.max(), 3.0):
-        strip = Polygon([centre + way * s - side * 400, centre + way * (s + 3) - side * 400,
-                         centre + way * (s + 3) + side * 400, centre + way * s + side * 400])
-        for part in polygons(shape.intersection(strip)):
-            rs = rings(part)
-            corners = np.vstack(rs)
-            ends = np.cumsum([len(r) for r in rs]).astype(np.uint32)
-            faces = mapbox_earcut.triangulate_float64(corners, ends).reshape(-1, 3)
-            normals = []
-            for p in corners:
-                slope = (height(p + way * 0.5) - height(p - way * 0.5))
-                n = unit(np.array([-way[0] * slope, -way[1] * slope, 1.0]))
-                normals.append(-n if down else n)
-            mesh.face([(*p, height(p)) for p in corners], (0, 0, -1.0 if down else 1.0), [tuple(p) for p in corners], uv2, color,
-                      faces=[tuple(f) for f in faces], normals=normals)
-
-
-def wave_wall(mesh, shape, low, high, floor, code, color):
-    """Upright faces whose top (and bottom, if `low` is a function) follow a curved roof."""
-    low_at = low if callable(low) else (lambda p: low)
-    for ring in rings(shape):
-        for a, b, run, length in walls_of(dense(ring)):
-            d = b - a
-            normal = (*unit(np.array([d[1], -d[0]])), 0.0)
-            far = run + np.linalg.norm(d)
-            mesh.face([(*a, low_at(a)), (*b, low_at(b)), (*b, high(b)), (*a, high(a))], normal,
-                      [(run, low_at(a) - floor), (far, low_at(b) - floor), (far, high(b) - floor), (run, high(a) - floor)],
-                      (length, code), color)
-
-
-def hall(here, shape, number, floor, foot, top, rng):
-    """The tall check-in hall: glass curtain walls under the deep white wave roof that the real terminal has."""
-    paint = (0.80, 0.81, 0.81)
-    _, way, _, _ = rectangle(HALL)
-    height = lambda p: top + 0.6 + 1.9 * np.sin(2 * np.pi * np.dot(p, way) / 52.0)  # noqa: E731
-    wave_wall(here["wall"], shape, foot, lambda p: height(p) - 1.0, floor, number * 16 + CURTAIN, paint)
-    edge = shape.buffer(3.0, join_style="mitre")
-    wave_wall(here["metal"], edge, lambda p: height(p) - 1.1, height, floor, 0.0, (0.93, 0.94, 0.94))
-    wave_sheet(here["metal"], edge.difference(shape), way, lambda p: height(p) - 1.1, (0.0, PAINTED), (0.60, 0.45, 0.30), down=True)
-    wave_sheet(here["roof"], edge, way, height, (0.0, number), NEW_SINCE_PHOTO["hall"])
-    side = np.array([-way[1], way[0]])
-    middle = np.array(shape.representative_point().coords[0])
-    for shift in (-30.0, -10.0, 10.0, 30.0):
-        p = middle + side * shift
-        strip = LineString([p - way * 200, p + way * 200]).buffer(1.6, cap_style="flat").intersection(shape.buffer(-7))
-        for piece in polygons(strip):
-            wave_sheet(here["metal"], piece, way, lambda q: height(q) + 0.12, (0.0, GLASS), (0.30, 0.36, 0.42))
-    for part in polygons(shape):
-        for a, b, run, length in walls_of(rings(part)[0]):
-            out = unit(np.array([(b - a)[1], -(b - a)[0]]))
-            for d in np.arange(12.0 - run % 12.0, np.linalg.norm(b - a), 12.0):
-                p = a + unit(b - a) * d + out * 2.0
-                tube(here["metal"], (*p, float(ground(p)[0]) - 0.5), (*p, height(p) - 1.0), 0.3, 0.3, 8, (0.88, 0.89, 0.89), caps=False)
-
-
-def tower(here, shape, floor, top):
-    """Belt courses, a deep crown and a lift house, so the tall block does not read as one slab."""
-    for y, deep, out in ((floor + 7.0, 1.2, 0.5), (top - 3.6, 0.5, 0.35), (top, 1.6, 0.7)):
-        belt = shape.buffer(out, join_style="mitre")
-        wall(here["metal"], belt, y - deep, y, floor, 0.0, (0.86, 0.85, 0.82))
-        flat(here["metal"], belt.difference(shape), y, (0.0, PAINTED), (0.80, 0.80, 0.78))
-        flat(here["metal"], belt.difference(shape), y - deep, (0.0, PAINTED), (0.45, 0.45, 0.44), down=True)
-    core = shape.buffer(-7.0, join_style="mitre")
-    for part in polygons(core):
-        wall(here["wall"], part, top, top + 4.0, floor, PLAIN, (0.60, 0.62, 0.64))
-        flat(here["metal"], part, top + 4.0, (0.0, PAINTED), (0.55, 0.56, 0.57))
-
-
 def tank(here, shape, floor, top):
     """A fuel tank: a welded shell, a shallow cone, a stiffening ring, a rail and a stair that winds up the side."""
     mesh, (east, north), radius = here["metal"], shape.centroid.coords[0], float(shapely.minimum_bounding_radius(shape))
@@ -610,7 +530,7 @@ def round_joints(shape, at, left, normal):
     """Where the round joint of a gate's bridge may stand, and where its walkway leaves the wall. The best places come first."""
     if built_of_bays(shape):
         # in front of the closed blocks that the real bridges start from
-        blocks = [(a, b) for a, b in pier.fronts(shape, HALL_ROOF) if np.linalg.norm((a + b) / 2 - at) < 40.0]
+        blocks = [(a, b) for a, b in pier.fronts(shape, pier.inside(shape)) if np.linalg.norm((a + b) / 2 - at) < 40.0]
         for a, b in sorted(blocks, key=lambda f: np.linalg.norm((f[0] + f[1]) / 2 - at)):
             way, length = unit(b - a), float(np.linalg.norm(b - a))
             out_way, room = np.array([way[1], -way[0]]), min(2.4, length / 2)
@@ -784,26 +704,27 @@ def building(item, number, shape, photo):
     works = kind in ("hangar", "warehouse", "industrial") or any(w in name for w in ("Cargo", "Embraer", "Skywest", "Hangar", "Amazon"))
 
     on_airport = AIRPORT.intersects(shape)
-    tall_kind = bid in TOWERS or bid in HOTEL_PARTS or kind in ("office", "hotel")
-    big = on_airport and shape.area > 1500 and bid not in (*TANKS, *DOMES, *CONCOURSE_IDS, *UNFINISHED_IN_SCAN)
+    tall_kind = kind in ("office", "hotel")
+    big = on_airport and shape.area > 1500 and bid not in (*TANKS, *DOMES, *CONCOURSE_IDS)
 
     if bid == "b3104":
         floor = float(ground(np.array([[700, 860], [640, 900], [760, 1000], [700, 500], [900, 620]])).mean())
-        middle = shape.intersection(HALL_ROOF)
-        for part in polygons(shape.difference(HALL_ROOF)):
-            if part.area > 60:
-                simple = built_of_bays(part)
-                (bays if simple else concourse)(here, part, number, floor, foot, photo.colour(part), share, rng)
-                if part.area < 1500:
-                    continue
-                above = floor + (rise_of(part) + pier.ROOF if simple else 10.6)
-                for piece, y in roof_levels(part, floor) or []:
-                    # taller readings here are cranes
-                    if 12.1 < y - floor < 19.0 and piece.area > 150:
-                        raised(here, piece, floor, above, y, number, photo.colour(piece), share)
-        for part in polygons(middle):
-            hall(here, part, number, floor, foot, floor + height, rng)
-    elif bid == "b1025":
+        for part in pier.pieces(shape):
+            if pier.is_newest(part):  # tools/terminal draws it, except for the ramp level
+                whole, _ = concourse_d.shape_of()
+                rows, _ = pier.ramp_level(whole, pier.inside(whole), concourse_d.towards_ramp, lambda p: float(ground(p)[0]), np.random.default_rng(4))
+                WALL_ROWS.extend(rows)
+                continue
+            simple = built_of_bays(part)
+            (bays if simple else concourse)(here, part, number, floor, foot, photo.colour(part), share, rng)
+            if part.area < 1500:
+                continue
+            above = floor + (rise_of(part) + pier.ROOF if simple else 10.6)
+            for piece, y in roof_levels(part, floor) or []:
+                # taller readings here are cranes
+                if 12.1 < y - floor < 19.0 and piece.area > 150:
+                    raised(here, piece, floor, above, y, number, photo.colour(piece), share)
+    elif bid in CONCOURSE_IDS:
         concourse(here, shape, number, floor, foot, roof, share, rng)
     elif bid in TANKS:
         tank(here, shape, floor, top)
@@ -814,8 +735,8 @@ def building(item, number, shape, photo):
         paint = (0.80, 0.80, 0.77) if number % 3 else (0.70, 0.72, 0.73)
         wall(here["wall"], shape, foot, top, floor, number * 16 + PLAIN, paint)
         flat(here["roof"], shape, top, (0.0, number), (0.60, 0.61, 0.62))
-    elif bid in GARAGES or kind == "parking":
-        paint = (0.73, 0.70, 0.64) if bid != "b3695" else (0.80, 0.78, 0.73)
+    elif kind == "parking":
+        paint = (0.73, 0.70, 0.64)
         levels = roof_levels(shape, floor) if big else None
         garage(here, shape, floor, foot, number, paint, levels or [(shape, top)])
     elif big and not (works and fill > 0.72 and short > 12) and roof_levels(shape, floor):
@@ -825,14 +746,9 @@ def building(item, number, shape, photo):
         levels = roof_levels(shape, floor)
         for part, y in levels:
             flat_building(here, part, floor, foot, y, number, style, paint, roof, share, rng, "shed" if office else "works")
-        if bid in TOWERS:
-            part, y = max(levels, key=lambda level: level[1])
-            tower(here, part, floor, y)
-    elif bid in TOWERS or (kind in ("office", "hotel") or (height > 20 and not works)):
+    elif tall_kind or (height > 20 and not works):
         flat_building(here, shape, floor, foot, top, number, OFFICE, pick([(0.78, 0.74, 0.66), (0.70, 0.72, 0.74), (0.83, 0.82, 0.80)]),
                       roof, share, rng, "office")
-        if bid in TOWERS:
-            tower(here, shape, floor, top)
     elif works and fill > 0.72 and short > 12:
         if big:
             height = scan_top(shape, floor, 0.95, height)
@@ -892,30 +808,30 @@ def main():
         holes = [np.array(h).reshape(-1, 2) for h in item.get("holes", [])]
         shape = Polygon(points, holes)
         if item["id"] == "b3104":
-            shape = max(polygons(unary_union([shape.buffer(0), WEST_HALL])), key=lambda p: p.area)
+            shape = max(polygons(unary_union([shape.buffer(0), pier.WEST_HALL])), key=lambda p: p.area)
         # the tower's own round footprint gives way to the modelled tower
         if shape.area < 400 and shape.distance(Point(TOWER_AT)) < 4.0:
             continue
-        if shape.distance(Point(0, 0)) > RADIUS or item["id"] in TUNNEL_BLOCKS:
+        if shape.distance(Point(0, 0)) > RADIUS or item["id"] in TUNNEL_BLOCKS + INSIDE_CONCOURSE_D:
             continue
         shape = shape.buffer(0).simplify(0.15)
         for part in polygons(shape):
             if part.area < 6:
                 continue
-            building(item, number, part, photo)
-            built += 1
+            if item["id"] not in TERMINAL:
+                building(item, number, part, photo)
+                built += 1
             if part.intersects(box(*TERMINAL_AREA)):
                 terminal_shapes.append(part)
             if item["id"] == "b3104":
-                for piece in polygons(part.difference(HALL)):
-                    if piece.area > 60:
-                        concourses.append(piece)
-                        concourse_ids.append("b3104")
-                        floors[piece.wkb] = float(ground(np.array([[700, 860], [640, 900], [760, 1000], [700, 500], [900, 620]])).mean())
-            elif item["id"] == "b1025":
+                for piece in pier.pieces(part):
+                    concourses.append(piece)
+                    concourse_ids.append("b3104")
+                    floors[piece.wkb] = pier.D_FLOOR if pier.is_newest(piece) else float(ground(np.array([[700, 860], [640, 900], [760, 1000], [700, 500], [900, 620]])).mean())
+            elif item["id"] in CONCOURSE_IDS:
                 concourses.append(part)
-                concourse_ids.append("b1025")
-                floors[part.wkb] = float(np.median(ground(np.array(part.exterior.coords))))
+                concourse_ids.append(item["id"])
+                floors[part.wkb] = pier.D_FLOOR if item["id"] == "b3367" else float(np.median(ground(np.array(part.exterior.coords))))
     say("buildings", built)
     control_tower(node("control_tower"))
     say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb], unary_union(terminal_shapes)))

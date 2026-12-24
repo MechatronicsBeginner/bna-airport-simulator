@@ -26,6 +26,8 @@ HERE = __file__.rsplit("/", 2)[0]
 sys.path.insert(0, HERE + "/hangar")
 sys.path.insert(0, HERE + "/map")
 sys.path.insert(0, HERE + "/ground")
+sys.path.insert(0, HERE + "/terminal")
+import curbs  # noqa: E402
 import meshes  # noqa: E402
 from build_tables import named, project  # noqa: E402
 from build_tunnel import Lanes, Tunnel  # noqa: E402
@@ -772,6 +774,8 @@ def painted_lines(s):
         if wide > TURN_LANE or any(a <= along <= b for a, b in HATCHED):
             bar = TUNNEL.place(np.array([along - wide / 2, along + wide / 2]), np.array([left(along) + 0.1, right(along) - 0.1]))
             out.append((LineString(bar), "yellow", False, 0.3))
+            where = np.array([along, along + 8.0])
+            out += [(LineString(TUNNEL.place(where, place(where) + inwards)), "yellow", False, 0.12) for place, inwards in ((left, 0.26), (right, -0.26))]
         else:
             turn.append(along)
     for first, last in ((a, a + 8.0) for a in turn):
@@ -889,7 +893,9 @@ def main():
     first, last, half = TUNNEL.FIRST - TUNNEL.OUTSIDE, TUNNEL.LAST + TUNNEL.OUTSIDE, TUNNEL.HALF
     tunnel = Polygon(TUNNEL.place(np.array([first, first, last, last]), np.array([-half, half, half, -half])))
     clean = np.asarray(Image.open(f"{GROUND}/photo_near.jpg"))
-    cut_away = shapely.set_precision(unary_union(pavement).difference(openings).union(crossing.inside()).union(tunnel).intersection(NEAR), 0.01)
+    # the two roads in front of the terminal come from tools/terminal/front.py
+    elsewhere = unary_union([crossing.inside(), tunnel, curbs.FOOTPRINT])
+    cut_away = shapely.set_precision(unary_union(pavement).difference(openings).union(elsewhere).intersection(NEAR), 0.01)
     shapes, area = ground_shapes(stretches, nodes, cut_away)
     rasterize(area, 1).save(f"{GROUND}/road_cover.png")
     lots = car_park_ground(area, cut_away)

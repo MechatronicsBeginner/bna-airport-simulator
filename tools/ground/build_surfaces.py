@@ -185,6 +185,7 @@ def make_outline():
         if grey[spot].mean() < 0.7 and part.area > 300:
             late.append(listed(part, kind="concrete" if part.intersects(ramps) else "asphalt"))
     rebuilt = [(p["kind"], shape_of(p).intersection(unary_union([area, chart]))) for p in NOTES["rebuilt"]]
+    rebuilt += [(p["kind"], shape_of(p).difference(unary_union([area, chart]))) for p in NOTES["built"]]
     late += [listed(p, kind=kind) for kind, shape in rebuilt for p in polygons(shape)]
     say("from the chart", len(grown), "pieces", f"{sum(p.area for p in grown):.0f} square metres, newer than the photo", len(late))
     area = unary_union([area] + grown + [shape for _, shape in rebuilt]).difference(unary_union(noted("unpaved")))
