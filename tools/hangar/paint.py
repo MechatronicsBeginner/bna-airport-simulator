@@ -11,6 +11,7 @@ from scipy.ndimage import gaussian_filter, zoom
 
 import b738 as ac
 import b738_wing as wing
+from doors import CARGO, CORNER, DOORS
 
 Image.MAX_IMAGE_PIXELS = None
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
@@ -104,10 +105,9 @@ def pack(normal):
 W, H = 8192, 2048
 LONG = ac.TAIL - ac.NOSE
 OVER = 3
-DOORS = (("door", -15.07, 0.11, -14.21, 1.75), ("door", 11.66, 0.02, 12.52, 1.66), ("exit", -3.18, 0.52, -2.74, 1.32), ("exit", -2.44, 0.52, -2.00, 1.32))
-CARGO = ((-10.27, -1.17, -9.05, -0.20), (6.22, -1.10, 7.44, -0.15))
-BELLY = ((-17.35, -1.40), (-17.25, -1.03), (-15.75, -0.92), (-14.25, -0.80), (-12.0, -0.60), (-10.5, -0.465), (-9.0, -0.345), (-7.5, -0.24), (-6.0, -0.14), (-4.5, -0.065), (-3.4, -0.03),
-         (-2.6, -0.02), (-1.8, -0.035), (0.0, -0.13), (3.0, -0.29), (6.0, -0.47), (9.0, -0.65), (11.25, -0.80), (12.6, -0.93), (12.6, -1.7), (-17.35, -1.7))
+RADOME = -18.62
+BELLY = ((-17.80, -1.40), (-17.75, -1.165), (-17.50, -1.085), (-17.20, -1.035), (-16.70, -0.985), (-15.75, -0.92), (-14.25, -0.80), (-12.0, -0.60), (-10.5, -0.465), (-9.0, -0.345), (-7.5, -0.24), (-6.0, -0.14), (-4.5, -0.065), (-3.4, -0.03),
+         (-2.6, -0.02), (-1.8, -0.035), (0.0, -0.13), (3.0, -0.29), (6.0, -0.47), (9.0, -0.65), (11.25, -0.80), (12.6, -0.93), (12.6, -1.7), (-17.80, -1.7))
 
 
 def smooth_curve(points, n=400):
@@ -122,7 +122,7 @@ def draw_side(side):
     left = side > 0
     s = Sheet(ac.NOSE, ac.TAIL, -1.75, 2.85, W / LONG * OVER, not left)
     x, y = smooth_curve(BELLY[1:-2])
-    s.area("paint", list(zip(x, y)) + [(12.6, -1.75), (-17.3, -1.75)], NAVY)
+    s.area("paint", list(zip(x, y)) + [(12.6, -1.75), (-17.75, -1.75)], NAVY)
     # symbol, then name, above the windows ahead of the wing: both sides read from left to right
     s.text("DELTA", -12.36 if left else -13.60, 1.42, 0.56, NAVY, spacing=0.17, stretch=1.10)
     base, foot, w, h = -13.56 if left else -8.60, 1.42, 0.66, 0.60
@@ -140,7 +140,7 @@ def draw_side(side):
     s.area("paint", [(fx, fy + fh * 6 / 13), (fx + fw * 0.42, fy + fh * 6 / 13), (fx + fw * 0.42, fy + fh), (fx, fy + fh)], (40, 42, 96))
     # doors and exits with their contrasting outline
     for kind, x0, y0, x1, y1 in DOORS:
-        r = 0.13 if kind == "door" else 0.10
+        r = CORNER["door"] if kind == "door" else 0.10
         s.box("paint", x0 - 0.055, y0 - 0.055, x1 + 0.055, y1 + 0.055, r + 0.05, (176, 180, 185), 0.05)
         s.box("paint", x0, y0, x1, y1, r, GAP, 0.010)
         s.box("cut", x0, y0, x1, y1, r, 255, 0.012)
@@ -157,8 +157,8 @@ def draw_side(side):
             s.box("paint", x0 - 0.02, y0 - 0.155, x1 + 0.02, y0 - 0.085, 0.01, (120, 122, 126))
     if not left:
         for x0, y0, x1, y1 in CARGO:
-            s.box("paint", x0, y0, x1, y1, 0.09, GAP, 0.010)
-            s.box("cut", x0, y0, x1, y1, 0.09, 255, 0.012)
+            s.box("paint", x0, y0, x1, y1, CORNER["cargo"], GAP, 0.010)
+            s.box("cut", x0, y0, x1, y1, CORNER["cargo"], 255, 0.012)
             s.box("cut", (x0 + x1) / 2 - 0.12, y0 + 0.10, (x0 + x1) / 2 + 0.12, y0 + 0.22, 0.02, 150)
     # cabin windows, some with their blinds partly down
     shade = np.random.default_rng(5 if left else 6)
@@ -178,7 +178,7 @@ def draw_side(side):
     # small service panels, static ports and probes
     for x, y, w, h in ((-17.0, -0.35, 0.20, 0.30), (-13.2, -0.62, 0.30, 0.22), (-8.1, -0.75, 0.26, 0.20), (4.9, -0.70, 0.26, 0.24), (9.6, -0.25, 0.30, 0.26), (13.4, 0.35, 0.40, 0.30), (14.9, 0.75, 0.50, 0.32), (-12.0, 0.16, 0.16, 0.16)):
         s.box("cut", x, y, x + w, y + h, 0.03, 150, 0.008)
-    for x, y in ((-17.55, 0.18), (-17.55, 0.02), (-12.9, -0.30), (-12.9, -0.42)):
+    for x, y in ((-12.9, -0.30), (-12.9, -0.42)):
         s.dot("paint", x, y, 0.035, (120, 122, 126))
         s.dot("paint", x, y, 0.010, (20, 20, 20))
         s.dot("metal", x, y, 0.035, 200)
@@ -235,6 +235,15 @@ def body_pictures():
     for t in (0.42, 0.98, 1.34, 1.92, 2.45, 2.86):
         for sign in (-1, 1):
             pen["cut"].line([spot(-15.6, sign * t), spot(13.2, sign * t)], fill=95, width=2)
+    # the radome's joint, and the strips on it that lead lightning away from the radar
+    pen["cut"].line([spot(RADOME, -np.pi), spot(RADOME, np.pi)], fill=255, width=5)
+    strips = Image.new("L", (W * k, H * k), 0)
+    along = np.linspace(ac.NOSE + 0.30, RADOME - 0.03, 30)
+    for turn in (np.arange(8) + 0.5) * np.pi / 4 - np.pi:
+        half = 0.0065 / np.maximum(ac.body_radius(along, np.full(30, turn)), 0.05)
+        edge = [spot(a, turn - b) for a, b in zip(along, half)] + [spot(a, turn + b) for a, b in zip(along[::-1], half[::-1])]
+        ImageDraw.Draw(strips).polygon(edge, fill=255)
+    strips = np.asarray(strips.resize((W, H), Image.BOX)).astype(np.float32) / 255
     windows = []
     for corners in ac.SHAPES["panes"]:
         corners = np.array(corners, float)
@@ -252,19 +261,27 @@ def body_pictures():
         pen["glass"].polygon(shape, fill=255)
     flat = {n: np.asarray(v.resize((W, H), Image.BOX)).astype(np.float32) / 255 for n, v in flat.items()}
     mix = lambda base, color, a: base * (1 - a[..., None]) + np.array(color, np.float32) * a[..., None]  # noqa: E731
+    paint = mix(paint, FRAME, 0.55 * np.clip(flat["frame"] - flat["seal"] - flat["glass"], 0, 1))
     paint = mix(paint, SEAL, np.clip(flat["seal"] - flat["glass"], 0, 1))
+    paint = mix(paint, (138, 141, 146), strips)
     pane = flat["glass"]
     paint = mix(paint, GLASS, pane)
     lines = np.clip(flat["cut"] * (1 - np.clip(glass + pane + flat["seal"], 0, 1)), 0, 1)
     paint *= (1 - 0.30 * lines - 0.35 * cut * (1 - glass))[..., None]
     # light wear: faint patches everywhere, streaks running aft on the belly
     x = np.linspace(ac.NOSE, ac.TAIL, W)
+    # the radome is a part of its own with its own paint, and rain and insects wear its tip
+    dome = np.clip((RADOME - x) / 0.004 + 0.5, 0, 1)[None]
+    worn = np.clip((ac.NOSE + 0.75 - x) / 0.75, 0, 1)[None] ** 2 * np.clip(noise((H, W), (5, 5), 8) * 0.8 + 0.1, 0, 1)
+    paint *= 1 - dome[..., None] * np.array([0.018, 0.022, 0.040], np.float32) - (0.14 * worn)[..., None] * np.array([0.8, 0.9, 1.0], np.float32)
     t = np.linspace(-np.pi, np.pi, H)
     low = np.clip((np.abs(t) - 1.75) / 0.9, 0, 1)[:, None]
     streak = noise((H, W), (7, 900), 3) * 0.5 + 0.5
     patch = noise((H, W), (90, 160), 4)
     behind = np.clip((x + 1.0) / 3, 0, 1)[None] * 0.6 + 0.4
-    dirt = np.clip(low * streak * behind * 0.30 + 0.018 * patch + 0.012, 0, 1)
+    # where the tail gets thin the streaks run together and would look like folds
+    calm = np.clip(ac.body_radius(x, np.full(W, 1.4)) / 1.75, 0.05, 1)[None] ** 2
+    dirt = np.clip(low * (0.5 + (streak - 0.5) * calm) * behind * 0.26 + 0.018 * patch + 0.012, 0, 1)
     soot = np.clip((x - 16.9) / 1.4, 0, 1)[None] ** 2 * 0.25
     paint = paint * (1 - (dirt * (1 - pane))[..., None] * np.array([0.80, 0.86, 0.95], np.float32)) * (1 - soot[..., None])
     save("body_color", paint)
@@ -272,7 +289,7 @@ def body_pictures():
     rough = 0.23 + 0.05 * patch + 0.45 * dirt + 0.25 * np.clip(cut + lines, 0, 1)
     rough = rough * (1 - clear) + 0.035 * clear
     save("body_surface", np.stack([255 * (1 - 0.5 * cut), 255 * rough, 255 * metal * (1 - clear)], -1))
-    height = -0.0012 * cut - 0.0007 * lines + 0.0016 * raised - 0.0014 * glass
+    height = -0.0012 * cut - 0.0007 * lines + 0.0016 * raised - 0.0014 * glass + 0.0022 * strips + 0.0010 * np.clip(flat["frame"] - flat["glass"], 0, 1)
     radius = np.maximum(ac.body_radius(x[None], np.array([[1.4]]))[0], 0.15)
     normal = relief(height.astype(np.float32), LONG / W, (2 * np.pi * radius / H)[None])
     # flat cockpit panes on the curved nose

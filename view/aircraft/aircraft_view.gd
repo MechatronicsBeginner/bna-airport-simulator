@@ -28,6 +28,15 @@ const RUNNING: float = 0.12
 const EDDIES_IDLE: float = 9.0
 const EDDIES_MORE: float = 40.0
 const EDDIES_APU: float = 7.0
+## The lamp in the ceiling of an open hold or galley: metres below the upper edge of the door, how far its light reaches and how bright.
+const DOOR_LAMP_DROP: float = 0.12
+const DOOR_LAMP_REACH: float = 3.2
+const DOOR_LAMP: float = 0.38
+const DOOR_LAMP_COLOUR: Color = Color(1.0, 0.97, 0.92)
+## What stands behind open doors is drawn with this layer too, and those lamps light nothing else.
+const INSIDE_LAYER: int = 4
+## Room for open doors in the paint's shader.
+const MOST_DOORS: int = 4
 ## Parts whose names begin like this bend with the wing.
 const WING_PARTS: Array[String] = ["wing_", "winglet_", "aileron_", "slat_", "krueger_", "flap_", "spoiler_", "track_"]
 
@@ -41,6 +50,7 @@ var _joints: Dictionary = {}
 var _centre: Vector3
 var _fan_turns: float = 0.0
 var _painted: Array[ShaderMaterial] = []
+var _skin: ShaderMaterial
 var _wings: WingShape
 var _bending: Array[ShaderMaterial] = []
 ## Each engine with everything on it hangs on one node at the front of its pylon, by side.
@@ -64,6 +74,7 @@ static func create(folder: String) -> AircraftView:
 	for painted: String in AircraftMaterials.PAINTED:
 		view._painted.append(materials[painted] as ShaderMaterial)
 		view._painted.append(bending[painted] as ShaderMaterial)
+	view._skin = materials["body"] as ShaderMaterial
 	for each: String in bending:
 		view._bending.append(bending[each] as ShaderMaterial)
 	for node: Node in model.find_children("*", "Node3D", true, false):
@@ -147,6 +158,33 @@ func _shade_ground(ground: float, clearance: float) -> void:
 	var spot: Vector3 = Vector3(transform.origin.x, ground, transform.origin.z)
 	_shade.transform = transform.affine_inverse() * Transform3D(level.scaled_local(Vector3(wide, 1.0, wide)), spot + level * _shade_middle * wide)
 	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + clearance) * (1.0 - clearance / SHADE_UP_TO)
+
+
+## Opens doors on the right side, by their names in the joints file. Behind them stand finished models of the same names.
+func open_doors(doors: PackedStringArray, models: KitModels) -> void:
+	var rows: Dictionary = _joints.get("_openings", {}) as Dictionary
+	var edges: PackedVector4Array = []
+	var corners: PackedFloat32Array = []
+	for door: String in doors:
+		var row: Array = rows[door] as Array
+		var edge: Vector4 = Vector4(float(row[0]), float(row[1]), float(row[2]), float(row[3]))
+		edges.append(edge)
+		corners.append(float(row[4]))
+		var inside: MeshInstance3D = models.copy(door, Transform3D.IDENTITY, Color(0.80, 0.81, 0.82, 0.35), false)
+		inside.layers |= INSIDE_LAYER
+		add_child(inside)
+		var lamp: OmniLight3D = OmniLight3D.new()
+		lamp.position = Vector3(0.0, edge.w - DOOR_LAMP_DROP, (edge.x + edge.z) / 2.0)
+		lamp.omni_range = DOOR_LAMP_REACH
+		lamp.light_energy = DOOR_LAMP
+		lamp.light_color = DOOR_LAMP_COLOUR
+		lamp.light_cull_mask = INSIDE_LAYER
+		add_child(lamp)
+	edges.resize(MOST_DOORS)
+	corners.resize(MOST_DOORS)
+	_skin.set_shader_parameter("opening", edges)
+	_skin.set_shader_parameter("opening_corner", corners)
+	_skin.set_shader_parameter("openings", doors.size())
 
 
 ## Moves one part. Slide and turn run from 0 (at rest) to 1 (fully out); some parts also turn the other way below 0.

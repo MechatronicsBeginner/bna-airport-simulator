@@ -9,10 +9,11 @@ import numpy as np
 from scipy.interpolate import PchipInterpolator, RectBivariateSpline
 from scipy.ndimage import gaussian_filter
 
-from b738_gear import (AXLE, LINKS, MAIN_HALF, MAIN_RADIUS, NOSE_AXLE, NOSE_HALF, NOSE_RADIUS, WELL, belly_skin, build_main_gear, build_nose_gear, build_wells,
-                       gear_joints)
+from b738_gear import (AXLE, LINKS, MAIN_HALF, MAIN_RADIUS, NOSE_AXLE, NOSE_HALF, NOSE_RADIUS, WELL, bar, belly_skin, build_main_gear, build_nose_gear, build_wells,
+                       gear_joints, tube)
 from b738_wing import (ATLAS, FOIL_THICKNESS, build_aileron, build_flaps, build_slats, build_spoilers, build_tracks, build_wing, bend, camber_at,
                        half_at, ruled, solid, spread, wing_joints)
+from doors import OPENINGS
 from meshes import Part, to_godot, write_glb
 
 SHAPES = np.load("shapes/b738.npz", allow_pickle=True)
@@ -36,14 +37,32 @@ _grid = SHAPES["body_r"]
 _body = RectBivariateSpline(SHAPES["body_s"], _wrap, np.c_[_grid[:, -9:-1], _grid, _grid[:, 1:9]])
 
 
+# The measured cross-sections get lumpy where fin and stabilizers grow out of the tail, so the last part is drawn as clean ellipses:
+# x, top, bottom and half width. It ends in the round outlet of the APU.
+_cone = np.array([[9.0, 2.565, -1.150, 1.745], [10.0, 2.520, -1.020, 1.670], [12.0, 2.425, -0.640, 1.450], [14.0, 2.312, -0.085, 1.065], [15.0, 2.258, 0.225, 0.850],
+                  [16.0, 2.206, 0.545, 0.645], [17.0, 2.150, 0.885, 0.465], [17.6, 2.115, 1.100, 0.370], [18.27, 2.075, 1.365, 0.285]])
+_top, _low, _side = (PchipInterpolator(_cone[:, 0], _cone[:, k]) for k in (1, 2, 3))
+
+
+def _coned(x):
+    """0 where the measured shape holds, 1 where the clean cone takes over, and the x to ask the cone for."""
+    x = np.asarray(x, float)
+    share = np.clip((x - 9.6) / 2.6, 0, 1)
+    return share * share * (3 - 2 * share), np.clip(x, 9.0, 18.27)
+
+
 def axis(x):
-    return np.interp(station(x), SHAPES["line_s"], SHAPES["line_y"])
+    share, q = _coned(x)
+    return np.interp(station(x), SHAPES["line_s"], SHAPES["line_y"]) * (1 - share) + (_top(q) + _low(q)) / 2 * share
 
 
 def body_radius(x, t):
     """Distance from the middle line to the skin. Angle 0 is the top, positive to the left."""
     s = station(x)
-    return np.maximum(_body.ev(s, t), 0) * np.clip(s / 0.06, 0, 1)
+    share, q = _coned(x)
+    high, wide = (_top(q) - _low(q)) / 2, _side(q)
+    clean = high * wide / np.sqrt((high * np.sin(t)) ** 2 + (wide * np.cos(t)) ** 2)
+    return np.maximum(_body.ev(s, t), 0) * np.clip(s / 0.06, 0, 1) * (1 - share) + clean * share
 
 
 _lift = SHAPES["bulge_r"] - body_radius(SHAPES["bulge_x"][:, None], SHAPES["bulge_t"][None, :])
@@ -103,6 +122,8 @@ def build_body():
     body.grid("body", around(x, t, r), wrapped, flip=True)
     for x0, up, size in ((-7.4, 1, 0.34), (-1.8, 1, 0.22), (3.4, 1, 0.30), (-9.6, -1, 0.34), (5.6, -1, 0.30), (-13.2, -1, 0.16)):
         blade(body, x0, up, size)
+    build_probes(body)
+    build_wipers(body)
     return body
 
 
@@ -117,8 +138,53 @@ def blade(part, x0, up, size):
     lead = x0 + size * 0.55 * h
     left = np.stack([lead[:, None] + chord[:, None] * c, np.broadcast_to((base + up * h * size)[:, None], (7, 9)), thick * (1 - 0.6 * h[:, None])], -1)
     right = left * [1, 1, -1]
-    part.grid("white", left, flip=up > 0)
-    part.grid("white", right, flip=up < 0)
+    paint = "white" if up > 0 else "belly"
+    part.grid(paint, left, flip=up > 0)
+    part.grid(paint, right, flip=up < 0)
+
+
+def on_skin(x, t):
+    """A point of the skin, the way straight out of it and the way aft along it."""
+    def at(x, t):
+        x, t = np.array([float(x)]), np.array([float(t)])
+        return around(x, t, body_radius(x, t))[0]
+    aft, over = at(x + 0.03, t) - at(x - 0.03, t), at(x, t + 0.02) - at(x, t - 0.02)
+    out = np.cross(aft, over)
+    out *= np.sign(out @ (at(x, t) - [x, float(axis(x)), 0]))
+    return at(x, t), out / np.linalg.norm(out), aft / np.linalg.norm(aft)
+
+
+def build_probes(body):
+    """Pitot tubes (one on the left, two on the right), a vane on each side that feels the angle of attack, and the temperature probe."""
+    for x, t in ((-17.32, 1.30), (-17.32, -1.24), (-17.32, -1.42)):
+        spot, out, aft = on_skin(x, t)
+        elbow = spot + out * 0.115 - aft * 0.05
+        tube(body, "panel", spot - out * 0.004, spot + out * 0.005, 0.045, n=16)
+        tube(body, "strut", spot, elbow, 0.020, 0.012, n=10)
+        tube(body, "steel", elbow + aft * 0.03, elbow - aft * 0.17, 0.012, 0.008, n=10)
+    for t in (1.74, -1.74):
+        spot, out, aft = on_skin(-17.05, t)
+        tube(body, "panel", spot - out * 0.004, spot + out * 0.006, 0.055, n=18)
+        tube(body, "steel", spot, spot + out * 0.075, 0.011, 0.008, n=10)
+        bar(body, "steel", spot + out * 0.055 - aft * 0.015, spot + out * 0.055 + aft * 0.095, 0.045, 0.007, np.cross(out, aft))
+    spot, out, aft = on_skin(-16.62, 1.18)
+    tube(body, "strut", spot, spot + out * 0.09, 0.022, 0.015, n=10)
+    tube(body, "steel", spot + out * 0.09 - aft * 0.05, spot + out * 0.09 + aft * 0.05, 0.014, n=10)
+
+
+def build_wipers(body):
+    """Both wipers, parked upright beside the middle post of the windshield."""
+    for side in (1, -1):
+        def pane(across, up, off):
+            """A place on the front window: across from the middle post, up from its lower edge, both as shares, and metres off the glass."""
+            low = np.array([-18.26 + 0.40 * across, 1.07 - 0.01 * across, 0.04 + 0.71 * across])
+            high = np.array([-18.00 + 0.40 * across, 1.35, 0.04 + 0.69 * across])
+            x, y, z = low + (high - low) * up
+            spot, out, _ = on_skin(x, side * np.arctan2(z, y - float(axis(x))))
+            return spot + out * off
+        bar(body, "soot", pane(0.13, 0.06, 0.012), pane(0.17, 0.95, 0.012), 0.012, 0.026, pane(0.15, 0.5, 1.0) - pane(0.15, 0.5, 0.0))
+        bar(body, "soot", pane(0.24, -0.34, 0.025), pane(0.15, 0.52, 0.036), 0.020, 0.012, pane(0.15, 0.5, 1.0) - pane(0.15, 0.5, 0.0))
+        tube(body, "soot", pane(0.24, -0.34, -0.01), pane(0.24, -0.34, 0.036), 0.024, n=12)
 
 
 # ---------------------------------------------------------------- wingtip
@@ -304,8 +370,11 @@ def build_engine():
     cowl(pod, join, SLEEVE, 21)
     cowl(sleeve, SLEEVE, -1.61, 20)
     # what the sleeve uncovers: rings of vanes that turn the fan's air forward, over a dark wall
+    # the cowl gets slimmer towards the exhaust, and the closed sleeve must hide all of it
+    def slim(x, at):
+        return np.minimum(_pod.ev(np.full(len(at), SLEEVE), at), _pod.ev(np.full(len(at), x), at))
     def inside(x, gap):
-        return ring(np.full((1, 97), x), _pod.ev(np.full(97, SLEEVE), t)[None] - gap, t[None])
+        return ring(np.full((1, 97), x), slim(x, t)[None] - gap, t[None])
     pod.grid("primer", np.concatenate([inside(SLEEVE, 0.0), inside(SLEEVE, 0.05), inside(SLEEVE + 0.02, 0.11)]), flip=True)
     # its rear end flares out until it meets the sleeve, which has to pass over it when it closes
     last = SLEEVE + SLEEVE_TRAVEL + 0.10
@@ -318,8 +387,7 @@ def build_engine():
         pod.grid("steel", vane)
     for q in np.linspace(-np.pi, np.pi, 14, endpoint=False):
         across = np.array([q - 0.012, q + 0.012])
-        outer = _pod.ev(np.full(2, SLEEVE), across)
-        beam = np.stack([ring(np.full(2, SLEEVE + 0.02), outer - 0.032, across), ring(np.full(2, SLEEVE + SLEEVE_TRAVEL + 0.06), outer - 0.032, across)])
+        beam = np.stack([ring(np.full(2, x), slim(x, across) - 0.034, across) for x in np.linspace(SLEEVE + 0.02, SLEEVE + SLEEVE_TRAVEL + 0.06, 7)])
         pod.grid("steel", beam, flip=True)
     sleeve.grid("primer", np.concatenate([inside(SLEEVE, 0.0), inside(SLEEVE + 0.01, 0.028)]))
     sleeve.grid("soot", np.concatenate([inside(SLEEVE + 0.01, 0.028), inside(-2.6, 0.03)]))
@@ -349,7 +417,8 @@ def build_engine():
     turned(pod, "steel", [(-2.75, 0.62), (-2.2, 0.625), (-1.85, 0.605), (-1.55, 0.565), (-1.25, 0.505), (-0.95, 0.445), (-0.72, 0.395)])
     turned(pod, "soot", [(-0.72, 0.395), (-0.73, 0.38), (-1.35, 0.40), (-1.5, 0.25)])
     turned(pod, "steel", [(-1.5, 0.27), (-1.1, 0.262), (-0.8, 0.22), (-0.55, 0.155), (-0.32, 0.085), (-0.17, 0.035), (-0.13, 0.0)])
-    turned(pod, "soot", [(-2.7, 1.0), (-2.72, 0.6)])
+    # the wall behind the bypass channel; the cowl is slimmer than a metre at its top
+    pod.grid("soot", np.concatenate([ring(np.full((1, 97), -2.7), _pod.ev(np.full(97, -2.7), t)[None] - 0.05, t[None]), ring(np.full((1, 97), -2.72), np.full((1, 97), 0.6), t[None])]), flip=True)
     fan = Part("fan_l", (-4.62, FAN_Y, FAN_Z), "engine_l")
     fan.add("blade", SHAPES["fan_points"], SHAPES["fan_faces"][:, ::-1], None, crease=40)
     cone = np.array([(-5.03, 0.0), (-5.022, 0.03), (-5.00, 0.066), (-4.95, 0.115), (-4.88, 0.168), (-4.79, 0.215), (-4.70, 0.243), (-4.60, 0.255), (-4.45, 0.26)])
@@ -434,6 +503,7 @@ if __name__ == "__main__":
         rows["_links"] = LINKS
         rows["_wing"] = WING_LINE
         rows["_exhausts"] = EXHAUSTS
+        rows["_openings"] = OPENINGS
         rows["_mounts"] = {side: {"place": [x, -0.35, -1.6], "parts": [f"{part}_{side}" for part in ("engine", "sleeve", "fan", "blur")]} for side, x in (("l", -5.16), ("r", 5.16))}
         json.dump(rows, file, indent="\t")
     print("parts", len(built), "triangles", count)

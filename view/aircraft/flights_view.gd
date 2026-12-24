@@ -9,6 +9,8 @@ const FOLDER: String = "res://assets/aircraft/"
 const STANDS: String = "res://assets/buildings/stands.tsv"
 ## Gates where aircraft stand as scenery.
 const PARKED: String = "res://data/airport/parked.tsv"
+## Their doors that stand open.
+const DOORS: String = "res://assets/vehicles/doors.tsv"
 ## From the point on the wall that a stand is named for back to the middle of a parked 737, metres. Its nose is 9.7 m from the wall.
 const STAND_DEPTH: float = 28.4
 const PARKED_LIGHTS_OFF: Array[String] = ["landing", "taxi", "position", "strobe", "beacon"]
@@ -20,14 +22,16 @@ var _flying: Dictionary[int, AircraftView] = {}
 ## The state each flying aircraft was drawn in last.
 var _shown: Dictionary[int, AircraftState] = {}
 var _ground: Callable
+var _kit: KitModels
 ## Aircraft at their gates that run their APU.
 var _powered: Array[AircraftView] = []
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
-func _init(ground: Callable) -> void:
+func _init(ground: Callable, kit: KitModels = null) -> void:
 	name = "Flights"
 	_ground = ground
+	_kit = kit if kit != null else KitModels.new()
 
 
 ## Draws the moment between two pictures of the simulation. `delta` is the game time since the last call.
@@ -88,6 +92,11 @@ func park() -> void:
 		powered[str(row["gate"])] = float(row["apu"])
 		if not types.has(kind):
 			types[kind] = AircraftType.load_type(kind, errors)
+	var doors: Dictionary[String, PackedStringArray] = {}
+	for row: Dictionary in Tables.load_table(DOORS, [Tables.text("gate"), Tables.text("door")], errors):
+		var at_gate: PackedStringArray = doors.get(str(row["gate"]), PackedStringArray())
+		at_gate.append(str(row["door"]))
+		doors[str(row["gate"])] = at_gate
 	var columns: Array[Tables.Column] = [
 		Tables.text("gate"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0),
 		Tables.number("heading", "deg", 0.0, 360.0),
@@ -116,6 +125,8 @@ func park() -> void:
 		var view: AircraftView = AircraftView.create(FOLDER + type_id)
 		add_child(view)
 		view.show_state(state, 0.0, ground)
+		if doors.has(str(row["gate"])):
+			view.open_doors(doors[str(row["gate"])], _kit)
 		for circuit: String in PARKED_LIGHTS_OFF:
 			view.lights.switch(circuit, false)
 		nodes.append(view)
