@@ -56,6 +56,32 @@ vec3 ground_photo_soft(vec2 place, float blur) {
 	return without_air(mix(mix(far_color, mid_color, mid_share(place)), near_color, near_share(place))) * ground_photo_gain;
 }
 
+// The photos were sharpened and compressed, which leaves spots of cyan, pink and bright yellow a few metres wide. Where that
+// would show from close by, the colour comes from a wider spot and stays between olive, straw, clay and grey. The brightness
+// is still that of the sharp picture.
+const float TINT_SPOT = 5.0; // metres
+const vec2 TINT = vec2(1.07, 0.72); // red and blue for each part of green, in the middle of those colours
+const vec2 TINT_RANGE = vec2(0.19, 0.34);
+
+vec3 calm(vec3 sharp, vec3 wide) {
+	const vec3 light = vec3(0.2126, 0.7152, 0.0722);
+	vec2 tint = TINT + TINT_RANGE * tanh((wide.rb / max(wide.g, 0.004) - TINT) / TINT_RANGE);
+	vec3 colour = vec3(tint.x, 1.0, tint.y);
+	return colour * dot(sharp, light) / dot(colour, light);
+}
+
+// `flat_x` and `flat_y` are how far `place` moves from one pixel to the next
+vec3 ground_photo_calm(vec2 place, vec2 flat_x, vec2 flat_y) {
+	const vec2 down = vec2(1.0, -1.0);
+	flat_x *= down * max(TINT_SPOT / max(length(flat_x), 1.0e-4), 1.0);
+	flat_y *= down * max(TINT_SPOT / max(length(flat_y), 1.0e-4), 1.0);
+	vec3 far_color = textureGrad(photo_far, box_uv(FAR_BOX, place), flat_x / FAR_BOX.z, flat_y / FAR_BOX.z).rgb;
+	vec3 mid_color = textureGrad(photo_mid, box_uv(MID_BOX, place), flat_x / MID_BOX.z, flat_y / MID_BOX.z).rgb;
+	vec3 near_color = textureGrad(photo_near, box_uv(NEAR_BOX, place), flat_x / NEAR_BOX.z, flat_y / NEAR_BOX.z).rgb;
+	vec3 wide = without_air(mix(mix(far_color, mid_color, mid_share(place)), near_color, near_share(place)));
+	return calm(ground_photo(place), wide);
+}
+
 // Water fills the pores of a rough surface: it gets darker and shines. `low` is 1 where puddles stand and 0 on high spots.
 void make_wet(float low, inout vec3 color, inout float roughness, inout float specular) {
 	color *= mix(1.0, 0.5, ground_wetness);

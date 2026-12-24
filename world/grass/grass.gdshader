@@ -68,7 +68,7 @@ void vertex() {
 		VERTEX = vec3(root.x, ground - 1.0, root.y);
 	}
 	NORMAL = normalize(vec3(lean.x * 0.35, 1.0, lean.y * 0.35) + towards * 0.25);
-	vec3 photo = ground_photo(place);
+	vec3 photo = calm(ground_photo(place), ground_photo_soft(place, 3.0));
 	float green = smoothstep(-0.01, 0.035, photo.g - photo.r);
 	vec3 straw = vec3(1.30, 1.17, 0.92);
 	vec3 fresh = vec3(0.78, 1.02, 0.55);

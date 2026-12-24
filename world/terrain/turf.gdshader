@@ -21,7 +21,7 @@ void vertex() {
 
 void fragment() {
 	float away = length(VERTEX);
-	ALBEDO = turf(dry_grass, green_grass, ground_photo(place), place, away);
+	ALBEDO = turf(dry_grass, green_grass, ground_photo_calm(place, dFdx(place), dFdy(place)), place, away);
 	vec3 bump = texture(dry_grass_relief, place / 2.6).rgb * 2.0 - 1.0;
 	vec3 normal = normalize(out_way + vec3(bump.x, 0.0, -bump.y) * 0.55 * exp(-away / 900.0));
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);

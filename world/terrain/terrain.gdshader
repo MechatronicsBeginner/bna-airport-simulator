@@ -107,16 +107,20 @@ void fragment() {
 	float away = length(VERTEX);
 	float step_size = mix(mix(20.0, 4.0, mid_share(place)), 2.0, near_share(place));
 	vec3 normal = normalize(vec3(height(place - vec2(step_size, 0.0)) - height(place + vec2(step_size, 0.0)), 2.0 * step_size, height(place + vec2(0.0, step_size)) - height(place - vec2(0.0, step_size))));
-	vec3 photo = ground_photo(place);
+	vec2 flat_x = dFdx(place);
+	vec2 flat_y = dFdy(place);
+	vec3 photo = ground_photo_calm(place, flat_x, flat_y);
 	float near_view = exp(-away / 900.0);
 	ALBEDO = turf(dry_grass, green_grass, photo, place, away);
 	// yards and car parks outside the fence, but not the banks beside them
 	float cover = texture(ground_map, box_uv(NEAR_BOX, place)).a;
-	float yard = smoothstep(0.675, 0.825, cover) * near_share(place) * smoothstep(0.93, 0.975, normal.y);
+	float yard = smoothstep(0.675, 0.825, cover);
+	// farther out no map tells where they are, but in the photo they are light and grey
+	float light = dot(photo, vec3(0.2126, 0.7152, 0.0722));
+	float grey = 1.0 - smoothstep(0.16, 0.34, (max(photo.r, photo.g) - photo.b) / max(light, 0.004));
+	yard = mix(grey * smoothstep(0.07, 0.15, light), yard, near_share(place)) * smoothstep(0.93, 0.975, normal.y);
 	ALBEDO = mix(ALBEDO, worn_asphalt(asphalt, photo, place, away), yard);
 	float steep = 1.0 - smoothstep(0.58, 0.76, normal.y);
-	vec2 flat_x = dFdx(place);
-	vec2 flat_y = dFdy(place);
 	vec2 rise = vec2(dFdx(ground_level), dFdy(ground_level));
 	if (steep > 0.0) {
 		ALBEDO = mix(ALBEDO, rock_face(normal, flat_x, flat_y, rise), steep);
@@ -128,7 +132,7 @@ void fragment() {
 	float water = (1.0 - smoothstep(0.15, 0.35, cover)) * near_share(place);
 	if (water > 0.0) {
 		// the photo shows how muddy it is, the rest is the sky in it. Far away the ripples are too small to see and only blur it.
-		ALBEDO = mix(ALBEDO, photo * 0.45, water);
+		ALBEDO = mix(ALBEDO, ground_photo(place) * 0.45, water);
 		normal = normalize(mix(normal, ripples(away), water));
 		ROUGHNESS = mix(ROUGHNESS, mix(0.24, 0.05, exp(-away / 700.0)), water);
 		SPECULAR = mix(SPECULAR, 0.3, water);
