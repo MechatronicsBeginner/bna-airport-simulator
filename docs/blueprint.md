@@ -217,6 +217,19 @@ Every building site has four states: empty, under construction, open and closed.
 
 The scripts in `tools/ground` make all of it, in the order written in their first lines. The real runways are not straight slopes, so wheels and pictures read the same heights, from `data/airport/runway_heights.tsv` and the pavement mesh made in the same run.
 
+**What stands in the airport since version 3.** All of it is scenery that follows from the game time alone (`AirportView.follow(camera, moment)`), so pause, replay and slow motion work. Milestone 2 replaces the fixed rounds with real turnarounds.
+
+| Part | Made by | Drawn by |
+| --- | --- | --- |
+| Ramp vehicles, cars, jet bridges, concourse walls, hoses, open cargo holds | `tools/workshop`: Blender as a Python library, up to eight simpler versions from `pack.py`, soft shade on the ground from `shade.py` | `KitModels`, `VehicleView`, `JetBridgeView`, `WallView`, `HoseView`, `GroundShade` |
+| Terminal, hotel, garages, curbs, concourse D, building site, tunnel mouths, rock walls | `tools/terminal`. Every corner stores how much light reaches it, after two bounces | `BuildingView` with `world/buildings/big.gdshader` |
+| People | `tools/people`: free bodies moved by recordings of real people | `PeopleModels`, `CrewView`, `RidersView` |
+| Buses, bag trains and trucks on the ramp | `tools/vehicles/plan_traffic.py` plans rounds that never meet | `RampTrafficView`, `BusStationView` |
+| Parked cars and road traffic | `tools/vehicles/place_vehicles.py` | `VehicleView`, `CarParkView`, `TrafficView` |
+| Stains, tyre marks and cracks at the gates | `tools/ground/build_wear.py` | `StandWearView` |
+
+Sizes and places measured at the real airport stand in `docs/bna-measurements.md`.
+
 ## 10. Aircraft models
 
 Every aircraft goes through the same eight steps, so a helper agent can repeat them:
@@ -241,6 +254,8 @@ Every aircraft goes through the same eight steps, so a helper agent can repeat t
 
 The free 737 MAX project has no exterior files. The MAX 8 is therefore made from the repaired 737-800, with new engines, wingtips and tail cone. The A319 and A321 are the repaired A320 with a shorter and a longer fuselage.
 
+**What bends.** `flight/flex.gd` works out how far the wings and the engine mounts bend from lift, weight, fuel and landing gear, with the stiffness in the type's table. `AircraftState` carries it, `WingShape` and `bend.gdshaderinc` draw it. `HeatHaze` draws the hot air behind the engines and the APU.
+
 ## 11. Cameras and trackpad
 
 Every camera is a small object with a position, a target and a zoom, and one controller moves between them.
@@ -256,14 +271,14 @@ Every camera is a small object with a position, a target and a zoom, and one con
 
 | Limit | Value |
 | --- | --- |
-| Frame rate at 2560 × 1600 | 60 plugged in, 30 on battery |
+| Frame rate at 2560 × 1600 | 60 plugged in, 30 on battery. `SpeedGuard` simplifies shadows, edges and then resolution when the chip needs more than 15 ms. |
 | Simulation time per frame | 4 ms |
 | Triangles on screen | 12 million |
 | Graphics memory | 5 GB |
 | Memory | 4 GB |
 | Start to playing | 20 seconds |
 | Skipping one season | 10 seconds |
-| Build to send | 400 MB. Version 1 is 290 MB packed and 628 MB unpacked. |
+| Build to send | 700 MB. It was 400 MB until version 3, whose finished models and ground photos need 634 MB packed and 1,090 MB unpacked. Half-size wear maps would lose the shade of small parts. |
 | Repository | No file over 100 MB, which GitHub blocks, and under about 1 GB in total |
 
 **After every change, in under 5 minutes:** table checks, 90 landings, 100 random taxi days, a save test, and a check that no module uses something it may not. GitHub’s free 2,000 minutes a month cover about 400 such runs.

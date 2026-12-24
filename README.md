@@ -15,3 +15,5 @@ Private project. Airline names and logos belong to their owners, and parts of th
 - Tree heights: Meta and World Resources Institute, High Resolution Canopy Height Maps (CC BY 4.0)
 - Skies, asphalt, rock and grass close up: Poly Haven (CC0)
 - 737-800: our own shape in `tools/hangar`, measured on FlightGear's 737-800YV, whose fan blades it keeps (GPL)
+- Vehicles, jet bridges, terminal and bus stations: our own models in `tools/workshop` and `tools/terminal`. Outlines and heights of the buildings come from a public laser scan of 2022
+- People: bodies and clothes from [MakeHuman](http://www.makehumancommunity.org) (CC0). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
