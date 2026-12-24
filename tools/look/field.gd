@@ -125,6 +125,8 @@ func _ready() -> void:
 		"final_20r": [Vector3(592, 117, 3445), Vector3(289, 65, 2492), 45.0],
 		"final_2r": [Vector3(-440, 233, -5585), Vector3(949, -3, -1305), 45.0],
 		"suburb": [Vector3(-120, 126, 3520), Vector3(180, -30, 3960), 50.0],
+		# where a photographer stood in a helicopter: the fourth number is the camera's roll in degrees
+		"aerial": [Vector3(1060.8, 217.5, 1182.1), Vector3(722.8, -20.9, 747.5), 37.92, -0.43],
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	for view_name: String in _options["cams"].split(","):
@@ -134,6 +136,8 @@ func _ready() -> void:
 		camera.fov = float(view[2])
 		if aloft.has(view_name):
 			camera.look_at_from_position(Vector3(from.x, from.y, -from.z), Vector3(to.x, to.y, -to.z))
+			if view.size() > 3:
+				camera.rotate_object_local(Vector3.BACK, deg_to_rad(float(view[3])))
 		elif views.has(view_name):
 			camera.look_at_from_position(_on_runway(along + from.x, from.y) + Vector3.UP * from.z, _on_runway(along + to.x, to.y) + Vector3.UP * to.z)
 		else:
