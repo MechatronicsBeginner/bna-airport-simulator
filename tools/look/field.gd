@@ -41,6 +41,8 @@ func _ready() -> void:
 	var kit: KitModels = KitModels.new()
 	add_child(JetBridgeView.new(kit))
 	add_child(WallView.new(kit))
+	var stations: BusStationView = BusStationView.new(kit)
+	add_child(stations)
 	if _options["near"] == "0":
 		for part: Node3D in [TreeView.new(), CityView.new(), CarParkView.new(), TrafficView.new()]:
 			add_child(part)
@@ -173,6 +175,7 @@ func _ready() -> void:
 		terrain.follow(camera)
 		crews.show_at(float(_options["now"]), camera.position)
 		ramp.show_at(float(_options["now"]), camera.position)
+		stations.show_open(ramp.open_stops(float(_options["now"])))
 		if grass != null:
 			grass.follow(camera, _ground.height_at(camera.position.x, -camera.position.z))
 		for frame: int in (1 if _options.has("quick") else 3):
@@ -189,6 +192,7 @@ func _ready() -> void:
 		for moment: String in _options.get("moments", "").split(",", false):
 			crews.show_at(float(moment), camera.position)
 			ramp.show_at(float(moment), camera.position)
+			stations.show_open(ramp.open_stops(float(moment)))
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [_options["out"], view_name, moment], 0.93)

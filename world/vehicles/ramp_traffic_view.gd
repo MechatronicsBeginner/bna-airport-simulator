@@ -34,8 +34,9 @@ class Round:
 	var tick: float
 	var places: PackedVector3Array = []
 	var come: PackedFloat32Array = []
-	## When it stands: from, to in seconds of the round.
+	## When it stands: from, to in seconds of the round, and what for.
 	var halts: Array[Vector2] = []
+	var stops: PackedStringArray = []
 
 	## How many metres of the round lie behind the front axle.
 	func come_at(moment: float) -> float:
@@ -156,6 +157,19 @@ func open_at(mover: Mover, now: float) -> float:
 	return 0.0
 
 
+## How far the doors are open at every stop where a bus stands now, from 0 to 1.
+func open_stops(now: float) -> Dictionary[String, float]:
+	var found: Dictionary[String, float] = {}
+	for mover: Mover in _movers:
+		if mover.leaves.is_empty():
+			continue
+		var at: float = fposmod(now + mover.start, mover.round.time)
+		for index: int in mover.round.halts.size():
+			if at > mover.round.halts[index].x and at < mover.round.halts[index].y:
+				found[mover.round.stops[index]] = open_at(mover, now)
+	return found
+
+
 func _set_doors(mover: Mover, open: float) -> void:
 	if is_equal_approx(open, mover.opened):
 		return
@@ -188,21 +202,23 @@ func _add(row: Dictionary) -> void:
 		mover.tracks.append(before)
 		mover.drawings.append(drawing)
 		if unit == BUS:
-			_add_doors(mover, drawing, look)
+			mover.leaves = hang_doors(_kit, drawing, look)
 	_add_driver(mover, _units[str(row["units"]).get_slice(",", 0)], str(row["driver"]))
 	_movers.append(mover)
 
 
-func _add_doors(mover: Mover, bus: MeshInstance3D, look: Color) -> void:
+## Hangs the door leaves into a bus and returns those on its left, the side on which buildings are.
+static func hang_doors(kit: KitModels, bus: MeshInstance3D, look: Color) -> Array[MeshInstance3D]:
+	var left: Array[MeshInstance3D] = []
 	for side: float in [-1.0, 1.0]:
 		for ahead: float in LEAVES:
 			var place: Transform3D = Transform3D(Basis(Vector3.UP, 0.0 if side > 0.0 else PI), Vector3(side * LEAF_SIDE, LEAF_UP, -ahead))
-			var leaf: MeshInstance3D = _kit.copy("cobus_door", place, look, false)
+			var leaf: MeshInstance3D = kit.copy("cobus_door", place, look, false)
 			leaf.visibility_range_end = NEAR
 			bus.add_child(leaf)
-			# buildings are always on the bus's left
 			if side < 0.0:
-				mover.leaves.append(leaf)
+				left.append(leaf)
+	return left
 
 
 func _add_driver(mover: Mover, unit: Dictionary, person: String) -> void:
@@ -260,4 +276,5 @@ func _read_rounds() -> void:
 			round.come.append(metres)
 		for halt: Dictionary in about["halts"]:
 			round.halts.append(Vector2(halt["from"], halt["to"]))
+			round.stops.append(halt["what"])
 		_rounds[key] = round

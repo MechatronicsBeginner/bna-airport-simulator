@@ -1,0 +1,9 @@
+# The two stops of the bus to the satellite: the middle of the hall beside Concourse C, the middle of the walkway bridge from there, the room
+# at the concourse's wall where it ends, and the corner of the satellite's south-west wall from which places along it are counted.
+# The heading is where the piece looks out: the side for boarding, the left side of the walkway, away from the walls.
+# Measured on the airport's own map; the raised lane's height is in bus_ramp.tsv.
+place	east [m]	north [m]	height [m]	heading [deg]
+hall	671.22	594.17	-13.03	16.55
+walkway	701.20	597.55	-13.03	329.70
+lobby	711.13	600.45	-13.03	302.40
+satellite	479.60	267.40	-7.60	223.31

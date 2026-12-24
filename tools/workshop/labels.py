@@ -173,6 +173,9 @@ SHEET |= {
     "electric": (_text(300, 60, ["100% ELECTRIC"], (18, 105, 62, 255)), 1),
     "bus_type": (_text(320, 56, ["COBUS 2700S"], INK), 1),
     "door_hands": (_headed(220, 150, "CAUTION", ["STAND CLEAR", "OF THE DOORS"], YELLOW, INK), 1),
+    "gates_satellite": (_text(700, 64, ["BUS TO GATES  C4 - C11"], (244, 244, 240, 255), NONE, None, False), 1),
+    "gates_main": (_text(700, 64, ["CONCOURSE C   |   BAGGAGE CLAIM"], (244, 244, 240, 255), NONE, None, False), 1),
+    "bus_station": (_text(700, 60, ["SATELLITE SHUTTLE STATION"], (40, 44, 48, 255), NONE, None, False), 1),
 }
 
 

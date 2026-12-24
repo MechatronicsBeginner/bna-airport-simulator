@@ -1,12 +1,13 @@
 # The rounds that vehicles drive on the ramp, as closed ways. Made into assets/vehicles/rounds.json by tools/vehicles/plan_traffic.py.
 # Rows with a road follow it on its right-hand lane from the first place to the last one. Rows without lead across the ramp with arcs in the corners.
-# A row with a stop is where front wheels stand still for at least that long; the rest of the round's time is added there. on is the side of the door.
+# A row with a stop is where front wheels stand still for at least that long; the rest of the round's time is added there. The sliding doors
+# of the bus stations (assets/buildings/stations.tsv) go by what is written there.
 round	road	east [m]	north [m]	radius [m]	stop [s]	what
 bus		620.0	596.6	0		
-bus		670.7	581.6	0	60	off
+bus		670.7	581.6	0	60	off_main
 bus		696.1	574.5	12.1		
 bus		703.1	597.8	12.1		
-bus		671.7	606.7	0	60	on
+bus		671.7	606.7	0	60	on_main
 bus		622.0	621.4	0		
 bus	crossing	594.0	585.6			
 bus	crossing	454.0	341.0			
@@ -14,8 +15,8 @@ bus		447.0	333.5	0
 bus		434.5	318.5	16		
 bus		430.0	303.0	14		
 bus		446.5	287.7	16		
-bus		554.9	185.4	0	60	off
-bus		574.6	166.8	0	60	on
+bus		553.9	186.35	0	60	off_satellite
+bus		576.5	165.1	0	60	on_satellite
 bus		678.0	69.5	14		
 bus		714.7	107.4	40		
 bus		729.5	138.0	30		
