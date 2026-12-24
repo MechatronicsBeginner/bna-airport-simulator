@@ -52,6 +52,8 @@ const float HIGH_LOUNGE = 11.7;
 const float ACROSS = 14.5;
 const float BURNING = 2.4;
 const float ROCK_SIZE = 5.75; // metres that the picture of the rock shows
+// Where little of the sky shows, most light comes back from sunlit walls and paving. This is their colour against that of the sky.
+const vec3 BOUNCED = vec3(1.16, 0.99, 0.65);
 
 varying flat int kind;
 varying flat vec2 joint;
@@ -229,7 +231,7 @@ void fragment() {
 	float size = inversesqrt(max(max(dot(first, first), dot(second, second)), 1e-20));
 	NORMAL = normalize(NORMAL + (first * slope.x + second * slope.y) * size);
 
-	ALBEDO = colour * shade;
+	ALBEDO = colour * shade * mix(vec3(1.0), BOUNCED, 0.7 * (1.0 - light * light) * (0.5 + 0.5 * out_way.y));
 	METALLIC = metal;
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
 	SPECULAR = specular;
