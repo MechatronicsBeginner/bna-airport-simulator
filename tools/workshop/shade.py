@@ -16,7 +16,7 @@ from PIL import Image
 from scipy.ndimage import gaussian_filter
 
 TILE, LARGE, COLUMNS, RAYS = 96, 224, 8, 24  # points along the side of a tile and of an aircraft's picture, tiles in a row, 24 x 24 rays a point
-AIRCRAFT = {"b738": 3.05}  # how far the wheels of the standing aircraft are below its zero line, metres
+AIRCRAFT = {"b738": 2.70}  # how far the ground is below the zero line of the standing aircraft, metres, in the middle of its body
 # Parts of a jet bridge hang in the air. Metres from their zero point down to the ground, as they stand at a docked bridge.
 HIGH = {"bridge_rotunda": 4.2, "bridge_curtain": 4.2, "bridge_jamb": 4.2, "bridge_walk": 4.2, "bridge_tunnel_a": 3.9, "bridge_tunnel_b": 3.5,
         "bridge_tunnel_c": 3.1, "bridge_cab": 2.65, "bridge_landing": 2.7}

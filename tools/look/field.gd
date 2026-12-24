@@ -3,7 +3,8 @@ extends Node3D
 ## Arguments after --: out=FOLDER cams=spotter,terminal sky=clouds_noon sun=235 strength=0.8 along=520 height=1.5 grass=0 at=EAST,NORTH,HEADING
 ## near=1 leaves out what stands far from the terminal. gate=B6 "eyes=NAME:X,Y,Z,X,Y,Z,LENS;..." looks at a gate from its own axes: from and to
 ## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
-## quick=1 leaves out what only makes edges finer. light="ssil=1 ssao_intensity=3" tries other settings of the environment.
+## quick=1 leaves out what only makes edges finer. light="ssil_enabled=true ssao_intensity=3" tries other settings of sky and sun.
+## tries="NAME:SETTINGS;..." takes each view again with other settings. probe=1 puts a reflection probe over the gate (its settings: probe.NAME).
 
 const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
 const RUNWAY_HEADING: float = 197.6515
@@ -12,6 +13,7 @@ var _options: Dictionary[String, String] = {
 	"out": "/tmp/work/field_out", "cams": "spotter", "sky": "clouds_noon", "sun": "235", "strength": "0.8", "along": "520", "height": "1.5", "pitch": "4.0", "flaps": "30", "grass": "1", "strobe": "0", "parked": "", "mirror": "1", "near": "0", "gate": "", "eyes": "",
 }
 var _ground: GroundPoints
+var _probe: ReflectionProbe = null
 
 
 func _ready() -> void:
@@ -27,13 +29,7 @@ func _ready() -> void:
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		daylight.environment.sky.radiance_size = Sky.RADIANCE_SIZE_128
-	for setting: String in _options.get("light", "").split(" ", false):
-		var part: String = setting.get_slice("=", 0)
-		var value: Variant = str_to_var(setting.get_slice("=", 1))
-		if part in daylight.environment:
-			daylight.environment.set(part, value)
-		elif part in daylight.sun:
-			daylight.sun.set(part, value)
+	_adjust(daylight, _options.get("light", ""))
 	var terrain: TerrainView = TerrainView.new()
 	add_child(terrain)
 	add_child(PavementView.new())
@@ -53,6 +49,7 @@ func _ready() -> void:
 	add_child(WindConeView.new(_ground.height_at))
 	add_child(AidView.new(_ground.height_at))
 	add_child(VehicleView.new(kit))
+	add_child(HoseView.new(kit))
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -75,6 +72,8 @@ func _ready() -> void:
 		var flights: FlightsView = FlightsView.new(_ground.height_at)
 		add_child(flights)
 		flights.park()
+	if _options.has("probe") and not _options["gate"].is_empty():
+		_add_probe()
 	var camera: Camera3D = Camera3D.new()
 	camera.near = 0.5
 	camera.far = 30000.0
@@ -171,6 +170,13 @@ func _ready() -> void:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [_options["out"], view_name], 0.93)
+		for trial: String in _options.get("tries", "").split(";", false):
+			var undo: String = _adjust(daylight, trial.get_slice(":", 1))
+			for frame: int in 3:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [_options["out"], view_name, trial.get_slice(":", 0)], 0.93)
+			_adjust(daylight, undo)
 		for grade: String in _options.get("grades", "").split(";", false):
 			var set: PackedStringArray = grade.split(",")
 			var picture: Environment = daylight.environment
@@ -191,6 +197,20 @@ func _ready() -> void:
 	# Godot 4.8 hangs for ever if it quits while shaders still compile in the background
 	await get_tree().create_timer(8.0).timeout
 	get_tree().quit()
+
+
+## Sets parts of the light, like "ssil_enabled=true light_energy=2.0 probe.visible=true". Gives back the settings that undo it.
+func _adjust(daylight: Daylight, settings: String) -> String:
+	var undo: PackedStringArray = PackedStringArray()
+	for setting: String in settings.split(" ", false):
+		var part: String = setting.get_slice("=", 0)
+		for thing: Object in [_probe] if part.begins_with("probe.") else [daylight.environment, daylight.sun]:
+			var property: String = part.trim_prefix("probe.")
+			if thing != null and property in thing:
+				undo.append("%s=%s" % [part, var_to_str(thing.get(property)).replace(" ", "")])
+				thing.set(property, str_to_var(setting.get_slice("=", 1)))
+				break
+	return " ".join(undo)
 
 
 ## The pictures asked for in a gate's axes, as fixed places.
@@ -215,6 +235,27 @@ func _gate_eyes() -> Dictionary[String, Array]:
 			ends.append(Vector3(place.x, numbers[start + 1] + level - _ground.height_at(place.x, place.y), place.y))
 		eyes[entry.get_slice(":", 0)] = [ends[0], ends[1], numbers[6]]
 	return eyes
+
+
+## A probe over the gate that photographs its surroundings once, for reflections and for the light from below.
+func _add_probe() -> void:
+	for row: Dictionary in _stands():
+		if str(row["gate"]) != _options["gate"]:
+			continue
+		_probe = ReflectionProbe.new()
+		var heading: float = deg_to_rad(float(row["heading"]))
+		var middle: Vector2 = Vector2(float(row["east"]), float(row["north"])) - Vector2(sin(heading), cos(heading)) * 28.0
+		_probe.size = Vector3(60.0, 24.0, 64.0)
+		_probe.position = Vector3(middle.x, _ground.height_at(middle.x, middle.y) + 6.0, -middle.y)
+		_probe.rotation.y = -heading
+		_probe.origin_offset = Vector3(12.0, -3.0, -4.0)
+		_probe.box_projection = true
+		_probe.blend_distance = 6.0
+		_probe.max_distance = 400.0
+		_probe.update_mode = ReflectionProbe.UPDATE_ONCE
+		_probe.enable_shadows = true
+		_probe.visible = _options["probe"] == "1"
+		add_child(_probe)
 
 
 func _stands() -> Array[Dictionary]:

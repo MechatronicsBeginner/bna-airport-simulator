@@ -7,7 +7,7 @@ import math
 
 import truck_cab
 from fittings import *  # noqa: F403
-from bench import Model
+from bench import Model, sheet
 
 FRONT = 3.63                 # the cab's front panel
 REAR = -2.25
@@ -174,8 +174,12 @@ def rear_door(m, h, top):
     m.add(slab(wall.difference(hole), 0.04, 0.006, 1), "paint", place=face)
     count = 15
     step = (top - 0.26 - h - 0.10) / count
-    m.add(block(1.96, 0.028, step - 0.008, 0.009, 1), "paint", (1, 1, 1),
-          copies=[at(0, BOX_Y0 + 0.022, h + 0.10 + step * (k + 0.5)) for k in range(count)], density=0.8)
+    # one folded sheet: slats of their own would leave gaps that flicker from far away
+    line = [(BOX_Y0 + 0.024, h + 0.10)]
+    for k in range(count):
+        foot = h + 0.10 + step * k
+        line += [(BOX_Y0 + 0.010, foot + step * 0.16), (BOX_Y0 + 0.010, foot + step * 0.84), (BOX_Y0 + 0.024, foot + step)]
+    m.add(sheet(line, 1.96, 0.003), "paint", (1, 1, 1), density=0.8)
     m.box("dark", SOOT, -0.98, 0.98, BOX_Y0 + 0.036, BOX_Y0 + 0.04, h + 0.10, top - 0.26, 0.0, density=0.3)
     for s in (-1, 1):
         m.box("alloy", ALU, s * 0.97, s * 1.04, BOX_Y0 - 0.012, BOX_Y0 + 0.02, h + 0.08, top - 0.24, 0.006, 1)

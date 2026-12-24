@@ -6,6 +6,8 @@ SCAN_FOLDER holds hag.npy, the heights above the ground from the 2022 laser scan
 Beyond the scan clean_land.py has marked the cars of the aerial photo in cars_*.png.
 Writes:
   assets/vehicles/places.tsv   one standing vehicle a line, outside the ramp
+  assets/vehicles/doors.tsv    the doors of parked aircraft that stand open for them
+  assets/vehicles/hoses.tsv    the way of every hose: air from the unit under the jet bridge to the belly, fuel from the truck to the wing
   assets/vehicles/ramp.tsv     one vehicle or piece of equipment a line on the ramp, with its age. data/airport/turnaround.tsv says what
                                stands around an aircraft; finished models from tools/workshop go by their own names
   assets/roads/stalls.tsv      the painted lines between the stalls of the car parks
@@ -14,6 +16,7 @@ Writes:
 """
 import functools
 import json
+import math
 import multiprocessing
 import struct
 import sys
@@ -23,6 +26,7 @@ import shapely
 from PIL import Image, ImageDraw
 from scipy import fft
 from scipy import ndimage as nd
+from scipy.interpolate import CubicSpline, PchipInterpolator
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -108,6 +112,10 @@ def sizes():
 
 SIZES, FRONT = sizes()
 places = []
+# the gate of a parked aircraft and one of its doors that stands open
+open_doors = []
+# the gate of a parked aircraft, what runs through the hose and the points it lies on
+hoses = []
 
 
 def place(kind, east, north, heading, colour, height=None):
@@ -685,6 +693,77 @@ class Stand:
         return out
 
 
+# The air unit hangs under the outer of a bridge's three tunnels: that tunnel's length, the lengths of the round joint and the cab before
+# and behind the tunnels (world/buildings/jet_bridge_view.gd), and the outlet from the tunnel's inner end: ahead, aside, up.
+TUNNEL, ROTUNDA, CAB = 7.6, 1.9, 1.6
+OUTLET = (3.75, 0.72, -1.70)
+# the coupling for conditioned air under a 737's belly: metres behind the nose and above the ground, from Boeing's planning manual
+AIR_PORT = (15.1, 1.20)
+HOSE_RADIUS, HOSE_PIECE = 0.165, 0.11
+# the drawn pavement is up to this much higher than the height map between its corners
+CLEAR = 0.02
+# the pressure connection for fuel: behind the nose, to its right, and the wing's underside above the ground there; the nozzle's length
+FUEL_PORT, NOZZLE = (19.2, 7.70, 2.635), 0.36
+FUEL_RADIUS, FUEL_STEP = 0.038, 0.06
+BRIDGE = ("wall_east", "wall_north", "wall_floor", "hub_east", "hub_north", "hub_floor", "hub_ground", "cab_east", "cab_north", "cab_floor", "cab_ground",
+          "cab_heading", "docked")
+
+
+def air_hose(stand, bridge, rng):
+    """From the unit straight down, over the ground in lazy bends and up to the belly. Points every HOSE_PIECE metres."""
+    hub, hub_floor = np.array([bridge["hub_east"], bridge["hub_north"]]), bridge["hub_floor"]
+    cab, cab_floor = np.array([bridge["cab_east"], bridge["cab_north"]]), bridge["cab_floor"]
+    flat = (cab - hub) / np.linalg.norm(cab - hub)
+    start, stop = np.append(hub + flat * ROTUNDA, hub_floor), np.append(cab - flat * CAB, cab_floor)
+    way = (stop - start) / np.linalg.norm(stop - start)
+    side = np.array([flat[1], -flat[0]])
+    # out on the side that looks towards the tail
+    if side @ stand.ahead > 0:
+        side = -side
+    outlet = stop - way * (TUNNEL - OUTLET[0]) + np.append(side * OUTLET[1], OUTLET[2])
+
+    def lying(spot):
+        return np.append(spot, float(ground(spot[None])[0]) + HOSE_RADIUS + CLEAR)
+
+    foot = lying(outlet[:2] + side * 0.10)
+    marks = [outlet, outlet - [0, 0, 0.6], foot + [0, 0, 0.22], lying(outlet[:2] + side * 0.55)]
+    # nobody lays a hose straight
+    first, last = marks[-1][:2], stand.at(AIR_PORT[0] - 1.1, -0.55)
+    run = last - first
+    across = np.array([run[1], -run[0]]) / np.linalg.norm(run)
+    phase, size = rng.uniform(0, math.tau), rng.uniform(0.40, 0.65)
+    for t in (0.17, 0.34, 0.50, 0.66, 0.83):
+        marks.append(lying(first + run * t + across * size * math.sin(phase + 0.9 * t * np.linalg.norm(run)) * min(1.0, t / 0.2, (1 - t) / 0.25)))
+    marks.append(lying(last))
+    belly = float(ground(stand.at(AIR_PORT[0], 0)[None])[0])
+    for back, height in ((-0.35, 0.30), (-0.04, 0.62), (0.0, 0.90), (0.0, AIR_PORT[1] + 0.02)):
+        marks.append(np.append(stand.at(AIR_PORT[0] + back, -0.10 if back < -0.1 else 0.0), belly + height))
+    return laid(marks, HOSE_PIECE, stand.gate, "air")
+
+
+def laid(marks, step, gate, kind):
+    """A smooth line through the marks, one point every `step` metres. Seen from above it bends softly, and it never dips below the marks."""
+    marks = np.array(marks)
+    gone = np.concatenate([[0], np.cumsum(np.sqrt(np.linalg.norm(np.diff(marks, axis=0), axis=1)))])
+    spots = np.linspace(0, gone[-1], 1200)
+    fine = np.column_stack([CubicSpline(gone, marks[:, :2])(spots), PchipInterpolator(gone, marks[:, 2])(spots)])
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(fine, axis=0), axis=1))])
+    places = np.linspace(0, along[-1], max(2, round(along[-1] / step)) + 1)
+    say(f"  {kind} hose at", gate, "%.1f m" % along[-1])
+    return np.stack([np.interp(places, along, fine[:, k]) for k in range(3)], 1)
+
+
+def fuel_hose(stand):
+    """From the reel of the truck, which stands where turnaround.tsv puts it, over the ground to the connection under the right wing."""
+    marks = []
+    for back, side, up in ((20.02, 14.62, 1.36), (20.20, 14.42, 1.02), (20.36, 14.24, 0.50), (20.52, 14.00, None), (21.05, 13.10, None), (20.70, 11.55, None),
+                           (21.35, 10.35, None), (20.75, 8.90, None), (19.85, 8.12, None), (19.38, 7.80, 0.55), (19.24, 7.72, 1.30),
+                           (FUEL_PORT[0], FUEL_PORT[1], FUEL_PORT[2] - NOZZLE)):
+        spot = stand.at(back, side)
+        marks.append(np.append(spot, float(ground(spot[None])[0]) + (FUEL_RADIUS + CLEAR if up is None else up)))
+    return laid(marks, FUEL_STEP, stand.gate, "fuel")
+
+
 class Ramp:
     def __init__(self, obstacles):
         self.obstacles = obstacles
@@ -712,7 +791,7 @@ class Ramp:
 
 
 COLOURS = {"pushback": [WHITE, YELLOW], "tug": [WHITE, WHITE, YELLOW], "cart": [GREY, SILVER, COMPANY], "cart_empty": [GREY, SILVER, COMPANY],
-           "belt_loader": [WHITE, YELLOW], "belt_loader_low": [WHITE, YELLOW], "power_unit": [YELLOW, WHITE],
+           "belt_loader": [WHITE, YELLOW], "belt_loader_front": [WHITE, YELLOW], "belt_loader_low": [WHITE, YELLOW], "power_unit": [YELLOW, WHITE],
            "fuel_truck": [WHITE], "catering_truck": [WHITE], "catering_truck_low": [WHITE], "lavatory": [COMPANY, WHITE], "crewvan": [WHITE],
            "deicer": [WHITE], "airstairs": [WHITE, COMPANY], "cone": [WHITE], "chocks": [WHITE], "towbar": [YELLOW, RED],
            "dumpster": [GREEN, BLUE, BROWN, GREY], "firetruck": [LIME], "extinguisher_cart": [RED]}
@@ -725,13 +804,16 @@ def colour_of(kind, rng):
 def busy_stand(ramp, stand, leaving, rng):
     """What data/airport/turnaround.tsv lists for an aircraft that is being loaded or about to leave. What does not fit stays away."""
     stands = False
-    for state, kind, back, side, turn, chance, spread, swing, under, along in table("data/airport/turnaround.tsv"):
+    for state, kind, back, side, turn, chance, spread, swing, under, along, opens in table("data/airport/turnaround.tsv"):
         if state != ("leaving" if leaving else "loading") or (along == "1" and not stands):
             continue
         stands = rng.random() <= float(chance)
         if not stands:
             continue
         spot = stand.at(float(back), float(side)) + rng.uniform(-1, 1, 2) * float(spread)
+        if kind == "fuel_hose":
+            hoses.append((stand.gate, "fuel", fuel_hose(stand)))
+            continue
         if kind == "power_cable":
             # it lies on the ground, where wheels may roll over it
             place(kind, *spot, stand.heading, 0)
@@ -741,6 +823,8 @@ def busy_stand(ramp, stand, leaving, rng):
                           margin=-0.25 if belongs else -0.12, under=belongs)
         if not stands:
             say("  no room at", stand.gate, "for", kind, back, side)
+        elif opens != "-":
+            open_doors.append((stand.gate, opens))
 
 
 def idle_stand(ramp, stand, rng):
@@ -843,7 +927,10 @@ def ramp_vehicles(all_buildings):
         if stand.gate in busy:
             ramp.aircraft += stand.aircraft()
     start = len(places)
+    docked = {row[0]: dict(zip(BRIDGE, map(float, row[1:]))) for row in table("assets/buildings/bridges.tsv")}
     for number, stand in enumerate(s for s in stands if s.gate in busy):
+        if not busy[stand.gate] and docked.get(stand.gate, {}).get("docked") == 1.0:
+            hoses.append((stand.gate, "air", air_hose(stand, docked[stand.gate], np.random.default_rng(number + 700))))
         busy_stand(ramp, stand, busy[stand.gate], np.random.default_rng(sum(map(ord, stand.gate)) * 97 + number))
     for stand in stands:
         if stand.gate not in busy:
@@ -1073,6 +1160,17 @@ def main():
     first = len(places)
     ramp_vehicles(all_buildings)
     write_places("ramp", "Vehicles and equipment on the ramp", first, len(places))
+    with open(f"{REPO}/assets/vehicles/doors.tsv", "w") as file:
+        print("# Doors of parked aircraft that stand open, because something stands in front of them. Made by place_vehicles.py; do not edit.", file=file)
+        print("gate\tdoor", file=file)
+        for row in open_doors:
+            print(*row, sep="\t", file=file)
+    with open(f"{REPO}/assets/vehicles/hoses.tsv", "w") as file:
+        print("# The hoses of parked aircraft from their machine to the aircraft: the points they run through. Made by place_vehicles.py; do not edit.", file=file)
+        print("gate\those\teast [m]\tnorth [m]\theight [m]", file=file)
+        for gate, kind, points in hoses:
+            for e, n, h in points:
+                print(f"{gate}\t{kind}\t{e:.3f}\t{n:.3f}\t{h:.3f}", file=file)
 
 
 main()

@@ -1,9 +1,14 @@
 """Belt loader of the kind used at every US gate: a low four-wheeled chassis with a long conveyor on hydraulic arms.
 
-8.2 m long, 2.1 m wide. The driver sits low at the front left beside the belt. `belt_loader_low` has the belt lying on the chassis.
+8.2 m long, 2.1 m wide. The driver sits low at the front left beside the belt. `belt_loader_low` has the belt lying on the chassis,
+the two others reach up to the holds of a standing 737 and carry bags: `belt_loader_front` to 1.40 m, `belt_loader` to 1.77 m.
 """
+import random
+
 from fittings import *  # noqa: F403
 from bench import Model
+
+import cart
 
 FRAME_DARK = (0.055, 0.056, 0.062)
 BELT = (0.028, 0.028, 0.030)
@@ -17,7 +22,7 @@ TYRE = 0.35
 
 
 def build():
-    return [loader("belt_loader", 1.45, 0.75), loader("belt_loader_low", 1.05, 0.60)]
+    return [loader("belt_loader", 1.73, 0.80), loader("belt_loader_front", 1.36, 0.68), loader("belt_loader_low", 1.05, 0.60)]
 
 
 def loader(name, front, back):
@@ -27,10 +32,32 @@ def loader(name, front, back):
     left_side(m)
     right_side(m)
     driver(m)
-    ends(m, jacks_down=name == "belt_loader")
+    ends(m, jacks_down=name != "belt_loader_low")
     belt_frame(m, front, back)
     lifting(m, front, back)
+    if name != "belt_loader_low":
+        bags(m, front, back, random.Random(name))
     return m
+
+
+def bags(m, front, back, rng):
+    """A few bags on their way up or down."""
+    lean = math.degrees(math.atan2(front - back, LONG))
+    colors = [cart.BLACK_BAG, cart.NAVY, cart.GREY_BAG, cart.WINE, cart.BLACK_BAG, cart.TEAL]
+    rng.shuffle(colors)
+    with m.frame(at(BELT_X, 0.0, (front + back) / 2, (lean, 0, 0))):
+        y = -2.9 + rng.uniform(0, 0.4)
+        for color in colors[:4]:
+            wide, thick, tall = rng.uniform(0.40, 0.47), rng.uniform(0.22, 0.27), rng.uniform(0.55, 0.68)
+            style = rng.choice(("hard", "soft", "smooth", "duffel"))
+            with m.frame(at(rng.uniform(-0.04, 0.04), y, thick / 2 + 0.012, (0, 0, rng.uniform(-9, 9)))):
+                if style == "duffel":
+                    with m.frame(at(turn=(0, 0, 90))):
+                        cart.duffel(m, tall, wide - 0.08, thick, color, rng)
+                else:
+                    with m.frame(at(turn=(90, 0, 0))):
+                        cart.suitcase(m, wide, thick, tall, color, style, rng)
+            y += rng.uniform(1.25, 2.1)
 
 
 def height(y, front, back):

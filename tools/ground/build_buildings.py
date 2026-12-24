@@ -599,6 +599,9 @@ NOSE_GAP = 9.7
 # the finished bridge (tools/workshop/models/jet_bridge.py) has three tunnels: how far its cab can stand from the round joint
 SHORTEST, LONGEST = 12.3, 20.4
 DECK = 4.4  # a concourse's upper floor above its lower one
+# the body narrows towards the nose, so a docked cab turns with the skin, or its hood would stand off on that side. Then where the middle of
+# the hood stands in the cab: ahead of the point the cab turns on, and to its right (tools/workshop/models/jet_bridge.py)
+TAPER, HOOD_AHEAD, HOOD_RIGHT = np.radians(6.5), 2.30, 0.18
 SILL, AWAY_SILL = 2.65, 2.9  # the cab's floor above the apron: at a 737's door, and parked back
 WALK_SLOPE = 0.07  # the fixed walkway takes some of the way down, so that the tunnels stay flatter
 
@@ -655,7 +658,10 @@ def jet_bridges(concourses, ground_y_of, buildings):
             if docked and hand < 0:
                 continue
             if docked:
-                end = door + left * 3.3
+                # the hood stays at the door while the cab behind it swings towards the nose
+                look = -left * np.cos(TAPER) - fwd * np.sin(TAPER)
+                hood = door + left * 3.3 - left * HOOD_AHEAD - fwd * HOOD_RIGHT
+                end = hood - look * HOOD_AHEAD - np.array([look[1], -look[0]]) * HOOD_RIGHT
             else:
                 # parked back: drawn in, and swung a little towards the stand
                 a = np.radians(turn)
@@ -677,7 +683,7 @@ def jet_bridges(concourses, ground_y_of, buildings):
             continue
         hub, end, anchor, path = choice
         taken.append(path)
-        facing = -left if docked else unit(end - hub)
+        facing = -left * np.cos(TAPER) - fwd * np.sin(TAPER) if docked else unit(end - hub)
         apron, low = float(ground(end)[0]), float(ground(hub)[0])
         deck = floor + (rise_of(Point(at)) + pier.UPPER_FLOOR if built_of_bays(shape) else DECK)
         table.append([name, *anchor, deck, *hub, deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0), low, *end,
