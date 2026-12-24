@@ -5,6 +5,9 @@ extends Node3D
 ## `share` of the building work is done, and `doing` comes next.
 signal progressed(share: float, doing: String)
 
+## Whether the sun's shadows reach further when the camera is high up. A slow machine does without.
+var far_shadows: bool = true
+
 var _ground: Callable
 var _terrain: TerrainView
 var _grass: GrassView = null
@@ -71,7 +74,10 @@ func set_wind(from: float, speed: float) -> void:
 ## Keeps the fine ground and the grass around the camera and moves traffic and people. Call it after the camera has moved.
 ## `moment` is the game time in seconds, so that they stop, crawl and hurry with the aircraft.
 func follow(camera: Camera3D, moment: float) -> void:
+	var ground: float = float(_ground.call(camera.position.x, -camera.position.z))
 	_terrain.follow(camera)
+	if _daylight != null:
+		_daylight.follow(camera.position.y - ground if far_shadows else 0.0)
 	_traffic.show_at(moment, camera.global_position)
 	_kit.set_now(moment)
 	_buildings.set_now(moment)
@@ -80,7 +86,7 @@ func follow(camera: Camera3D, moment: float) -> void:
 	_riders.show_at(moment, camera.global_position)
 	_stations.show_open(_ramp.open_stops(moment))
 	if _grass != null:
-		_grass.follow(camera, float(_ground.call(camera.position.x, -camera.position.z)))
+		_grass.follow(camera, ground)
 
 
 func _add_airfield() -> void:

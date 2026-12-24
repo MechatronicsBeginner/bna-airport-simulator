@@ -7,7 +7,7 @@ extends Node3D
 ## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
 ## quick=1 leaves out what only makes edges finer. light="ssil_enabled=true ssao_intensity=3" tries other settings of sky and sun.
 ## now=20 shows the crews at the gates as they are 20 seconds after the start, moments=22,24 takes more pictures of each view.
-## tries="NAME:SETTINGS;..." takes each view again with other settings. probe=1 puts a reflection probe over the gate (its settings: probe.NAME).
+## tries="NAME:SETTINGS;..." takes each view again with other settings (shadow_map=8192 is one too). probe=1 puts a reflection probe over the gate (its settings: probe.NAME).
 
 const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
 const RUNWAY_HEADING: float = 197.6515
@@ -177,6 +177,7 @@ func _ready() -> void:
 		else:
 			camera.look_at_from_position(_on_ground(from), _on_ground(to))
 		terrain.follow(camera)
+		daylight.follow(camera.position.y - _ground.height_at(camera.position.x, -camera.position.z))
 		kit.set_now(float(_options["now"]))
 		buildings.set_now(float(_options["now"]))
 		crews.show_at(float(_options["now"]), camera.position)
@@ -233,6 +234,9 @@ func _adjust(daylight: Daylight, settings: String) -> String:
 	var undo: PackedStringArray = PackedStringArray()
 	for setting: String in settings.split(" ", false):
 		var part: String = setting.get_slice("=", 0)
+		if part == "shadow_map":
+			undo.append("shadow_map=%d" % int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")))
+			RenderingServer.directional_shadow_atlas_set_size(int(setting.get_slice("=", 1)), true)
 		for thing: Object in [_probe] if part.begins_with("probe.") else [daylight.environment, daylight.sun]:
 			var property: String = part.trim_prefix("probe.")
 			if thing != null and property in thing:

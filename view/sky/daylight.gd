@@ -6,6 +6,14 @@ const TABLE: String = "res://data/skies.tsv"
 const FOLDER: String = "res://assets/sky/"
 ## The share of the light that the airfield throws back up: the mean of its concrete and its winter grass, as the ground is drawn.
 const GROUND: Vector3 = Vector3(0.205, 0.20, 0.17)
+## Metres from the camera to where each of the four shadow maps ends, for a camera on the ground and for one HIGH above it, which sees
+## much more ground at once.
+const SHADOWS_LOW: Vector4 = Vector4(26.0, 52.0, 130.0, 260.0)
+const SHADOWS_HIGH: Vector4 = Vector4(110.0, 320.0, 900.0, 2400.0)
+const LOW: float = 12.0
+const HIGH: float = 300.0
+## Shadows that change their size in every picture flicker, so the reach grows in this many steps.
+const SHADOW_STEPS: float = 30.0
 
 ## The settings that the camera's picture depends on, open for scenes that need something else.
 var environment: Environment = Environment.new()
@@ -66,11 +74,23 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 	# the sun is half a degree wide, which softens shadows with distance
 	sun.light_angular_distance = 0.53
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 260.0
 	sun.directional_shadow_blend_splits = true
+	follow(0.0)
 	add_child(sun)
 	var towards: Vector3 = Vector3(sin(heading) * cos(height), sin(height), -cos(heading) * cos(height))
 	sun.look_at_from_position(towards * 100.0, Vector3.ZERO)
+
+
+## Lets the shadows reach as far as a camera `height` metres above the ground needs them.
+func follow(height: float) -> void:
+	var share: float = roundf(clampf(inverse_lerp(LOW, HIGH, height), 0.0, 1.0) * SHADOW_STEPS) / SHADOW_STEPS
+	var ends: Vector4 = SHADOWS_LOW.lerp(SHADOWS_HIGH, share)
+	if is_equal_approx(sun.directional_shadow_max_distance, ends.w):
+		return
+	sun.directional_shadow_max_distance = ends.w
+	sun.directional_shadow_split_1 = ends.x / ends.w
+	sun.directional_shadow_split_2 = ends.y / ends.w
+	sun.directional_shadow_split_3 = ends.z / ends.w
 
 
 static func _find(sky_name: String) -> Dictionary:
