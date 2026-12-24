@@ -17,6 +17,8 @@ const CLIMB_TIME: float = 0.05
 const FAR: float = 30000.0
 
 var view: StringName = &"chase"
+## What repairs broken pixels in the camera's picture. There is none where nothing is drawn, as in the tests.
+var clean: CleanPicture = CleanPicture.new() if CleanPicture.is_possible() else null
 
 var _views: Dictionary[StringName, CameraView] = {
 	&"chase": ChaseCamera.new(), &"orbit": OrbitCamera.new(), &"gear": GearCamera.new(),
@@ -42,6 +44,9 @@ func _init(ground: Callable, roof: Callable) -> void:
 	_context.ground = ground
 	_context.roof = roof
 	far = FAR
+	if clean != null:
+		compositor = Compositor.new()
+		compositor.compositor_effects = [clean]
 
 
 ## Changes the camera. Choosing the current one again puts it back to its starting framing.

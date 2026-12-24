@@ -64,9 +64,19 @@ func _process(_delta: float) -> void:
 		_write()
 
 
-## Adds a line to the report, with the camera it happened in.
-func note(what: String) -> void:
-	_notes.append("Made simpler after %.0f s in the %s view: %s" % [Time.get_ticks_msec() / 1000.0, _game.rig.view, what])
+## Adds a line about a picture that had to become simpler.
+func note_simpler(what: String) -> void:
+	_note("made simpler, %s" % what)
+
+
+## Adds a line about a part of the picture that the player switched off to find a fault, with the broken pixels until then.
+func note_test(what: String) -> void:
+	var broken: int = _game.rig.clean.repaired[CleanPicture.Place.PICTURE] if _game.rig.clean != null else 0
+	_note("test, %s switched off, %d broken pixels so far" % [what, broken])
+
+
+func _note(what: String) -> void:
+	_notes.append("After %.0f s in the %s view: %s" % [Time.get_ticks_msec() / 1000.0, _game.rig.view, what])
 
 
 func _write() -> void:
@@ -89,10 +99,25 @@ func _write() -> void:
 		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f" % [view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)],
 				sorted[-1], _chip[view] / sorted.size(), _work[view] / sorted.size(), _orders[view] / sorted.size()])
 	lines.append_array(_notes)
+	lines.append_array(_broken())
 	lines.append_array(_errors())
 	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(lines) + "\n")
+
+
+## Broken pixels in the picture, and what lay at some of them.
+func _broken() -> PackedStringArray:
+	var clean: CleanPicture = _game.rig.clean
+	if clean == null:
+		return []
+	var out: PackedStringArray = ["", "Broken pixels repaired in %d pictures: %d in the picture, %d in the reflections, %d in the copy for the next reflections" % [
+			clean.pictures, clean.repaired[CleanPicture.Place.PICTURE], clean.repaired[CleanPicture.Place.REFLECTIONS], clean.repaired[CleanPicture.Place.COPY]]]
+	for at: int in range(0, clean.notes.size(), 12):
+		var n: PackedFloat32Array = clean.notes.slice(at, at + 12)
+		out.append("  east %.1f, north %.1f, height %.1f, %.0f m away; faces %.2f %.2f %.2f, roughness %.2f; reflection %.3f %.3f %.3f, share %.3f" % [
+				n[0], -n[2], n[1], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], n[11]])
+	return out
 
 
 ## Errors that the engine noted since the start.

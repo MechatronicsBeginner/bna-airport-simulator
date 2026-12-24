@@ -37,6 +37,7 @@ var controls: CameraControls
 var setup: LandingSetup
 var tape: FlightRecorder = FlightRecorder.new()
 var replay: Replay = Replay.new(tape)
+var picture_test: PictureTest
 ## The aircraft of the present landing.
 var number: int = 0
 ## Milliseconds that the game's own part of the last picture took the processor, without the drawing orders. For the report.
@@ -94,7 +95,8 @@ func _ready() -> void:
 	if _options.has("report"):
 		var report: SpeedLog = SpeedLog.new(_options["report"], self, (Time.get_ticks_msec() - began) / 1000.0)
 		add_child(report)
-		guard.simplified.connect(report.note)
+		guard.simplified.connect(report.note_simpler)
+		picture_test.switched.connect(report.note_test)
 
 
 func _process(delta: float) -> void:
@@ -153,6 +155,7 @@ func seconds_on_screen() -> float:
 ## Clears the runway and begins an approach with the choices on the panel.
 func start_landing() -> void:
 	stop_replay()
+	picture_test.stop()
 	clock.paused = false
 	tape.clear()
 	for one: AircraftState in _picture(clock.after).aircraft:
@@ -224,6 +227,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_help_button.button_pressed = not _help_button.button_pressed
 		KEY_M:
 			_sound_button.button_pressed = not _sound_button.button_pressed
+		KEY_T:
+			picture_test.next()
 		KEY_R:
 			if replay.active:
 				stop_replay()
@@ -342,7 +347,9 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_replay_bar.visible = false
 	_replay_bar.live_asked.connect(stop_replay)
 	_panels.add_child(_replay_bar)
-	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar]:
+	picture_test = PictureTest.new(rig, k)
+	_panels.add_child(picture_test)
+	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar, picture_test]:
 		each.resized.connect(_arrange.bind(tops))
 	setup.visibility_changed.connect(_arrange.bind(tops))
 	help.visibility_changed.connect(_arrange.bind(tops))
@@ -361,6 +368,7 @@ func _arrange(tops: Control) -> void:
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
 	var bar_top: float = _panels.size.y - (CameraBar.BUTTON.y + 2.0 * CameraBar.PADDING + CameraBar.BOTTOM) * controls.ui_scale()
 	_replay_bar.position = Vector2((_panels.size.x - _replay_bar.size.x) / 2.0, bar_top - _replay_bar.size.y - edge * 0.6).round()
+	picture_test.position = Vector2((_panels.size.x - picture_test.size.x) / 2.0, _replay_bar.position.y - picture_test.size.y - edge * 0.6).round()
 
 
 func _read_choices() -> void:
