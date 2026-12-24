@@ -32,6 +32,12 @@ RATE = 15  # pictures a second in the table; the shader fills in between them
 EXTRA = ["case", "rod", "phone"]  # bones for what a person carries; their size is zero while it is not there
 WITH_EXTRA = len(BONES) + len(EXTRA)
 HANDS = {"rest": (0.35, 0.45, 0.3), "grip": (1.0, 1.2, 0.7), "hold": (0.6, 0.7, 0.4)}
+# How the hands move a bag, over a recording of somebody who only stands or walks: seconds, how much they follow, the middle between them
+# (up and ahead, metres), how far the back leans forward (degrees). world/people/crew_view.gd lets the bag itself follow the same way.
+BAG = {"take": [(0.0, 0, 1.00, 0.25, 0), (0.50, 1, 0.86, 0.62, 24), (0.70, 1, 0.86, 0.62, 24), (1.35, 1, 1.02, 0.36, -2), (1.6, 1, 1.02, 0.36, -2)],
+       "carry": [(0.0, 1, 1.02, 0.36, -2)],
+       "put": [(0.0, 1, 1.02, 0.36, -2), (0.65, 1, 0.92, 0.66, 16), (0.85, 1, 0.92, 0.66, 16), (1.35, 0, 1.00, 0.30, 2), (1.6, 0, 1.0, 0.25, 0)]}
+APART = 0.21  # metres from the middle to each hand
 KINDS = ["skin", "top", "bottom", "accent", "hair", "plain", "red", "black", "knit", "eye", "case", "scalp"]
 CASE = np.array([0.36, 0.24, 0.56])  # metres: width between the hands, thickness, length
 ROD = 0.41
@@ -84,8 +90,38 @@ def hand(body, move, side, along, palm):
     move.turns[NUMBER[f"wrist.{side}"]] = many
 
 
-def arm(body, move, side, target):
-    moves.reach(body, move, (f"upperarm01.{side}", f"lowerarm01.{side}", f"wrist.{side}"), target)
+def arm(body, move, side, target, partly=None):
+    """Brings a wrist to a place, or with `partly` = (places of the palm, shares) so far of the way there."""
+    if partly is not None:
+        target = partly[0] - np.array([0, 0, 0.085])
+    moves.reach(body, move, (f"upperarm01.{side}", f"lowerarm01.{side}", f"wrist.{side}"), target, partly[1] if partly is not None else None)
+
+
+def _reach(body, feet):
+    """How high somebody holds a bag against a man of average height, whose head begins 1.58 m above the ground."""
+    return (body.heads()[NUMBER["head"]][1] - feet_floor(feet)) / 1.58
+
+
+def handle(body, feet, move, what):
+    """Lets both hands take, carry or put down a bag."""
+    when = np.arange(len(move)) * move.step
+    keys = np.array(BAG[what], float)
+    k = np.clip(np.searchsorted(keys[:, 0], when, side="right") - 1, 0, max(len(keys) - 2, 0))
+    far = min(1, len(keys) - 1)
+    t = np.clip((when - keys[k, 0]) / np.maximum(keys[k + far, 0] - keys[k, 0], 1e-6), 0, 1)
+    now = keys[k] + (keys[k + far] - keys[k]) * (t * t * (3 - 2 * t))[:, None]
+    lean = np.radians(now[:, 4])
+    size = _reach(body, feet)
+    for b, name in enumerate(BONES):
+        part = {"root": 0.0, "spine05": 0.25, "spine04": 0.5, "spine03": 0.75, "head": 0.6}.get(name, 1.0)
+        if not name.startswith(("pelvis", "upperleg", "lowerleg", "foot", "toe")):
+            move.turns[b] = Rotation.from_rotvec(np.outer(lean * part, [1.0, 0, 0])) * move.turns[b]
+    for side, s in (("L", 1), ("R", -1)):
+        spot = np.stack([np.full(len(move), s * APART), now[:, 2] * size, now[:, 3]], 1)
+        free = move.turns[NUMBER[f"wrist.{side}"]]
+        arm(body, move, side, None, (spot, now[:, 1]))
+        hand(body, move, side, (-s * 0.25, 0.10, 0.96), (-s * 0.95, 0.25, -0.2))
+        move.turns[NUMBER[f"wrist.{side}"]] = moves.between(free, move.turns[NUMBER[f"wrist.{side}"]], now[:, 1:2])
 
 
 def record(body, feet, row, folder):
@@ -107,15 +143,19 @@ def record(body, feet, row, folder):
         else:
             moves.ground(body, move, feet, True)
         moves.face_front(move)
-        move = moves.loop(move, float(row["fade [s]"]))
+        if row["kind"] != "once":
+            move = moves.loop(move, float(row["fade [s]"]))
     size = {name: np.zeros(len(move)) for name in EXTRA}
     turn = {name: Rotation.identity(len(move)) for name in EXTRA}
     place = {name: np.zeros((len(move), 3)) for name in EXTRA}
     grips = {"L": row["hands"], "R": row["hands"]}
     hips = move.hips
+    if extra[0] in BAG:
+        handle(body, feet, move, extra[0])
+        grips = {"L": "rest", "R": "rest"}
     if extra[0] == "wheel":
         for side, s in (("L", 1), ("R", -1)):
-            arm(body, move, side, hips * [0, 1, 0] + [s * 0.17, 0.27, hips[:, 2].mean() + 0.40])
+            arm(body, move, side, hips * [0, 1, 0] + [s * 0.18, 0.16, hips[:, 2].mean() + 0.47])
             hand(body, move, side, (-s * 0.35, 0.55, 0.75), (-s * 0.75, -0.65, 0.1))
     if extra[0] == "phone":
         arm(body, move, "R", hips + [-0.10, 0.20, 0.27])
@@ -536,6 +576,11 @@ def main():
         rows = np.concatenate(blocks)
         rows.reshape(len(rows), -1, 4).astype("<f2").tofile(out / "moves.bin")
         (assets / "moves.tsv").write_text("\n".join(lines) + "\n")
+        lines = ["# Where the middle between the hands is while they move a bag. Made by tools/people/make.py; do not edit.",
+                 "sex\tmove\tat [s]\tup [m]\tahead [m]"]
+        for sex, body in bones.body.items():
+            lines += [f"{sex}\t{what}\t{at}\t{up * _reach(body, bones.feet[sex]):.3f}\t{ahead}" for what, keys in BAG.items() for at, _, up, ahead, _ in keys]
+        (assets / "hands.tsv").write_text("\n".join(lines) + "\n")
         print("moves", rows.shape)
     names = [n for n in asked if n not in ("sheet", "moves")] or ([] if asked else [r["name"] for r in cast])
     sizes = {}

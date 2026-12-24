@@ -1,0 +1,57 @@
+# Who works around a 737 at its gate, and the round everybody walks. Places as in turnaround.tsv: back counts from its nose towards the tail,
+# side to its right, turn from its heading. With `on` a vehicle, they count from that vehicle's middle and its own heading.
+# Rows with the same who follow each other: at each place somebody does a move for so many seconds (0: once through it) and then walks on
+# to the next place, or gets there with `by` that move. After the last place the round starts again. A single row just stays there.
+# needs: the door that must be open or the vehicle that must stand there. spread: how much the places of this round vary.
+# The first word of who says which people of tools/people/cast.tsv can do it.
+state	who	chance	needs	spread [m]	on	back [m]	side [m]	up [m]	turn [deg]	move	for [s]	by
+loading	loader_rear	1	hold_rear	0.04	-	32.30	11.20	0	90	take	0	carry
+loading	loader_rear	1	hold_rear	0.04	-	28.30	9.80	0	-60	-	0	carry
+loading	loader_rear	1	hold_rear	0.04	-	27.95	9.36	0	-90	put	0	walk2
+loading	loader_rear	1	hold_rear	0.04	-	29.20	10.30	0	150	-	0	walk2
+loading	loader_front	1	hold_front	0.04	-	4.55	11.20	0	90	take	0	carry
+loading	loader_front	1	hold_front	0.04	-	7.40	10.90	0	180	-	0	carry
+loading	loader_front	1	hold_front	0.04	-	8.54	9.46	0	-90	put	0	walk2
+loading	loader_front	1	hold_front	0.04	-	7.30	10.70	0	0	-	0	walk2
+loading	lead_rear	0.8	hold_rear	0.25	-	25.60	10.60	0	150	phone	9	walk3
+loading	lead_rear	0.8	hold_rear	0.25	-	25.90	8.60	0	-120	look	7.2	walk3
+loading	lead_nose	0.7	-	0.4	-	-1.00	-1.80	0	170	stand	13.6	walk3
+loading	lead_nose	0.7	-	0.4	-	0.60	-3.60	0	160	hips	7.5	walk3
+loading	fueler	1	fuel_truck	0.15	-	20.40	8.70	0	-35	stand	20.4	walk3
+loading	fueler	1	fuel_truck	0.15	-	20.60	9.90	0	-60	folded	14.5	walk3
+loading	fueler	1	fuel_truck	0.15	-	16.90	9.60	0	100	look	10.8	walk3
+loading	caterer_front	1	galley_front	0.03	-	5.05	2.75	2.75	-90	stand	13.6	walk3
+loading	caterer_front	1	galley_front	0.03	-	5.35	3.25	2.75	10	hips	6	walk3
+loading	caterer_rear	1	galley_rear	0.03	-	31.80	2.85	2.75	-90	look	10.8	walk3
+loading	caterer_rear	1	galley_rear	0.03	-	32.10	3.30	2.75	-30	folded	8.7	walk3
+loading	pilot	0.6	-	0.3	-	1.20	-3.30	0	-150	-	0	walk3
+loading	pilot	0.6	-	0.3	-	4.10	-2.60	0	90	look	7.2	walk3
+loading	pilot	0.6	-	0.3	-	12.20	-5.60	0	180	look	10.8	walk3
+loading	pilot	0.6	-	0.3	-	14.60	-9.30	0	-150	-	0	walk3
+loading	pilot	0.6	-	0.3	-	22.80	-15.20	0	-150	hips	6	walk3
+loading	pilot	0.6	-	0.3	-	27.20	-13.00	0	150	-	0	walk3
+loading	pilot	0.6	-	0.3	-	23.40	-5.20	0	25	look	10.8	walk3
+loading	pilot	0.6	-	0.3	-	31.00	-4.20	0	180	-	0	walk3
+loading	pilot	0.6	-	0.3	-	41.80	-3.40	0	20	stand	6.8	walk3
+loading	pilot	0.6	-	0.3	-	30.00	-5.60	0	0	-	0	walk3
+loading	pilot	0.6	-	0.3	-	26.40	-12.20	0	-30	-	0	walk3
+loading	pilot	0.6	-	0.3	-	15.20	-10.40	0	0	-	0	walk3
+loading	pilot	0.6	-	0.3	-	9.00	-6.40	0	0	-	0	walk3
+loading	talker_a	0.35	-	0.2	-	-5.60	-11.20	0	70	talk	0	-
+loading	talker_b	0.35	talker_a	0.05	-	-5.20	-10.05	0	-110	talk	0	-
+leaving	driver	1	pushback	0	pushback	-0.67	-0.45	0.76	0	drive	0	-
+leaving	headset	1	pushback	0.2	-	0.20	3.30	0	-160	stand	27.2	walk3
+leaving	headset	1	pushback	0.2	-	-1.80	3.90	0	-140	hips	9	walk3
+leaving	wing_left	0.9	-	0.4	-	25.60	-19.60	0	150	folded	17.4	walk3
+leaving	wing_left	0.9	-	0.4	-	27.60	-19.00	0	120	look	10.8	walk3
+leaving	wing_right	0.9	-	0.4	-	25.60	19.60	0	-150	stand	20.4	walk3
+leaving	wing_right	0.9	-	0.4	-	27.20	19.20	0	-120	hips	6	walk3
+leaving	lead_done	0.8	-	0.5	-	-4.20	11.20	0	150	shift	0	-
+leaving	talker_a	0.5	-	0.2	-	-5.90	9.20	0	60	talk	0	-
+leaving	talker_b	0.5	talker_a	0.05	-	-5.40	10.30	0	-115	talk	0	-
+idle	talker_a	0.35	-	1.5	-	-4.50	-9.00	0	80	talk	0	-
+idle	talker_b	0.35	talker_a	0.05	-	-4.30	-7.90	0	-100	talk	0	-
+idle	walker	0.4	-	0.8	-	-3.20	-14.00	0	90	-	0	walk
+idle	walker	0.4	-	0.8	-	-2.80	0.00	0	90	-	0	walk
+idle	walker	0.4	-	0.8	-	-3.40	14.50	0	0	look	7.2	walk
+idle	walker	0.4	-	0.8	-	-2.40	0.00	0	-90	-	0	walk

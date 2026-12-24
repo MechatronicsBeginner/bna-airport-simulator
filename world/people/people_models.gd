@@ -63,6 +63,15 @@ func has_move(move: String) -> bool:
 	return _moves.has(move)
 
 
+## How long a movement lasts, in seconds.
+func length(move: String) -> float:
+	return _moves[move].long
+
+
+func sex(person: String) -> String:
+	return _sex[person]
+
+
 ## How fast a person gets along with a movement, in metres per second.
 func speed(person: String, move: String) -> float:
 	return _moves[move].speed[_sex[person]]
@@ -73,7 +82,7 @@ func copy(person: String, place: Transform3D, move: String, ahead: float, look: 
 	var drawing: MeshInstance3D = MeshInstance3D.new()
 	drawing.mesh = _mesh(person)
 	drawing.custom_aabb = ROOM
-	drawing.transform = place.translated_local(Vector3(0.0, _lift[person], 0.0)).scaled_local(Vector3.ONE * look.size)
+	drawing.transform = standing(person, place, look.size)
 	drawing.set_instance_shader_parameter("top", look.top)
 	drawing.set_instance_shader_parameter("bottom", look.bottom)
 	drawing.set_instance_shader_parameter("accent", look.accent)
@@ -83,9 +92,18 @@ func copy(person: String, place: Transform3D, move: String, ahead: float, look: 
 	return drawing
 
 
-## Lets a person do something else. `pace` is 1 for the speed it was recorded at.
-func play(drawing: MeshInstance3D, move: String, ahead: float, pace: float = 1.0) -> void:
+## Where the drawing of a person goes so that the soles stand on `place`.
+func standing(person: String, place: Transform3D, size: float) -> Transform3D:
+	return place.translated_local(Vector3(0.0, _lift[person], 0.0)).scaled_local(Vector3.ONE * size)
+
+
+## Lets a person do something else. `pace` is 1 for the speed it was recorded at. With `since`, the moment on the clock when it began,
+## the old movement runs into the new one.
+func play(drawing: MeshInstance3D, move: String, ahead: float, pace: float = 1.0, since: float = -INF) -> void:
 	var found: Move = _moves[move]
+	if is_finite(since):
+		drawing.set_instance_shader_parameter("before", drawing.get_instance_shader_parameter("motion"))
+	drawing.set_instance_shader_parameter("changed", since if is_finite(since) else -1000.0)
 	drawing.set_instance_shader_parameter("motion", Vector4(found.first, found.rows, ahead, found.rows / found.long * pace))
 
 

@@ -1,0 +1,24 @@
+# Where the middle between the hands is while they move a bag. Made by tools/people/make.py; do not edit.
+sex	move	at [s]	up [m]	ahead [m]
+male	take	0.0	1.022	0.25
+male	take	0.5	0.879	0.62
+male	take	0.7	0.879	0.62
+male	take	1.35	1.043	0.36
+male	take	1.6	1.043	0.36
+male	carry	0.0	1.043	0.36
+male	put	0.0	1.043	0.36
+male	put	0.65	0.940	0.66
+male	put	0.85	0.940	0.66
+male	put	1.35	1.022	0.3
+male	put	1.6	1.022	0.25
+female	take	0.0	0.936	0.25
+female	take	0.5	0.805	0.62
+female	take	0.7	0.805	0.62
+female	take	1.35	0.954	0.36
+female	take	1.6	0.954	0.36
+female	carry	0.0	0.954	0.36
+female	put	0.0	0.954	0.36
+female	put	0.65	0.861	0.66
+female	put	0.85	0.861	0.66
+female	put	1.35	0.936	0.3
+female	put	1.6	0.936	0.25

@@ -106,7 +106,7 @@ def engine(m):
 def cab(m):
     # the cab's side: a door with a big window; the front leans back
     wide = 0.96
-    y0, y1, y2, z0, z1, z2 = 0.14, 1.60, 1.42, 0.98, 1.34, 2.02
+    y0, y1, y2, z0, z1, z2 = 0.14, 1.60, 1.40, 0.98, 1.34, 2.20
     outline = polygon((y0, z0), (y1, z0), (y1, z1), (y2, z2), (y0, z2))
     window = rounded(polygon((y0 + 0.12, z1 - 0.02), (y1 - 0.12, z1 - 0.02), (y2 - 0.09, z2 - 0.12), (y0 + 0.12, z2 - 0.12)), 0.04)
     for s in (-1, 1):

@@ -11,8 +11,10 @@ var _grass: GrassView = null
 var _daylight: Daylight
 var _cones: WindConeView
 var _traffic: TrafficView
-## Finished models are loaded once and shared by everything that shows them.
+var _crews: CrewView
+## Finished models and people are loaded once and shared by everything that shows them.
 var _kit: KitModels = KitModels.new()
+var _people: PeopleModels = PeopleModels.new()
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -33,6 +35,7 @@ func build(with_grass: bool) -> void:
 		["the city around", func() -> void: add_child(CityView.new())],
 		["lights and signs", func() -> void: _add_airfield()],
 		["cars and trucks", func() -> void: _add_vehicles()],
+		["people", func() -> void: _crews = CrewView.new(_people, _kit); add_child(_crews)],
 	]
 	if with_grass:
 		steps.append(["grass", func() -> void: _grass = GrassView.new(_terrain.near_heights, _terrain.near_box); add_child(_grass)])
@@ -59,11 +62,12 @@ func set_wind(from: float, speed: float) -> void:
 	_cones.set_wind(from, speed)
 
 
-## Keeps the fine ground and the grass around the camera and moves the traffic. Call it after the camera has moved.
-## `moment` is the game time in seconds, so that cars stop, crawl and hurry with the aircraft.
+## Keeps the fine ground and the grass around the camera and moves traffic and people. Call it after the camera has moved.
+## `moment` is the game time in seconds, so that they stop, crawl and hurry with the aircraft.
 func follow(camera: Camera3D, moment: float) -> void:
 	_terrain.follow(camera)
 	_traffic.show_at(moment, camera.global_position)
+	_crews.show_at(moment, camera.global_position)
 	if _grass != null:
 		_grass.follow(camera, float(_ground.call(camera.position.x, -camera.position.z)))
 
