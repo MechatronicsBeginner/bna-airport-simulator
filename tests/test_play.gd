@@ -102,3 +102,10 @@ func test_the_guard_acts_only_when_the_chip_is_slow_for_seconds() -> void:
 			first = frame / 40.0
 	near(first, SpeedGuard.SETTLE + SpeedGuard.WATCH, 0.1, "seconds until it acts after a change to a slow camera")
 	guard.free()
+
+
+func test_no_more_pictures_than_the_eye_needs() -> void:
+	# a share of what the screen shows, so that every picture stays up equally long
+	var expected: Dictionary[float, int] = {165.0: 55, 144.0: 72, 120.0: 60, 60.0: 60, 59.94: 60, 30.0: 30, -1.0: 60}
+	for screen: float in expected:
+		equal(SpeedGuard.pictures_a_second(screen), expected[screen], "a screen with %.0f pictures a second" % screen)

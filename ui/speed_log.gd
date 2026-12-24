@@ -18,9 +18,11 @@ var _last: int = Time.get_ticks_usec()
 var _written: int = Time.get_ticks_usec()
 var _view: StringName = &""
 var _new_view: int = 0
-## Milliseconds of every picture, by camera, and the time the graphics chip needed for it.
+## Milliseconds of every picture, by camera, and the sums of what the graphics chip needed for it, the game's own work and the drawing orders.
 var _pictures: Dictionary[StringName, PackedFloat32Array] = {}
 var _chip: Dictionary[StringName, float] = {}
+var _work: Dictionary[StringName, float] = {}
+var _orders: Dictionary[StringName, float] = {}
 var _most_triangles: int = 0
 var _notes: PackedStringArray = PackedStringArray()
 
@@ -49,8 +51,13 @@ func _process(_delta: float) -> void:
 		if not _pictures.has(_view):
 			_pictures[_view] = PackedFloat32Array()
 			_chip[_view] = 0.0
+			_work[_view] = 0.0
+			_orders[_view] = 0.0
 		_pictures[_view].append(took)
-		_chip[_view] += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+		var picture: RID = get_viewport().get_viewport_rid()
+		_chip[_view] += RenderingServer.viewport_get_measured_render_time_gpu(picture)
+		_work[_view] += _game.own_work
+		_orders[_view] += RenderingServer.viewport_get_measured_render_time_cpu(picture) + RenderingServer.get_frame_setup_time_cpu()
 		_most_triangles = maxi(_most_triangles, roundi(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	if now - _written > EVERY * 1e6:
 		_written = now
@@ -66,11 +73,12 @@ func _write() -> void:
 	var lines: PackedStringArray = [
 		"BNA Airport Simulator, version %s" % ProjectSettings.get_setting("application/config/version", "?"),
 		"Graphics: %s, %s" % [RenderingServer.get_video_adapter_name(), " ".join(OS.get_video_adapter_driver_info())],
-		"Window %s, scaling %.2f, screen %.0f Hz" % [get_window().size, _game.controls.ui_scale(), DisplayServer.screen_get_refresh_rate()],
+		"Window %s, scaling %.2f, screen %.0f Hz, at most %d pictures a second" % [
+			get_window().size, _game.controls.ui_scale(), DisplayServer.screen_get_refresh_rate(), Engine.max_fps],
 		"Loading took %.1f s" % _loading_seconds,
 		"Graphics memory %.0f MB, memory %.0f MB, up to %.1f million triangles" % [
 			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6, Performance.get_monitor(Performance.MEMORY_STATIC) / 1e6, _most_triangles / 1e6],
-		"", "camera\tpictures\taverage ms\tslowest 1 in 100 ms\tslowest ms\tgraphics chip ms",
+		"", "camera\tpictures\taverage ms\tslowest 1 in 100 ms\tslowest ms\tgraphics chip ms\tgame's own work ms\tdrawing orders ms",
 	]
 	for view: StringName in _pictures:
 		var sorted: PackedFloat32Array = _pictures[view].duplicate()
@@ -78,8 +86,8 @@ func _write() -> void:
 		var total: float = 0.0
 		for one: float in sorted:
 			total += one
-		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f" % [
-			view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)], sorted[-1], _chip[view] / sorted.size()])
+		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f" % [view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)],
+				sorted[-1], _chip[view] / sorted.size(), _work[view] / sorted.size(), _orders[view] / sorted.size()])
 	lines.append_array(_notes)
 	lines.append_array(_errors())
 	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)
