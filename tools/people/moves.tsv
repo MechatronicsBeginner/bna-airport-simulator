@@ -1,7 +1,7 @@
 # Which seconds of which recording become which move. Recordings: see moves.py.
 # kind: stand (feet planted), seat, walk (one step cycle on the spot). look and lean: average pitch of head and back, - keeps the recorded one.
 # once: like stand, but played from its beginning to its end and not again and again.
-# with: what is added: phone, wheel (hands on a steering wheel), pull (a case behind the person), bag (carried between two seconds),
+# with: what is added: phone, wheel (hands on a steering wheel), pull (a case behind the person), case (it stands beside the person), bag (carried between two seconds),
 # take, carry and put (the hands follow a bag that the game draws).
 move	recording	from [s]	to [s]	kind	look [deg]	lean [deg]	hands	fade [s]	with
 stand	77_02	0	7.8	stand	-6	-3	rest	1.0	-
@@ -22,6 +22,8 @@ walk2	35_01	0	99	walk	-4	-3	rest	0.14	-
 walk3	113_25	0.5	5	walk	-4	-3	rest	0.14	-
 stroll	82_11	0	99	walk	-4	-3	rest	0.14	-
 pull	35_01	0	99	walk	-4	-3	rest	0.14	pull
+wait	77_02	0	7.8	stand	-6	-3	rest	1.0	case
+waitlook	40_10	0	4.6	stand	-3	-3	rest	1.0	case
 take	77_02	1.0	2.6	once	-14	-	hold	0	take
 put	77_02	3.0	4.6	once	-14	-	hold	0	put
 hold	77_02	0	7.8	stand	-6	-3	hold	1.0	carry

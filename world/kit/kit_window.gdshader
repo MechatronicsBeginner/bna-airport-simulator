@@ -1,15 +1,18 @@
 shader_type spatial;
 // Tinted panes of a concourse with the gate lounge behind them. The lounge is not built: every point of a pane works out where its line of
 // sight meets the floor, the ceiling, a row of columns, the seats and the far wall. All lengths are metres in the axes of the wall piece.
-// COLOR: three random numbers of the pane.
+// The people in it are flat pictures of the people of the airport (tools/people/crowd.gd). COLOR: three random numbers of the pane.
 
 instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D crowd : source_color, filter_linear_mipmap, repeat_disable;
+uniform float now = 0.0; // seconds
 
 varying vec3 spot;
 varying vec3 eye;
 varying flat vec3 pane;
 varying flat float place;
+varying flat vec2 along; // metres along the wall at the middle of the piece, and how much the piece is stretched
 
 const float BAY = 9.144;
 const float PANE = 1.391;
@@ -19,16 +22,38 @@ const float FAR = 10.5; // from the glass to the wall across the walkway
 const float COLUMNS = 5.2;
 const vec3 TINT = vec3(0.34, 0.39, 0.38); // what the glass lets through
 const float INSIDE = 0.16; // the light in the lounge against daylight
+const vec2 PICTURE = vec2(4.0 / 3.0, 2.0); // metres that one picture of a person covers
+const vec2 SHEET = vec2(16.0, 4.0); // pictures: standing, sitting and with a case, then walking in eight steps each
+const float STEPS = 8.0;
+const float PACE = 1.2; // metres a second
+const float CYCLE = 1.13; // seconds for two steps
 
 void vertex() {
 	spot = VERTEX;
 	eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 	pane = COLOR.rgb;
 	place = floor(MODEL_MATRIX[3].x) * 0.37 + floor(MODEL_MATRIX[3].z) * 0.73;
+	along = vec2(dot(MODEL_MATRIX[3].xyz, normalize(MODEL_MATRIX[0].xyz)), length(MODEL_MATRIX[0].xyz));
 }
 
 float chance(vec2 cell) {
 	return fract(sin(dot(cell, vec2(12.9898, 78.233)) + place) * 43758.5453);
+}
+
+// the same for all pieces of a wall, so that nobody is cut where two pieces meet
+float draw(float cell, float what) {
+	return fract(sin(cell * 12.9898 + what * 78.233) * 43758.5453);
+}
+
+// Somebody from the sheet: metres from the middle of the picture, metres above the floor, and the size of a dot of the screen in metres.
+vec4 figure(vec2 at, float number, float size) {
+	vec2 part = vec2(at.x / PICTURE.x + 0.5, 1.0 - at.y / PICTURE.y);
+	if (part.x < 0.01 || part.x > 0.99 || part.y < 0.01 || part.y > 0.99) {
+		return vec4(0.0);
+	}
+	vec2 cell = vec2(mod(number, SHEET.x), floor(number / SHEET.x));
+	vec2 dots = vec2(size) / (PICTURE * SHEET);
+	return textureGrad(crowd, (cell + part) / SHEET, vec2(dots.x, 0.0), vec2(0.0, dots.y));
 }
 
 // 1 between two edges, with a border as wide as a picture point
@@ -71,30 +96,60 @@ void fragment() {
 		room = mix(room, vec3(0.9, 1.0, 1.25), between(y, 2.68, 2.98, soft) * step(kind, 0.40) * 0.5);
 	}
 	// what stands in the lounge, nearest last
-	float shade = 0.25 + 1.6 * daylight;
+	float size = (length(dFdx(way)) + length(dFdy(way))) * 0.5;
+	float before = length(spot - eye);
+	// people walk both ways behind the seats
+	for (int lane = 1; lane >= 0; lane--) {
+		float away = 7.5 + 1.2 * float(lane);
+		vec3 there = spot + way * (away / into);
+		float side = lane == 0 ? 1.0 : -1.0;
+		float x = (along.x + there.x * along.y) * side - PACE * now;
+		float cell = floor(x / 4.4);
+		float who = draw(cell, 5.0 + float(lane));
+		if (away / into < reach && who < 0.62) {
+			float number = 32.0 + STEPS * floor(draw(cell, 9.0) * 4.0) + floor(fract(now / CYCLE + who * 7.0) * STEPS);
+			vec4 person = figure(vec2(x - (cell + 0.3 + 0.4 * draw(cell, 11.0)) * 4.4, there.y - FLOOR), number, size * (before + away / into));
+			room = mix(room, person.rgb * 0.75, person.a);
+		}
+	}
 	vec3 at_column = spot + way * (COLUMNS / into);
 	float post = between(mod(at_column.x, BAY), 0.0, 0.55, soft) * step(FLOOR, at_column.y) * step(at_column.y, CEILING);
 	room = mix(room, vec3(0.60, 0.58, 0.54) * 0.7, post * step(COLUMNS / into, reach));
-	for (int row = 1; row >= 0; row--) {
-		float away = 1.15 + 1.9 * float(row);
-		vec3 at_seat = spot + way * (away / into);
-		float y = at_seat.y - FLOOR;
-		if (away / into < reach) {
-			float x = mod(at_seat.x, BAY);
-			float seat = between(mod(x, 0.61), 0.05, 0.56, soft) * between(y, 0.42, 0.88, soft) + between(y, 0.30, 0.44, soft);
-			seat *= between(x, 1.2, 7.6, soft);
-			room = mix(room, vec3(0.030, 0.032, 0.040) * (1.0 + 4.0 * exp(-away)), clamp(seat, 0.0, 1.0));
-			// people: one here and there, sitting or standing
-			float cell = floor(at_seat.x / 0.61);
-			float who = chance(vec2(cell, float(row) + 20.0));
-			float middle = (cell + 0.5) * 0.61;
-			float x_off = abs(at_seat.x - middle);
-			float tall = who < 0.05 ? 1.72 + 1.2 * who : 1.22 + 0.8 * who;
-			float head = smoothstep(0.115 + soft, 0.105 - soft * 0.5, length(vec2(x_off, (y - tall + 0.12) * 0.86)));
-			float body = smoothstep(0.23 + soft, 0.22 - soft * 0.5, x_off + max(y - tall + 0.42, 0.0) * 0.9) * step(y, tall - 0.24);
-			vec3 clothes = 0.25 * vec3(chance(vec2(cell, 31.0)), chance(vec2(cell, 32.0)), chance(vec2(cell, 33.0))) + 0.03;
-			vec3 person = mix(clothes, vec3(0.30, 0.20, 0.15), head) * shade * 1.5;
-			room = mix(room, person, max(head, body) * step(who, 0.16) * step(0.0, y));
+	// from far to near: people who stand, a row of seats that faces the window, one that faces away from it, people at the window
+	for (int row = 3; row >= 0; row--) {
+		float away = row == 3 ? 4.3 : row == 2 ? 3.05 : row == 1 ? 1.35 : 0.55;
+		if (away / into > reach) {
+			continue;
+		}
+		vec3 there = spot + way * (away / into);
+		float y = there.y - FLOOR;
+		float x = along.x + there.x * along.y;
+		float daylight_here = 0.45 + 1.5 * exp(-away * 0.42);
+		bool seats = row == 1 || row == 2;
+		float wide = seats ? 1.22 : 1.5;
+		float cell = floor(x / wide);
+		float who = draw(cell, 20.0 + float(row));
+		float aside = x - (cell + 0.5) * wide - (seats ? 0.0 : (draw(cell, 24.0) - 0.5) * 0.6);
+		float bank = seats ? between(mod(x, 9.76), 1.22, 8.54, soft) : 1.0;
+		float seat = 0.0;
+		if (seats) {
+			seat = between(mod(x + 0.305, 0.61), 0.05, 0.56, soft) * between(y, 0.42, 0.88, soft) + between(y, 0.30, 0.44, soft);
+			seat = clamp(seat * bank, 0.0, 1.0);
+		}
+		vec3 leather = vec3(0.030, 0.032, 0.040) * (1.0 + 4.0 * exp(-away));
+		if (row == 2) {
+			room = mix(room, leather, seat);
+		}
+		if (who < (row == 0 ? 0.13 : seats ? 0.42 : 0.30) * bank) {
+			float picked = floor(draw(cell, 28.0) * 4.0);
+			float number = row == 2 ? 16.0 + picked + 2.0 * step(1.5, picked) : row == 1 ? 18.0 + picked + 2.0 * step(1.5, picked)
+				: floor(draw(cell, 29.0) * 24.0);
+			number += seats ? 0.0 : 8.0 * step(15.5, number);
+			vec4 person = figure(vec2(aside, y), number, size * (before + away / into));
+			room = mix(room, person.rgb * daylight_here * 1.3, person.a);
+		}
+		if (row == 1) {
+			room = mix(room, leather, seat);
 		}
 	}
 	// a blind hangs down in a few panes

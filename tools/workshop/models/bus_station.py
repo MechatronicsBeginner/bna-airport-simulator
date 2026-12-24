@@ -42,7 +42,7 @@ MEMBRANE = (0.80, 0.81, 0.80)
 STONE = (0.95, 0.94, 0.91)
 PAVING = (0.69, 0.685, 0.66)
 PLAIN = (1.0, 1.0, 1.0)
-CURB = (0.93, 0.60, 0.04)
+CURB = (0.94, 0.72, 0.09)
 LIT = (0.96, 0.98, 1.0)
 SEAL = (0.22, 0.22, 0.215)
 HAND = (0.02, 0.02, 0.022)
@@ -91,7 +91,7 @@ def soffit(m, x0, x1, y0, y1, z, along=1.15, across=1.86):
     m.box("dark", SOOT, x0, x1, y0, y1, z + 0.012, z + 0.04, 0.0, 1, density=0.2)
     rows_, columns = max(1, round((y1 - y0) / across)), max(1, round((x1 - x0) / along))
     dx, dy = (x1 - x0) / columns, (y1 - y0) / rows_
-    m.add(block(dx - 0.012, dy - 0.012, 0.02, 0.003, 1), "coat", CEILING,
+    m.add(block(dx - 0.022, dy - 0.022, 0.02, 0.004, 1), "coat", CEILING,
           copies=[at(x0 + dx * (i + 0.5), y0 + dy * (j + 0.5), z + 0.010) for i in range(columns) for j in range(rows_)], density=0.5)
 
 
@@ -401,7 +401,13 @@ def outer_wall(m, y, z0, wide=SECTION, inner=False):
     for z, z1 in ((FOOT, -2.42), (-2.42, -0.62)):
         for k in range(2):
             x = -half + half * k
-            m.box("precast", STONE, x + 0.008, x + half - 0.008, lo, hi, z + 0.008, z1 - 0.008, 0.010, 1)
+            # wide bevels, so that the joints still read as lines from the ramp
+            m.box("precast", STONE, x + 0.006, x + half - 0.006, lo, hi, z + 0.006, z1 - 0.006, 0.018, 1)
+            if inner:
+                continue
+            # broad and deep, because fine ribs break up in the simpler versions for the distance
+            ribs = [x + 0.24 + (half - 0.48) * (i + 0.5) / 5 for i in range(5)]
+            m.add(block((half - 0.48) / 10, 0.12, z1 - z - 0.44, 0.014, 1), "precast", STONE, copies=[at(r, hi, (z + z1) / 2) for r in ribs], density=0.5)
     m.box("rubber", SEAL, -half, half, lo + 0.04, hi - 0.03, FOOT, -0.6, 0.0, 1, density=0.2)
     out = hi if sign_ > 0 else lo
     m.box("precast", STONE, -half + 0.004, half - 0.004, lo - (0 if sign_ > 0 else 0.07), hi + (0.07 if sign_ > 0 else 0), -0.61, 0.62, 0.018, 2)

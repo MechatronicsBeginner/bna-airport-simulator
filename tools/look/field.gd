@@ -59,6 +59,8 @@ func _ready() -> void:
 	add_child(crews)
 	var ramp: RampTrafficView = RampTrafficView.new(kit, people)
 	add_child(ramp)
+	var riders: RidersView = RidersView.new(people, ramp)
+	add_child(riders)
 	var grass: GrassView = null
 	if _options["grass"] == "1":
 		grass = GrassView.new(terrain.near_heights, terrain.near_box)
@@ -173,8 +175,10 @@ func _ready() -> void:
 		else:
 			camera.look_at_from_position(_on_ground(from), _on_ground(to))
 		terrain.follow(camera)
+		kit.set_now(float(_options["now"]))
 		crews.show_at(float(_options["now"]), camera.position)
 		ramp.show_at(float(_options["now"]), camera.position)
+		riders.show_at(float(_options["now"]), camera.position)
 		stations.show_open(ramp.open_stops(float(_options["now"])))
 		if grass != null:
 			grass.follow(camera, _ground.height_at(camera.position.x, -camera.position.z))
@@ -190,8 +194,10 @@ func _ready() -> void:
 			get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [_options["out"], view_name, trial.get_slice(":", 0)], 0.93)
 			_adjust(daylight, undo)
 		for moment: String in _options.get("moments", "").split(",", false):
+			kit.set_now(float(moment))
 			crews.show_at(float(moment), camera.position)
 			ramp.show_at(float(moment), camera.position)
+			riders.show_at(float(moment), camera.position)
 			stations.show_open(ramp.open_stops(float(moment)))
 			await get_tree().process_frame
 			await RenderingServer.frame_post_draw

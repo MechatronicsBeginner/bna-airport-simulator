@@ -22,6 +22,12 @@ func _init() -> void:
 	_glass.set_shader_parameter("grime", _grime)
 	_window.shader = preload("res://world/kit/kit_window.gdshader")
 	_window.set_shader_parameter("grime", _grime)
+	_window.set_shader_parameter("crowd", preload("res://assets/people/crowd.png"))
+
+
+## The clock of the people who walk about behind the windows, in seconds.
+func set_now(now: float) -> void:
+	_window.set_shader_parameter("now", now)
 
 
 ## Whether there is a finished model of that name.

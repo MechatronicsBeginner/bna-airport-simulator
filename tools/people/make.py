@@ -165,6 +165,13 @@ def record(body, feet, row, folder):
         arm(body, move, "R", hips * [0.4, 0.5, 0.0] + [-0.26, 0.5 * hips[:, 1].mean() - 0.11, -0.30])
         hand(body, move, "R", (0.0, -0.80, -0.55), (0.75, -0.2, 0.3))
         grips["R"] = "grip"
+    if extra[0] == "case":
+        # it stands upright to the right and does not sway with the person; the hand lies on its handle
+        beside = np.array([-0.35, 0.03 + CASE[2] / 2, 0.10])
+        grasp = beside + [0, CASE[2] / 2 + ROD, 0.038 - CASE[1] / 2]
+        arm(body, move, "R", np.repeat([grasp + [0.01, 0.035, -0.085]], len(move), 0))
+        hand(body, move, "R", (-0.05, -0.30, 0.95), (0.05, -0.95, -0.30))
+        grips["R"] = "hold"
     for side in "LR":
         moves.curl(body, move, side, HANDS[grips[side]])
     starts = moves.pose(body, move)
@@ -182,6 +189,10 @@ def record(body, feet, row, folder):
         side = np.repeat([[1.0, 0, 0]], len(move), 0)
         turn["case"] = turn["rod"] = Rotation.from_matrix(np.stack([side, np.cross(along, side), along], 2))
         place["case"] = place["rod"] = wheels + along * CASE[2] / 2
+        size["case"][:] = size["rod"][:] = 1
+    if extra[0] == "case":
+        turn["case"] = turn["rod"] = Rotation.from_matrix(np.repeat([[[1.0, 0, 0], [0, 0, 1.0], [0, -1.0, 0]]], len(move), 0))
+        place["case"] = place["rod"] = np.repeat([beside], len(move), 0)
         size["case"][:] = size["rod"][:] = 1
     if extra[0] == "bag":
         when = np.arange(len(move)) * move.step
