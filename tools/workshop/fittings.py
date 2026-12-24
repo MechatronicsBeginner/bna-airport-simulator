@@ -199,4 +199,11 @@ def side(shape, x0, x1):
     return at(min(x0, x1), 0, 0) @ turn
 
 
+def wheel_back(m, where, radius, width, rim=0.56, side=1, color=(0.09, 0.09, 0.10)):
+    """The inner face of a `wheel` with the same numbers, for wheels that can be seen from behind: without it one looks through the rim."""
+    h, w = radius * rim, width / 2
+    dish = turned([(0, -w * 0.30), (h * 0.55, -w * 0.38), (h * 0.9, -w * 0.62), (h + 0.008, -w * 0.72)], 20)
+    m.add(dish, "coat", color, at(*where) @ at(turn=(0, 90 * side, 0)), density=0.3)
+
+
 __all__ = [n for n in dir() if not n.startswith("_")]
