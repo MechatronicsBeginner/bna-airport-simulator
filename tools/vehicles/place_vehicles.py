@@ -36,9 +36,12 @@ RAMP_ONLY = sys.argv[4:] == ["ramp"]
 sys.path.insert(0, HERE + "/hangar")
 sys.path.insert(0, HERE + "/map")
 sys.path.insert(0, HERE + "/ground")
+sys.path.insert(0, HERE + "/terminal")
 sys.path.insert(0, HERE + "/vehicles")
 sys.argv = [sys.argv[0], GROUND, REPO]
 import build_roads  # noqa: E402  (reads its folders from the arguments)
+import curbs  # noqa: E402
+import plaza  # noqa: E402
 import ways  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
@@ -46,8 +49,8 @@ Image.MAX_IMAGE_PIXELS = None
 # the scan: columns from east -2000, rows from north 2400 southwards
 SCAN_WEST, SCAN_NORTH, CELL = -2000.0, 2400.0, 0.5
 TERMINAL = (350.0, 0.0, 1250.0, 1350.0)
-# the jet bridges and their garages stand on these; cars on their top decks
-GARAGES = ("b3124", "b5143", "b1671")
+# the garages' top decks without a roof: outline, height, and how much of them stays empty
+DECKS = ((plaza.OPEN_DECK, plaza.NORTH_DECK, 0.0), (plaza.SOUTH, plaza.SOUTH_DECK, 0.35))
 # The game draws a parked 737 with its nose 10.3 m from the wall point, the picture scene with 9.2 m. Between the two, both look right.
 NOSE_FROM_WALL = 9.7
 NOSE_WHEEL, MAIN_WHEELS, TRACK = 4.33, 20.12, 2.86
@@ -477,18 +480,18 @@ def car_parks(all_buildings, surfaces):
             lines += stall_lines(places[start:])
             lamps += lamp_masts(part, scan)
     write_marks(lines, lamps, surfaces)
-    for name in GARAGES:
-        shape, height = all_buildings[name]
-        outline = np.array(shape.exterior.coords)
-        deck = float(np.median(ground(outline))) + height
-        rng = np.random.default_rng(int(name[1:]))
+    for number, (corners, deck, empty) in enumerate(DECKS):
+        shape = plaza.outline(corners).buffer(-1.5)
+        for tower in plaza.TOWERS:
+            shape = shape.difference(tower.buffer(6.0))
+        rng = np.random.default_rng(3000 + number)
         start = len(places)
-        scan_cars(shape.buffer(-1.5), scan, deck, rng)
+        scan_cars(shape, scan, deck, rng)
         found = len(places) - start
-        # a garage that was not yet built, or not scanned, is filled by rule
+        # a deck that the scan shows almost empty is filled by rule
         if found < shape.area / 120:
             del places[start:]
-            ruled += rule_cars(shape.buffer(-2.0), rng, deck, skip=lambda spot: False)
+            ruled += rule_cars(shape.buffer(-0.5), rng, deck, skip=lambda _spot, rng=rng, empty=empty: rng.random() < empty)
         else:
             scanned += found
     say("cars from the scan", scanned, "by rule", ruled)
@@ -1115,30 +1118,37 @@ def write_lanes(surfaces):
     say("lanes", len(out), f"{total / 1000:.1f} km")
 
 
-def curbside(surfaces):
-    """Cars and shuttle buses that have stopped at the kerb of the terminal's roads."""
+def curbside():
+    """Cars and shuttle buses that have stopped at the pavements of the terminal's two roads. Traffic runs to the south there."""
     rng = np.random.default_rng(9)
-    reach = box(780.0, 650.0, 1060.0, 1150.0)
-    houses = unary_union([shape for name, (shape, _) in buildings().items() if name not in GARAGES]).buffer(0.3)
-    count, taken = 0, []
-    for s in build_roads.read_stretches():
-        if s.name != "Terminal Drive" or not s.line.intersects(reach):
-            continue
-        d = rng.uniform(3.0, 12.0)
-        while d < s.line.length - 6.0:
-            a, b = np.array(s.line.interpolate(d).coords[0]), np.array(s.line.interpolate(d + 1.0).coords[0])
-            kind = str(rng.choice(["saloon", "suv", "van", "shuttle"], p=[0.34, 0.38, 0.12, 0.16]))
+    straight = lambda u, south, north: curbs.place(np.full(2, u), np.array([north, south]))  # noqa: E731
+    lane = 1.45  # from the kerb to the middle of a stopped car
+    rows = [  # the way of the row, its height, the share of cars, vans and buses, and the longest gap
+        (straight(curbs.FIRST + lane, -10.0, 86.0), curbs.upper, (0.36, 0.42, 0.18, 0.04), 7.0),
+        (curbs.bent(17.6 - lane, 132.0, 168.0)[::-1], curbs.upper, (0.40, 0.42, 0.18, 0.0), 16.0),
+        (curbs.bent(17.6 - lane, -80.0, -52.0)[::-1], curbs.upper, (0.40, 0.42, 0.18, 0.0), 12.0),
+        (curbs.bent(curbs.EDGE - curbs.SECOND - lane, -34.0, 116.0)[::-1], curbs.upper, (0.38, 0.40, 0.16, 0.06), 14.0),
+        (straight(82.5 + lane, -26.0, 96.0), curbs.lower, (0.38, 0.44, 0.18, 0.0), 6.0),
+        (straight(93.4 + lane, -38.0, 106.0), curbs.lower, (0.40, 0.40, 0.18, 0.02), 14.0),
+        (straight(109.2 + lane, -38.0, 106.0), curbs.lower, (0.10, 0.10, 0.25, 0.55), 18.0)]
+    count = 0
+    for way, height, shares, gap in rows:
+        line = LineString(way)
+        crossings = curbs.UPPER_CROSSINGS if height is curbs.upper else curbs.LOWER_CROSSINGS
+        d = rng.uniform(1.0, 6.0)
+        while True:
+            kind = str(rng.choice(["saloon", "suv", "van", "shuttle"], p=shares))
             length = SIZES[kind][0]
-            d += length + rng.uniform(1.5, 14.0)
-            ahead = (b - a) / max(np.linalg.norm(b - a), 1e-6)
-            spot = a + np.array([ahead[1], -ahead[0]]) * 2.6
-            heading = np.degrees(np.arctan2(ahead[0], ahead[1]))
-            shape = footprint(kind, *spot, heading, 0.2)
-            z = surfaces.heights(spot[None], "bridge" if s.bridge else "road")[0]
-            if not reach.contains(Point(spot)) or np.isnan(z) or houses.intersects(shape) or any(shape.intersects(o) for o in taken):
+            if d + length > line.length:
+                break
+            a, b = (np.array(line.interpolate(d + length / 2 + s).coords[0]) for s in (-1.0, 1.0))
+            spot = (a + b) / 2
+            if min(abs(curbs.own(*spot)[1] - v) for v in crossings) < length / 2 + 2.4:
+                d += 1.0  # nobody stops on a crosswalk
                 continue
-            taken.append(shape)
-            place(kind, *spot, heading, COMPANY if kind == "shuttle" and rng.random() < 0.5 else winter(rng), float(z))
+            d += length + 1.0 + rng.uniform(0.0, gap) * rng.random()
+            heading = np.degrees(np.arctan2(*(b - a))) + rng.normal(0, 0.8)
+            place(kind, *spot, heading, COMPANY if kind == "shuttle" and rng.random() < 0.5 else winter(rng), float(height(spot)[0]))
             count += 1
     say("vehicles at the kerb", count)
 
@@ -1164,7 +1174,7 @@ def main():
         surfaces = Surfaces()
         car_parks(all_buildings, surfaces)
         yard_cars(all_buildings)
-        curbside(surfaces)
+        curbside()
         write_places("places", "Vehicles that stand still outside the ramp", 0, len(places))
         write_lanes(surfaces)
     first = len(places)

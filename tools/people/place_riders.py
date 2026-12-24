@@ -20,15 +20,10 @@ REPO = sys.argv[1]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "vehicles"))
 import ways  # noqa: E402
 
-PERSONS = ["suit_a", "suit_b", "man_a", "man_b", "man_c", "woman_a", "woman_b", "woman_c", "woman_d"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clothes import PERSONS, dressed  # noqa: E402
+
 SEATED = ["man_b", "woman_c", "woman_a", "suit_a"]
-# Clothes for a winter's day, hair and luggage. Written as on screen (sRGB).
-TOPS = ["23283a", "2c2c2f", "5a1f28", "2f4a3c", "8a6f4d", "6d7076", "34507a", "d8d2c4", "16171a", "4d4a2e", "7b3b2a", "b9bcc2", "1d3f4f", "9a8f82", "3c2a45"]
-BOTTOMS = ["1c2436", "26282d", "3a4a63", "5b5344", "17181b", "746a58", "2d3a52"]
-HAIR = ["1b1310", "2a1c14", "3a281b", "0f0d0c", "57422c", "8a6a44", "4a2a1a"]
-SHIRTS = ["d9d6cf", "8f97a3", "b7c3d1", "3b3f46", "e6e2d8", "6b2e33"]
-GREY = ["b9b5ae", "8f8a83", "d2cec6"]
-CASES = ["15161a", "1c2338", "5a1a22", "3a3d42", "23504f", "a7a9ab", "7c2f52", "c0752a"]
 RIDERS = (10, 15)
 WITH_CASE = 0.45
 # measures of the hall, the walkway and the platform (tools/workshop/models/bus_station.py, tools/ground/place_stations.py)
@@ -386,9 +381,7 @@ def main():
                         break
             for k, ride in enumerate(here):
                 name = f"{number}{way[0]}{k:02d}"
-                old = ride.person in ("man_b", "woman_c")
-                riders.append([name, number, ride.person, rng.choice(TOPS), rng.choice(BOTTOMS), rng.choice(SHIRTS), rng.choice(GREY if old else HAIR),
-                               rng.choice(CASES), f"{ride.size:.3f}", f"{ride.pace:.3f}"])
+                riders.append([name, number, ride.person, *dressed(ride.person, rng), f"{ride.size:.3f}", f"{ride.pace:.3f}"])
                 for at, aboard, place, heading, move in ride.rows:
                     rides.append([name, f"{at:.2f}", int(aboard), *(f"{v:.3f}" for v in place), f"{heading:.1f}", move])
     write("riders", "Passengers of the bus to the satellite", ["who", "bus", "person", "top", "bottom", "accent", "hair", "extra", "size", "pace"], riders)
