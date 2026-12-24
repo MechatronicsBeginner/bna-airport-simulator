@@ -81,7 +81,7 @@ void fragment() {
 	vec4 fine = texture(detail, vec3(UV2 / DETAIL_SIZE, float(PATTERN[kind])));
 	vec4 dirt = texture(grime, UV2 / GRIME_SIZE);
 	float broad = texture(grime, UV2 / (GRIME_SIZE * 3.7) + 0.31).r;
-	vec3 colour = paint;
+	vec3 colour = clamp(paint, vec3(0.0), vec3(1.0)); // see big.gdshader
 	float rough = ROUGH[kind] * (0.6 + 0.8 * fine.b);
 	float metal = METAL[kind];
 

@@ -117,7 +117,9 @@ void fragment() {
 	vec4 broad = texture(grime, UV / 9.7 + 0.31);
 	float upward = clamp(out_way.y, 0.0, 1.0);
 	float upright = 1.0 - abs(out_way.y);
-	vec3 colour = paint * mix(1.0, fine.a, 0.6);
+	// at the edge of a triangle that is thinner than a pixel, a value between its corners can run far out of their range
+	float lit = clamp(light, 0.0, 1.0);
+	vec3 colour = clamp(paint, vec3(0.0), vec3(1.0)) * mix(1.0, fine.a, 0.6);
 	float rough = ROUGH[kind] * (0.75 + 0.5 * fine.b);
 	float metal = METAL[kind];
 	float specular = 0.5;
@@ -231,11 +233,11 @@ void fragment() {
 	float size = inversesqrt(max(max(dot(first, first), dot(second, second)), 1e-20));
 	NORMAL = normalize(NORMAL + (first * slope.x + second * slope.y) * size);
 
-	ALBEDO = colour * shade * mix(vec3(1.0), BOUNCED, 0.7 * (1.0 - light * light) * (0.5 + 0.5 * out_way.y));
+	ALBEDO = colour * shade * mix(vec3(1.0), BOUNCED, 0.7 * (1.0 - lit * lit) * (0.5 + 0.5 * out_way.y));
 	METALLIC = metal;
 	ROUGHNESS = clamp(rough, 0.04, 1.0);
 	SPECULAR = specular;
 	EMISSION = glow;
-	AO = light * light;
+	AO = lit * lit;
 	AO_LIGHT_AFFECT = 0.0;
 }

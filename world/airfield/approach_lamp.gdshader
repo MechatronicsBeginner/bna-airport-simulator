@@ -21,9 +21,10 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(vec3(0.10), vec3(0.55), glass);
-	ROUGHNESS = mix(0.6, 0.15, glass);
+	float lens = clamp(glass, 0.0, 1.0); // see big.gdshader
+	ALBEDO = mix(vec3(0.10), vec3(0.55), lens);
+	ROUGHNESS = mix(0.6, 0.15, lens);
 	// the beam is narrow, so a lamp looks dim from the side
 	float ahead = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	EMISSION = colour * glass * brightness * power * strength * pow(ahead, 6.0);
+	EMISSION = colour * lens * brightness * power * strength * pow(ahead, 6.0);
 }

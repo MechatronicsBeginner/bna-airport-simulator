@@ -27,6 +27,8 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
-	AO = light * light;
+	// at the edge of a triangle that is thinner than a pixel, the value between its corners can run far out of their range
+	float lit = clamp(light, 0.0, 1.0);
+	AO = lit * lit;
 	AO_LIGHT_AFFECT = 0.0;
 }

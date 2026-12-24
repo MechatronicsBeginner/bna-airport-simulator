@@ -73,7 +73,7 @@ void fragment() {
 	}
 	if (kind == 7) {
 		float wear = dot(detail(concrete, place, 2.3), vec3(0.333));
-		ALBEDO = mix(ALBEDO, vec3(0.60, 0.60, 0.57) * clamp(mix(1.0, wear, 0.7), 0.5, 1.1), cover * 0.9);
+		ALBEDO = mix(ALBEDO, vec3(0.60, 0.60, 0.57) * clamp(mix(1.0, wear, 0.7), 0.5, 1.1), clamp(cover, 0.0, 1.0) * 0.9);
 	}
 	// the surfaces are nearly flat and lit as flat, whichever way a triangle was turned
 	if (kind != 4) {

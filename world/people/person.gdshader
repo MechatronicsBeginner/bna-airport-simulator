@@ -56,6 +56,6 @@ void fragment() {
 	ALBEDO = min(colour, vec3(0.95));
 	ROUGHNESS = rough;
 	SPECULAR = shine;
-	AO = COLOR.r;
+	AO = clamp(COLOR.r, 0.0, 1.0); // see big.gdshader
 	AO_LIGHT_AFFECT = 0.25;
 }

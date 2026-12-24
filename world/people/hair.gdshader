@@ -18,6 +18,6 @@ void fragment() {
 	ROUGHNESS = 0.55;
 	SPECULAR = 0.35;
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
-	AO = COLOR.r;
+	AO = clamp(COLOR.r, 0.0, 1.0); // see big.gdshader
 	AO_LIGHT_AFFECT = 0.4;
 }
