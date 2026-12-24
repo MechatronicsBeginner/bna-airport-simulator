@@ -1,0 +1,42 @@
+"""Makes finished models and their wear maps.
+
+Run: /tmp/venv_bpy/bin/python tools/workshop/make.py REPOSITORY MODEL...
+Each MODEL is a file in models/ with a function `build()` that returns one bench.Model or several.
+Writes assets/kit/NAME.glb and assets/kit/NAME_wear.png. The labels' sheet is written by labels.py.
+"""
+import importlib
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE / "models")]
+import bench  # noqa: E402
+import numpy as np  # noqa: E402
+
+
+def main():
+    folder = Path(sys.argv[1]) / "assets/kit"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in sys.argv[2:]:
+        bench.fresh()
+        began = time.time()
+        built = importlib.import_module(name).build()
+        for model in built if isinstance(built, list) else [built]:
+            nodes = model.finish()
+            count = sum(len(d["triangles"]) for d in nodes.values())
+            bench.write(folder / f"{model.name}.glb", {model.name: nodes})
+            with tempfile.NamedTemporaryFile(suffix=".npz") as numbers:
+                flat = {f"{n}:{k}": v for n, d in nodes.items() for k, v in d.items()}
+                np.savez(numbers, **flat, **{"body:stands": np.array(getattr(model, "stands", True))})
+                numbers.flush()
+                subprocess.run([sys.executable, "-I", str(HERE / "wear.py"), numbers.name, str(folder / f"{model.name}_wear.png"), str(model.size)],
+                               check=True)
+            low = np.min([d["position"].min(0) for d in nodes.values()], 0)
+            high = np.max([d["position"].max(0) for d in nodes.values()], 0)
+            print(f"{model.name}: {count} triangles, {len(model.parts)} parts, size {np.round(high - low, 2)}, {time.time() - began:.0f} s", flush=True)
+
+
+main()

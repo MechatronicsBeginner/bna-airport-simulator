@@ -1,6 +1,8 @@
 extends Node3D
 ## One thing on a plain floor under the game's sky, for a quick look while it is being made.
 ## Arguments after --: out=FOLDER what=plane eyes=NAME:X,Y,Z,X,Y,Z,LENS;... (where the camera stands, what it looks at, degrees)
+## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE;...
+## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
 ## For a plane: up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
 
 const FLOOR: Color = Color(0.42, 0.41, 0.39)
@@ -15,7 +17,14 @@ func _ready() -> void:
 	for argument: String in OS.get_cmdline_user_args():
 		var cut: int = argument.find("=")
 		_options[argument.left(cut)] = argument.substr(cut + 1)
-	add_child(Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), true))
+	var daylight: Daylight = Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), true)
+	add_child(daylight)
+	if _options.has("quick"):
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		daylight.environment.ssao_enabled = false
+		daylight.environment.glow_enabled = false
+		daylight.environment.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	var floor_mesh: PlaneMesh = PlaneMesh.new()
 	floor_mesh.size = Vector2(3000.0, 3000.0)
 	var paint: StandardMaterial3D = StandardMaterial3D.new()
@@ -25,7 +34,7 @@ func _ready() -> void:
 	var floor_: MeshInstance3D = MeshInstance3D.new()
 	floor_.mesh = floor_mesh
 	add_child(floor_)
-	add_child(_subject())
+	add_child(_kit() if _options["what"] == "kit" else _subject())
 	if _options.has("haze"):
 		for haze: Node in find_children("haze_*", "", true, false):
 			((haze as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", float(_options["haze"]))
@@ -41,13 +50,31 @@ func _ready() -> void:
 		var numbers: PackedFloat64Array = eye.get_slice(":", 1).split_floats(",")
 		camera.look_at_from_position(Vector3(numbers[0], numbers[1], numbers[2]), Vector3(numbers[3], numbers[4], numbers[5]))
 		camera.fov = numbers[6]
-		for frame: int in 3:
+		for frame: int in (1 if _options.has("quick") else 3):
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [_options["out"], eye.get_slice(":", 0)], 0.93)
 		print(eye.get_slice(":", 0), " after ", Time.get_ticks_msec(), " ms")
 	# Godot 4.8 hangs for ever if it quits while shaders still compile in the background
 	OS.kill(OS.get_process_id())
+
+
+func _kit() -> Node3D:
+	var models: KitModels = KitModels.new()
+	var all: Node3D = Node3D.new()
+	for entry: String in _options["models"].split(";", false):
+		var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")
+		var many: MultiMesh = MultiMesh.new()
+		many.transform_format = MultiMesh.TRANSFORM_3D
+		many.use_custom_data = true
+		many.mesh = models.mesh(entry.get_slice(":", 0))
+		many.instance_count = 1
+		many.set_instance_transform(0, Transform3D(Basis(Vector3.UP, -deg_to_rad(numbers[2])), Vector3(numbers[0], 0.0, numbers[1])))
+		many.set_instance_custom_data(0, Color(numbers[3], numbers[4], numbers[5], numbers[6]))
+		var drawing: MultiMeshInstance3D = MultiMeshInstance3D.new()
+		drawing.multimesh = many
+		all.add_child(drawing)
+	return all
 
 
 func _subject() -> Node3D:
