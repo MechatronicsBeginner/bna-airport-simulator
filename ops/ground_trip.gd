@@ -4,6 +4,8 @@ extends RefCounted
 
 ## Nobody waits here.
 const NEVER: float = -1.0
+## Seconds.
+const JUST_BEFORE: float = 0.1
 
 var path: TaxiPath
 ## Milliseconds of game time.
@@ -116,12 +118,13 @@ func speed_at(sample: int) -> float:
 
 
 ## Where it is at a moment: [the last sample it passed, the share of the way to the next one, speed, acceleration].
-func moment(time: int) -> PackedFloat64Array:
+func moment(time: float) -> PackedFloat64Array:
 	var seconds: float = (time - begin) / 1000.0
 	var last: int = _comes.size() - 1
 	var index: int = _comes.bsearch(seconds, false) - 1
 	if index < 0:
-		return [0.0, 0.0, first_speed if seconds >= 0.0 else 0.0, 0.0]
+		# a picture between two ticks may show the moment just before the flight module handed it over
+		return [0.0, first_speed * maxf(seconds, -JUST_BEFORE) / (path.at[1] - path.at[0]), first_speed, 0.0]
 	if index >= last:
 		return [last - 1.0, 1.0, 0.0, 0.0]
 	if seconds <= _goes[index]:
@@ -136,7 +139,7 @@ func moment(time: int) -> PackedFloat64Array:
 
 
 ## Metres the nose wheel has rolled at a moment.
-func metres_at(time: int) -> float:
+func metres_at(time: float) -> float:
 	var now: PackedFloat64Array = moment(time)
 	return lerpf(path.at[int(now[0])], path.at[int(now[0]) + 1], now[1])
 

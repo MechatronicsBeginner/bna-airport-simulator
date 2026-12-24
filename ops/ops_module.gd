@@ -55,13 +55,11 @@ var squeezed: int = 0
 
 var _flights: FlightModule
 var _planner: TaxiPlanner
-var _pose: GroundPose
 var _next_number: int = 1
 var _next_arrival: int = 0
 var _ways: Dictionary[String, Array] = {}
 var _paths: Dictionary[String, TaxiPath] = {}
-## Pictures of aircraft at whose gate nothing changes any more.
-var _still: Dictionary[int, AircraftState] = {}
+var _published: OpsPicture
 
 
 func _init(flights: FlightModule, errors: PackedStringArray) -> void:
@@ -72,7 +70,6 @@ func _init(flights: FlightModule, errors: PackedStringArray) -> void:
 	airlines = Airline.load_all(net, errors)
 	plan = GroundPlan.new(net.near.size())
 	_planner = TaxiPlanner.new(rules, plan)
-	_pose = GroundPose.new(net, flights.ground, flights.types)
 	for ends: Array in FLOWS:
 		for end: String in ends:
 			runways[end] = RunwayUse.new(end)
@@ -119,46 +116,28 @@ func find(number: int) -> Visit:
 	return null
 
 
-func publish(sim: Sim, snapshot: Snapshot) -> void:
-	var picture: OpsPicture = OpsPicture.new()
-	for visit: Visit in visits:
-		var line: OpsPicture.Line = OpsPicture.Line.new()
-		line.number = visit.number
-		line.callsign = visit.callsign
-		line.airline = visit.airline
-		line.paint = visit.paint
-		line.type_id = visit.type_id
-		line.gate = visit.gate
-		line.runway = visit.runway
-		line.doing = _doing(visit, sim.now)
-		line.is_here = visit.phase != Visit.Phase.EXPECTED
-		line.since = visit.since
-		line.leaves = visit.ready_at
-		picture.lines.append(line)
-		if visit.is_on_ground():
-			picture.aircraft.append(_state(visit, sim.now))
-	picture.ends = PackedStringArray(FLOWS[flow])
-	picture.arrived = arrived
-	picture.departed = departed
-	snapshot.parts[id()] = picture
+func publish(_sim: Sim, snapshot: Snapshot) -> void:
+	if not _is_up_to_date():
+		var next: OpsPicture = OpsPicture.new()
+		for visit: Visit in visits:
+			var old: Visit = _published.find(visit.number) if _published != null else null
+			next.visits.append(old if old != null and old.changes == visit.changes else visit.copy())
+		next.ends = PackedStringArray(FLOWS[flow])
+		next.arrived = arrived
+		next.departed = departed
+		_published = next
+	snapshot.parts[id()] = _published
 
 
-func _state(visit: Visit, now: int) -> AircraftState:
-	if _still.has(visit.number):
-		return _still[visit.number]
-	var state: AircraftState = _pose.of(visit, now)
-	if visit.phase == Visit.Phase.PARKED and state.fan_left == 0.0:
-		_still[visit.number] = state
-	return state
-
-
-func _doing(visit: Visit, now: int) -> String:
-	if visit.phase == Visit.Phase.TAXI_OUT and visit.trip.path.from_stand != "":
-		if now < visit.trip.begin:
-			return "ready, waits for a free way"
-		if now < visit.trip.time_at(visit.trip.path.at[visit.trip.path.pushed], true):
-			return "pushing back"
-	return Visit.NAMES[visit.phase]
+## Whether the picture that was published last still shows how things are.
+func _is_up_to_date() -> bool:
+	if _published == null or _published.visits.size() != visits.size() or _published.ends[0] != FLOWS[flow][0]:
+		return false
+	for index: int in visits.size():
+		var copy: Visit = _published.visits[index]
+		if copy.number != visits[index].number or copy.changes != visits[index].changes:
+			return false
+	return true
 
 
 ## The next step for everybody who can take one.
@@ -424,6 +403,7 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 			var gates: PackedStringArray = _free_gates(airline)
 			if airline.name == visit.airline and not gates.is_empty():
 				visit.gate = gates[0]
+				visit.changes += 1
 	var stand: TaxiNet.Stand = net.stands[visit.gate]
 	var lands: int = sim.now + int(rules.approach_time * visit.distance / rules.approach_distance * SECOND)
 	var choices: Array[Choice] = []
@@ -525,7 +505,6 @@ func _go(sim: Sim, visit: Visit, trip: GroundTrip, phase: Visit.Phase) -> void:
 	visit.enter(phase, sim.now)
 	plan.take(visit.number, trip, sim.now)
 	_planner.forget(visit.number)
-	_still.erase(visit.number)
 
 
 ## Lets everybody in the line move up, and the first one onto the runway.
@@ -645,7 +624,7 @@ func save_state() -> Dictionary:
 
 func load_state(state: Dictionary) -> void:
 	visits.clear()
-	_still.clear()
+	_published = null
 	for values: Dictionary in state["visits"]:
 		var visit: Visit = Visit.new()
 		var fields: Dictionary = values.duplicate()

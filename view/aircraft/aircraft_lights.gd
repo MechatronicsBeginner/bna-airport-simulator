@@ -6,6 +6,10 @@ extends Node3D
 const TIP_FROM: float = 12.0
 ## Seconds from one flash to the next, and how long each lasts. The lamps' short glow after a flash is part of it.
 const FLASHES: Dictionary[String, Vector2] = {"strobe": Vector2(1.15, 0.07), "beacon": Vector2(1.35, 0.16)}
+const LAMPS: Dictionary[String, AircraftState.Lamps] = {
+	"landing": AircraftState.Lamps.LANDING, "taxi": AircraftState.Lamps.TAXI, "position": AircraftState.Lamps.POSITION,
+	"strobe": AircraftState.Lamps.STROBE, "beacon": AircraftState.Lamps.BEACON,
+}
 
 var _circuits: Dictionary[String, Array] = {}
 var _on: Dictionary[String, bool] = {}
@@ -61,6 +65,12 @@ func run(delta: float) -> void:
 func follow(wings: WingShape, left: float, right: float) -> void:
 	for lamp: MeshInstance3D in _on_tips:
 		lamp.position = _on_tips[lamp] + wings.shift(_on_tips[lamp], left, right)
+
+
+## Switches everything as an AircraftState says: the Lamps that are on, added up.
+func show_lamps(lamps: int) -> void:
+	for circuit: String in LAMPS:
+		switch(circuit, lamps & LAMPS[circuit] != 0)
 
 
 func switch(circuit: String, on: bool) -> void:

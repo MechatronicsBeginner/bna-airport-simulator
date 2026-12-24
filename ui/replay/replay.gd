@@ -54,14 +54,9 @@ func advance(real_seconds: float) -> float:
 	return (moment - from) / 1000.0
 
 
-func before() -> FlightPicture:
-	return _tape.pictures[_tape.index_at(moment)]
+func before() -> Snapshot:
+	return _tape.snapshots[_tape.index_at(moment)]
 
 
-func after() -> FlightPicture:
-	return _tape.pictures[_tape.index_at(moment) + 1]
-
-
-func share() -> float:
-	var index: int = _tape.index_at(moment)
-	return clampf((moment - _tape.times[index]) / float(_tape.times[index + 1] - _tape.times[index]), 0.0, 1.0)
+func after() -> Snapshot:
+	return _tape.snapshots[_tape.index_at(moment) + 1]

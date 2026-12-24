@@ -7,6 +7,8 @@ const FILE: String = "res://data/ops/airlines.tsv"
 var id: String
 var name: String
 var share: float
+## The colour that people know it by, for lists.
+var colour: Color
 var gates: PackedStringArray = []
 var number_low: int
 var number_high: int
@@ -17,12 +19,13 @@ var liveries: Dictionary[String, float] = {}
 static func load_all(net: TaxiNet, errors: PackedStringArray) -> Array[Airline]:
 	var all: Array[Airline] = []
 	var columns: Array[Tables.Column] = [Tables.text("airline"), Tables.text("name"), Tables.number("share", "%", 0.0, 100.0), Tables.text("liveries"),
-		Tables.whole("number_low", "", 1, 9999), Tables.whole("number_high", "", 1, 9999), Tables.text("gates")]
+		Tables.whole("number_low", "", 1, 9999), Tables.whole("number_high", "", 1, 9999), Tables.text("colour"), Tables.text("gates")]
 	for row: Dictionary in Tables.load_table(FILE, columns, errors):
 		var one: Airline = Airline.new()
 		one.id = row["airline"]
 		one.name = row["name"]
 		one.share = row["share"]
+		one.colour = Color(str(row["colour"]))
 		one.gates = str(row["gates"]).split(" ")
 		one.number_low = row["number_low"]
 		one.number_high = row["number_high"]

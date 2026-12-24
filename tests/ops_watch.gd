@@ -17,14 +17,23 @@ var longest_out: float = 0.0
 var most_on_ground: int = 0
 var most_in_line: int = 0
 
+var _pose: GroundPose
 var _ready: Dictionary[int, int] = {}
 var _landed: Dictionary[int, int] = {}
 var _before: Dictionary[int, Vector3] = {}
 var jumps: PackedStringArray = []
 
 
-func look(ops: OpsModule, picture: OpsPicture, now: int, seconds: float) -> void:
-	most_on_ground = maxi(most_on_ground, picture.aircraft.size())
+func _init(ops: OpsModule, flights: FlightModule) -> void:
+	_pose = GroundPose.new(ops.net, flights.ground, flights.types)
+
+
+func look(ops: OpsModule, now: int, seconds: float) -> void:
+	var aircraft: Array[AircraftState] = []
+	for visit: Visit in ops.visits:
+		if visit.is_on_ground():
+			aircraft.append(_pose.of(visit, now))
+	most_on_ground = maxi(most_on_ground, aircraft.size())
 	for end: String in ops.runways:
 		most_in_line = maxi(most_in_line, ops.runways[end].queue.size())
 	for visit: Visit in ops.visits:
@@ -40,7 +49,7 @@ func look(ops: OpsModule, picture: OpsPicture, now: int, seconds: float) -> void
 			_ready.erase(visit.number)
 	var moving: Array[AircraftState] = []
 	var here: Dictionary[int, Vector3] = {}
-	for state: AircraftState in picture.aircraft:
+	for state: AircraftState in aircraft:
 		if state.phase != Visit.NAMES[Visit.Phase.PARKED]:
 			moving.append(state)
 		here[state.number] = Vector3(state.east, state.airspeed, state.north)
@@ -51,7 +60,7 @@ func look(ops: OpsModule, picture: OpsPicture, now: int, seconds: float) -> void
 				jumps.append("%.0f s: %s %s jumped %.1f m" % [now / 1000.0, state.callsign, state.phase, way])
 	_before = here
 	for one: AircraftState in moving:
-		for other: AircraftState in picture.aircraft:
+		for other: AircraftState in aircraft:
 			if other == one or absf(one.east - other.east) > LENGTH or absf(one.north - other.north) > LENGTH:
 				continue
 			if not Geometry2D.intersect_polygons(_shape(one, one), _shape(other, one)).is_empty():

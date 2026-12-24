@@ -19,7 +19,7 @@ func _init() -> void:
 		sim.add_module(flights)
 		sim.add_module(ops)
 		sim.start()
-		var watch: OpsWatch = OpsWatch.new()
+		var watch: OpsWatch = OpsWatch.new(ops, flights)
 		var began: int = Time.get_ticks_msec()
 		var end: int = int(float(options["hours"]) * 3600000.0)
 		var worst_look: int = 0
@@ -30,7 +30,7 @@ func _init() -> void:
 			var before: int = Time.get_ticks_usec()
 			sim.run_until(sim.now + step)
 			worst_look = maxi(worst_look, Time.get_ticks_usec() - before)
-			watch.look(ops, sim.snapshot().parts[&"ops"] as OpsPicture, sim.now, step / 1000.0)
+			watch.look(ops, sim.now, step / 1000.0)
 		var lines: PackedStringArray = ["day %d: %d in, %d out, %d went around, %d turns, %d squeezed, %d touches, %d jumps" % [int(options["seed"]) + day, ops.arrived,
 				ops.departed, ops.gone_around, ops.turned_around, ops.squeezed, watch.touches.size(), watch.jumps.size()],
 				"longest way in %.0f s, out %.0f s; most on the ground %d, in one line %d; %.0f s of work, slowest step %.1f ms" % [watch.longest_in, watch.longest_out,

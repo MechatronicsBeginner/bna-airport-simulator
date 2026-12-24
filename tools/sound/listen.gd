@@ -38,7 +38,7 @@ func _ready() -> void:
 		_tape.add(snapshot)
 		_sounds.record(snapshot)
 	_touchdown = _tape.touchdown_of(1)
-	var notes: Dictionary = _tape.pictures[-1].landings[1]
+	var notes: Dictionary = _tape.flight(-1).landings[1]
 	_moment = _touchdown + float(_options["from"]) * 1000.0
 	print("touchdown %.1f s into the tape, sink %.2f m/s, %.0f m past the threshold" % [_touchdown / 1000.0, notes["sink"], notes["place"]])
 
@@ -52,13 +52,13 @@ func _process(delta: float) -> void:
 		return
 	var index: int = _tape.index_at(_moment)
 	var share: float = (_moment - _tape.times[index]) / Aircraft.TICK_MS
-	var state: AircraftState = AircraftState.between(_tape.pictures[index].aircraft[0], _tape.pictures[index + 1].aircraft[0], share)
+	var state: AircraftState = AircraftState.between(_tape.flight(index).aircraft[0], _tape.flight(index + 1).aircraft[0], share)
 	var place: Vector3 = Vector3(state.east, state.height, -state.north)
 	var ahead: Vector3 = Vector3(sin(_runway.heading), 0.0, -cos(_runway.heading))
 	var side: Vector3 = Vector3(-ahead.z, 0.0, ahead.x)
 	match _options["at"]:
 		"runway":
-			_camera.position = Vector3(_runway.east_at(420.0, 70.0), _tape.pictures[-1].aircraft[0].height, -_runway.north_at(420.0, 70.0))
+			_camera.position = Vector3(_runway.east_at(420.0, 70.0), _tape.flight(-1).aircraft[0].height, -_runway.north_at(420.0, 70.0))
 		"tower":
 			_camera.position = Vector3(925.0, 75.0, -750.0)
 		"chase":
@@ -67,5 +67,5 @@ func _process(delta: float) -> void:
 			_camera.position = place - ahead * 9.0 + side * 6.0 - Vector3.UP * 1.0
 	_camera.look_at(place)
 	var began: int = Time.get_ticks_usec()
-	_sounds.play_moment(_tape, _moment, delta * speed, speed, _camera.position, 1.0 if _options["at"] == "gear" else (0.35 if _options["at"] == "chase" else 0.0))
+	_sounds.play_moment(_tape, [state], _moment, delta * speed, speed, _camera.position, 1.0 if _options["at"] == "gear" else (0.35 if _options["at"] == "chase" else 0.0))
 	_spent += Time.get_ticks_usec() - began

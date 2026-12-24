@@ -11,6 +11,8 @@ const SPOILERS_DOWN: float = 1.5
 ## Seconds after stopping at the gate when the crew cuts the fuel, and how fast the fans run down then.
 const COOLED: float = 45.0
 const RUN_DOWN: float = 9.0
+## Seconds after stopping when nothing at an aircraft moves any more.
+const STILL: float = 75.0
 ## Seconds after the tug began to push when the crew starts the right and the left engine, and what a start takes.
 const RIGHT_STARTS: float = 20.0
 const LEFT_STARTS: float = 62.0
@@ -28,10 +30,16 @@ const SHAKE: float = 0.035
 const SHAKE_RATE: float = 1.7
 const SHAKE_SPEED: float = 10.0
 const TAKEOFF_FLAPS: float = 1.0
+## Seconds before the push when the red beacon goes on, and metres before the gate where the crew switches off the lamps that would blind
+## the marshaller.
+const BEACON_BEFORE: float = 20.0
+const DARK_BEFORE: float = 45.0
 
 var _net: TaxiNet
 var _ground: GroundMap
 var _types: Dictionary[String, AircraftType]
+## Aircraft at whose gate nothing moves any more keep one state, by number.
+var _still: Dictionary[int, AircraftState] = {}
 
 
 func _init(net: TaxiNet, ground: GroundMap, types: Dictionary[String, AircraftType]) -> void:
@@ -40,8 +48,20 @@ func _init(net: TaxiNet, ground: GroundMap, types: Dictionary[String, AircraftTy
 	_types = types
 
 
-## How the aircraft stands at its gate or on the way at a moment of game time.
-func of(visit: Visit, time: int) -> AircraftState:
+## How the aircraft stands at its gate or on the way at a moment of game time, in milliseconds.
+func of(visit: Visit, time: float) -> AircraftState:
+	var is_still: bool = visit.phase == Visit.Phase.PARKED and (visit.handed_over.is_empty() or time - visit.since > STILL * 1000.0)
+	if is_still and _still.has(visit.number):
+		return _still[visit.number]
+	var state: AircraftState = _work_out(visit, time)
+	if is_still:
+		_still[visit.number] = state
+	elif visit.phase != Visit.Phase.PARKED:
+		_still.erase(visit.number)
+	return state
+
+
+func _work_out(visit: Visit, time: float) -> AircraftState:
 	var type: AircraftType = _types[visit.type_id]
 	var state: AircraftState = AircraftState.new()
 	state.number = visit.number
@@ -52,6 +72,9 @@ func of(visit: Visit, time: int) -> AircraftState:
 	state.runway = visit.runway
 	state.gear = 1.0
 	state.load_factor = 1.0
+	var weight: float = float(visit.handed_over.get("mass", type.mass_landing)) * AircraftType.GRAVITY
+	for leg: int in 3:
+		state.leg_load[leg] = weight * (type.nose_share if leg == 2 else (1.0 - type.nose_share) / 2.0)
 	if visit.phase == Visit.Phase.PARKED:
 		var stand: TaxiNet.Stand = _net.stands[visit.gate]
 		_stand(state, type, _net.node_east[stand.node], _net.node_north[stand.node], stand.heading, 0.0)
@@ -61,7 +84,7 @@ func of(visit: Visit, time: int) -> AircraftState:
 	return state
 
 
-func _follow(state: AircraftState, type: AircraftType, visit: Visit, time: int) -> void:
+func _follow(state: AircraftState, type: AircraftType, visit: Visit, time: float) -> void:
 	var path: TaxiPath = visit.trip.path
 	var now: PackedFloat64Array = visit.trip.moment(time)
 	var index: int = int(now[0])
@@ -93,8 +116,18 @@ func _follow(state: AircraftState, type: AircraftType, visit: Visit, time: int) 
 	state.steering = clampf(angle_difference(heading, course + (PI if is_pushed else 0.0)), -type.steer_tiller, type.steer_tiller)
 	if visit.phase == Visit.Phase.TAXI_IN:
 		_run_in(state, type, visit, (time - visit.trip.begin) / 1000.0, gaining)
+		state.lamps = AircraftState.Lamps.POSITION | AircraftState.Lamps.BEACON
+		if path.length - metres > DARK_BEFORE:
+			state.lamps |= AircraftState.Lamps.TAXI
 	else:
 		_run_out(state, type, (time - visit.pushed_at) / 1000.0, gaining)
+		state.lamps = AircraftState.Lamps.POSITION
+		if time > visit.pushed_at - BEACON_BEFORE * 1000.0:
+			state.lamps |= AircraftState.Lamps.BEACON
+		if visit.phase == Visit.Phase.LINE_UP:
+			state.lamps |= AircraftState.Lamps.STROBE | AircraftState.Lamps.TAXI
+		elif metres > path.at[path.pushed] and speed > 0.0:
+			state.lamps |= AircraftState.Lamps.TAXI
 	var swing: float = SHAKE * minf(speed / SHAKE_SPEED, 1.0)
 	var beat: float = time / 1000.0 * TAU * SHAKE_RATE
 	state.wing_bend_left += swing * (sin(beat) + 0.6 * sin(beat * 0.61 + visit.number))
@@ -136,11 +169,14 @@ func _run_in(state: AircraftState, type: AircraftType, visit: Visit, since: floa
 ## The same at the gate, this many seconds after it stopped there.
 func _run_at_gate(state: AircraftState, type: AircraftType, visit: Visit, stood: float) -> void:
 	state.apu = 1.0
+	state.lamps = AircraftState.Lamps.POSITION
 	if visit.handed_over.is_empty():
 		return
 	state.fan_left = type.fan_idle_ground * exp(-maxf(stood - COOLED, 0.0) / RUN_DOWN)
 	if state.fan_left < 0.01:
 		state.fan_left = 0.0
+	else:
+		state.lamps |= AircraftState.Lamps.BEACON
 	state.fan_right = state.fan_left
 
 

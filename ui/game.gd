@@ -2,15 +2,19 @@ class_name Game
 extends Node3D
 ## The playable game: the simulation, the airport around it, the cameras and the player's panels.
 ##
-## Arguments after -- help tests: runway=20R, wind="25 kt across", weight=Heavy, surface=Wet, light=Afternoon, grass=0, scale=1.25,
-## choices=1 or help=1 to open a panel.
+## Arguments after -- help tests: from=N, wind="25 kt", surface=Wet, light=Afternoon, grass=0, scale=1.25, panel=flights, weather or help.
 ## The start script on the laptop adds report=PATH, see SpeedLog.
 ## Pictures without a player: see PictureRun.
 
 const TYPE: String = "b738"
-const TYPE_NAME: String = "737-800"
-## Metres from the threshold at which a landing begins, about three nautical miles.
-const START_DISTANCE: float = 5500.0
+## Drawings of aircraft that are built while the game loads: as many as the airport had at once in the tests.
+const DRAWINGS: int = 28
+## Seconds of game time that may pass until the first aircraft is on its approach.
+const FIRST_WAIT: int = 30
+## An aircraft that is this close to the threshold, in metres, has as good as landed: the next landing is somebody else's.
+const TOO_LATE: float = 300.0
+## Notes on so many landings are kept.
+const NOTES_KEPT: int = 30
 ## Where crews aim, metres past the threshold. The first spot of the runway camera is beside it.
 const AIM_POINT: float = 420.0
 ## Eyes of the tower camera in the cab of BNA's control tower: east, height above the ground and north. Place and height come from the
@@ -27,6 +31,8 @@ const RIDING: Dictionary[StringName, float] = {&"chase": 0.35, &"orbit": 0.35, &
 
 var sim: Sim
 var flights: FlightModule
+var ops: OpsModule
+var stage: Stage
 var clock: PlayClock
 var airport: AirportView
 var aircraft: FlightsView
@@ -34,11 +40,11 @@ var puffs: PuffView
 var sounds: FlightSounds
 var rig: CameraRig
 var controls: CameraControls
-var setup: LandingSetup
+var weather: WeatherPanel
 var tape: FlightRecorder = FlightRecorder.new()
 var replay: Replay = Replay.new(tape)
 var picture_test: PictureTest
-## The aircraft of the present landing.
+## The aircraft that the player follows, 0 for one that only stands there, or for none.
 var number: int = 0
 ## Milliseconds that the game's own part of the last picture took the processor, without the drawing orders. For the report.
 var own_work: float = 0.0
@@ -50,10 +56,18 @@ var _time_bar: TimeBar
 var _strip: FlightStrip
 var _card: LandingCard
 var _replay_bar: ReplayBar
-var _setup_button: Button
+var _list: FlightList
+var _flights_button: Button
+var _weather_button: Button
 var _around_button: Button
 var _sound_button: Button
 var _help_button: Button
+## The notes on the last landings by aircraft. The flight module forgets them when an aircraft leaves the runway.
+var _notes: Dictionary[int, Dictionary] = {}
+## The runway that the camera at its edge stands at.
+var _edge: String = ""
+## True while the player waits for the next aircraft to begin its approach.
+var _waits_for_landing: bool = false
 var _panels: Control
 var _ready_to_play: bool = false
 var _spent: int = 0
@@ -78,7 +92,8 @@ func _ready() -> void:
 	await _build_world(loading)
 	_build_panels(layer)
 	_read_choices()
-	start_landing()
+	_change_weather()
+	_begin()
 	if not _options.has("out"):
 		show_now(0.0, 0.0)
 		for _i: int in WARM_UP:
@@ -119,27 +134,54 @@ func _follow_camera() -> void:
 
 ## Draws the present moment. `passed` is the game time since the last picture, `delta` the real time.
 func show_now(passed: float, delta: float) -> void:
+	var moment: float = replay.moment if replay.active else clock.moment()
+	var after: Snapshot = replay.after() if replay.active else clock.after
+	var everybody: Array[AircraftState] = stage.everybody(replay.before() if replay.active else clock.before, after, moment)
+	aircraft.show_all(everybody, passed)
+	_keep_following()
 	if replay.active:
-		aircraft.show_moment(replay.before(), replay.after(), replay.share(), passed)
 		_replay_bar.show_moment()
 	else:
-		aircraft.show_moment(_picture(clock.before), _picture(clock.after), clock.share(), passed)
 		_time_bar.show_clock(clock.paused, clock.speed)
-	var moment: float = replay.moment if replay.active else clock.moment()
-	puffs.show_time(moment, _picture(clock.after).weather)
-	sounds.play_moment(tape, moment, passed, replay.speed if replay.active else float(clock.speed), rig.position, RIDING.get(rig.view, 0.0))
-	var notes: Dictionary = _picture(clock.after).landings.get(number, {})
-	_card.visible = not notes.is_empty()
+	puffs.show_time(moment, _flight(clock.after).weather)
+	sounds.play_moment(tape, everybody, moment, passed, replay.speed if replay.active else float(clock.speed), rig.position, RIDING.get(rig.view, 0.0))
+	_show_panels(after, moment, delta)
+
+
+func _show_panels(after: Snapshot, moment: float, delta: float) -> void:
+	var picture: OpsPicture = after.parts[&"ops"] as OpsPicture
+	var visit: Visit = picture.find(number)
+	var state: AircraftState = aircraft.state_of(number)
+	_notes.merge(_flight(after).landings, true)
+	if _notes.size() > NOTES_KEPT:
+		_notes.erase(_notes.keys()[0])
+	_card.visible = visit != null and _notes.has(number) and visit.phase in [Visit.Phase.ROLLOUT, Visit.Phase.TAXI_IN]
 	if _card.visible:
-		_card.show_notes(notes)
-	var state: AircraftState = aircraft.state_of(aircraft.number_of(controls.followed()))
-	if state == null:
-		_strip.show_parked()
+		_card.show_notes(_notes[number])
+	if visit == null or state == null:
+		_strip.show_scenery(_waits_for_landing)
 	else:
-		var runway: RunwayFrame = flights.runways[state.runway]
 		var wheels: float = state.height - flights.ground.height_at(state.east, state.north) - flights.types[state.type_id].leg_hang(false)
-		_strip.show_flight(state, TYPE_NAME, wheels, -runway.along(state.east, state.north), delta)
+		_strip.show_flight(visit, state, wheels, _to_go(state), moment, delta)
+		_stand_at_edge(state.runway)
+	if _list.visible:
+		_list.show_flights(picture.visits, aircraft.state_of, _to_go, number, moment, delta)
+	weather.show_runways(picture.ends)
 	_around_button.disabled = replay.active or state == null or state.phase not in ["approach", "flare"]
+
+
+## Metres from an aircraft to the threshold of its runway, less than 0 beyond it.
+func _to_go(state: AircraftState) -> float:
+	return -flights.runways[state.runway].along(state.east, state.north) if flights.runways.has(state.runway) else 0.0
+
+
+## Puts the people beside the runway that an aircraft uses.
+func _stand_at_edge(end: String) -> void:
+	if end == _edge or not flights.runways.has(end):
+		return
+	_edge = end
+	var runway: RunwayFrame = flights.runways[end]
+	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading, runway.length - AIM_POINT)
 
 
 ## Whether everything is loaded and the player can begin.
@@ -152,37 +194,77 @@ func seconds_on_screen() -> float:
 	return (replay.moment if replay.active else clock.moment()) / SimTime.SECOND
 
 
-## Clears the runway and begins an approach with the choices on the panel.
-func start_landing() -> void:
+## Follows an aircraft with the camera.
+func follow(wanted: int) -> void:
+	if aircraft.view_of(wanted) != null:
+		controls.select(aircraft.view_of(wanted))
+
+
+## Follows whoever lands next after the one that is followed now. If nobody is on approach, the camera waits until somebody is.
+func follow_next_landing() -> void:
 	stop_replay()
+	var next: int = _next_to_land()
+	if next != 0:
+		_show_everybody()
+		follow(next)
+	else:
+		controls.select(null)
+		_waits_for_landing = true
+
+
+## The aircraft on approach that lands after the followed one, the first again after the last, or 0 if there is none.
+func _next_to_land() -> int:
+	var coming: Array[AircraftState] = []
+	for state: AircraftState in _flight(clock.after).aircraft:
+		if state.phase == Pilot.PHASE_NAMES[Pilot.Phase.APPROACH] and _to_go(state) > TOO_LATE:
+			coming.append(state)
+	if coming.is_empty():
+		return 0
+	coming.sort_custom(func(one: AircraftState, other: AircraftState) -> bool: return _to_go(one) < _to_go(other))
+	var numbers: Array = coming.map(func(state: AircraftState) -> int: return state.number)
+	return numbers[(numbers.find(number) + 1) % numbers.size()]
+
+
+## Keeps the camera at the aircraft of this number when another drawing shows it now, when it has left, or when somebody to wait for comes.
+func _keep_following() -> void:
+	if replay.active and number == 0:
+		return
+	if _waits_for_landing and not replay.active and _next_to_land() != 0:
+		follow_next_landing()
+	if number == 0:
+		return
+	var view: AircraftView = aircraft.view_of(number)
+	if view != null and view != controls.followed():
+		controls.select(view)
+	elif view == null and not replay.active:
+		follow_next_landing()
+
+
+func _show_everybody() -> void:
+	aircraft.show_all(stage.everybody(clock.before, clock.after, clock.moment()), 0.0)
+
+
+## Lets the airport run until the first aircraft is on its approach, and follows it.
+func _begin() -> void:
+	var tries: int = 0
+	while _flight(clock.after).aircraft.is_empty() and tries < FIRST_WAIT:
+		clock.jump(1.0)
+		tries += 1
+	puffs.clear(clock.moment())
+	_show_everybody()
+	follow_next_landing()
+
+
+## Makes the weather what the panel says.
+func _change_weather() -> void:
 	picture_test.stop()
-	clock.paused = false
-	tape.clear()
-	for one: AircraftState in _picture(clock.after).aircraft:
-		sim.submit(FlightModule.REMOVE, {"number": one.number})
-	var runway: RunwayFrame = flights.runways[setup.runway()]
-	sim.submit(FlightModule.WEATHER, setup.weather(runway.heading))
-	var order: Dictionary = {
-		"type": TYPE, "runway": runway.name, "distance": START_DISTANCE, "callsign": "Delta %d" % (1000 + sim.now / PlayClock.TICK % 1900),
-	}
-	var mass: float = setup.mass(flights.types[TYPE])
-	if mass > 0.0:
-		order["mass"] = mass
-	var refusal: String = sim.submit(FlightModule.LAND, order)
+	var refusal: String = sim.submit(FlightModule.WEATHER, weather.weather())
 	assert(refusal == "", refusal)
 	clock.refresh()
-	puffs.clear(clock.moment())
-	sounds.clear()
-	clock.jump(0.0)
-	number = _picture(clock.after).aircraft[-1].number
-	var light: Array = setup.light()
-	var weather: Weather = _picture(clock.after).weather
-	airport.set_wind(weather.wind_from, weather.wind_speed)
-	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float, weather.surface != "dry")
-	aircraft.show_moment(_picture(clock.before), _picture(clock.after), 1.0, 0.0)
-	rig.set_touchdown(_on_ground(runway.east_at(AIM_POINT, 0.0), runway.north_at(AIM_POINT, 0.0)), runway.heading, runway.length - AIM_POINT)
-	controls.select(aircraft.view_of(number))
-	_strip.start_over()
+	var light: Array = weather.light()
+	var now: Weather = _flight(clock.after).weather
+	airport.set_wind(now.wind_from, now.wind_speed)
+	airport.set_daylight(light[0] as String, light[1] as float, light[2] as float, now.surface != "dry")
 
 
 func toggle_pause() -> void:
@@ -192,8 +274,10 @@ func toggle_pause() -> void:
 		clock.paused = not clock.paused
 
 
-## Shows the last landing again from shortly before the touchdown.
+## Shows the landing of the followed aircraft again from shortly before the touchdown, or the last landing of all.
 func start_replay() -> void:
+	if tape.touchdown_of(number) < 0.0 and tape.last_landed() > 0:
+		number = tape.last_landed()
 	var touchdown: float = tape.touchdown_of(number)
 	replay.start(touchdown)
 	if not replay.active:
@@ -201,8 +285,6 @@ func start_replay() -> void:
 	_replay_bar.begin(touchdown)
 	_replay_bar.visible = true
 	_time_bar.visible = false
-	if aircraft.view_of(number) != null:
-		controls.select(aircraft.view_of(number))
 
 
 func stop_replay() -> void:
@@ -219,7 +301,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_SPACE:
 			toggle_pause()
 		KEY_N:
-			start_landing()
+			follow_next_landing()
+		KEY_L:
+			_flights_button.button_pressed = not _flights_button.button_pressed
 		KEY_F11:
 			var full: bool = get_window().mode == Window.MODE_FULLSCREEN
 			get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
@@ -251,6 +335,9 @@ func _start_simulation() -> void:
 	sim = Sim.new(int(Time.get_unix_time_from_system()) if not _options.has("out") else 7)
 	flights = FlightModule.at_airport(errors)
 	sim.add_module(flights)
+	ops = OpsModule.new(flights, errors)
+	sim.add_module(ops)
+	stage = Stage.new(GroundPose.new(ops.net, flights.ground, flights.types))
 	sim.start()
 	clock = PlayClock.new(sim)
 	clock.ticked.connect(tape.add)
@@ -266,6 +353,7 @@ func _build_world(loading: LoadingScreen) -> void:
 	RenderingServer.frame_pre_draw.connect(_follow_camera)
 	aircraft = FlightsView.new(flights.ground.height_at)
 	add_child(aircraft)
+	aircraft.prepare(TYPE, DRAWINGS)
 	aircraft.park()
 	puffs = PuffView.new(flights.types, flights.ground.height_at)
 	add_child(puffs)
@@ -285,6 +373,15 @@ func _build_world(loading: LoadingScreen) -> void:
 	# the controls move the camera after the aircraft have moved
 	move_child(controls, -1)
 	controls.take_over(rig, aircraft.nodes, flights.types[TYPE].length, not _options.has("out"))
+	controls.selected.connect(_note_choice)
+
+
+func _note_choice(node: Node3D) -> void:
+	number = aircraft.number_of(node) if node != null else 0
+	_waits_for_landing = false
+	if _strip != null:
+		_strip.start_over()
+		_list.look_again()
 
 
 func _build_panels(layer: CanvasLayer) -> void:
@@ -305,8 +402,10 @@ func _build_panels(layer: CanvasLayer) -> void:
 	left.add_child(tops)
 	var row: HBoxContainer = HBoxContainer.new()
 	tops.add_child(row)
-	_setup_button = UiStyle.button("Choose landing", k, true)
-	row.add_child(_setup_button)
+	_flights_button = UiStyle.button("Flights", k, true)
+	row.add_child(_flights_button)
+	_weather_button = UiStyle.button("Weather", k, true)
+	row.add_child(_weather_button)
 	_around_button = UiStyle.button("Go around", k)
 	_around_button.pressed.connect(func() -> void: sim.submit(FlightModule.GO_AROUND, {"number": number}))
 	row.add_child(_around_button)
@@ -321,22 +420,29 @@ func _build_panels(layer: CanvasLayer) -> void:
 	help.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	left.add_child(help)
 	_help_button.toggled.connect(func(on: bool) -> void: help.visible = on)
-	# both open below the buttons, so only one at a time
+	_list = FlightList.new(k, ops.airlines)
+	_list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_list.visible = false
+	_list.chosen.connect(follow)
+	left.add_child(_list)
+	_flights_button.toggled.connect(func(on: bool) -> void: _list.visible = on; _list.look_again())
+	weather = WeatherPanel.new(k)
+	weather.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	weather.visible = false
+	weather.changed.connect(_change_weather)
+	left.add_child(weather)
+	_weather_button.toggled.connect(func(on: bool) -> void: weather.visible = on)
+	# all open below the buttons, so only one at a time
 	var one_of: ButtonGroup = ButtonGroup.new()
 	one_of.allow_unpress = true
-	_setup_button.button_group = one_of
-	_help_button.button_group = one_of
-	setup = LandingSetup.new(k)
-	setup.visible = false
-	left.add_child(setup)
-	_setup_button.toggled.connect(func(on: bool) -> void: setup.visible = on)
-	setup.start_asked.connect(func() -> void: _setup_button.button_pressed = false; start_landing())
+	for button: Button in [_flights_button, _weather_button, _help_button]:
+		button.button_group = one_of
 	_time_bar = TimeBar.new(k)
 	_panels.add_child(_time_bar)
 	_time_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, roundi(UiStyle.EDGE * k))
 	_time_bar.pause_asked.connect(toggle_pause)
 	_time_bar.speed_asked.connect(func(speed: int) -> void: clock.speed = speed; clock.paused = false)
-	_time_bar.next_asked.connect(start_landing)
+	_time_bar.next_asked.connect(follow_next_landing)
 	_strip = FlightStrip.new(k)
 	_panels.add_child(_strip)
 	_card = LandingCard.new(k)
@@ -351,8 +457,8 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_panels.add_child(picture_test)
 	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar, picture_test]:
 		each.resized.connect(_arrange.bind(tops))
-	setup.visibility_changed.connect(_arrange.bind(tops))
-	help.visibility_changed.connect(_arrange.bind(tops))
+	for each: Control in [_list, weather, help]:
+		each.visibility_changed.connect(_arrange.bind(tops))
 	_arrange(tops)
 
 
@@ -362,25 +468,27 @@ func _arrange(tops: Control) -> void:
 	var room: float = _panels.size.x - 2.0 * maxf(tops.size.x, _time_bar.size.x) - 4.0 * edge
 	var row: float = 0.0 if _strip.size.x < room else _time_bar.size.y + edge * 0.6
 	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
-	# in the lower row the choices would lie under it
-	_strip.visible = row == 0.0 or not (setup.visible or _help_button.button_pressed)
+	# in the lower row an open panel would lie under it
+	_strip.visible = row == 0.0 or not (_flights_button.button_pressed or _weather_button.button_pressed or _help_button.button_pressed)
 	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
 	var bar_top: float = _panels.size.y - (CameraBar.BUTTON.y + 2.0 * CameraBar.PADDING + CameraBar.BOTTOM) * controls.ui_scale()
+	_list.room = bar_top - tops.size.y - 4.0 * edge
 	_replay_bar.position = Vector2((_panels.size.x - _replay_bar.size.x) / 2.0, bar_top - _replay_bar.size.y - edge * 0.6).round()
 	picture_test.position = Vector2((_panels.size.x - picture_test.size.x) / 2.0, _replay_bar.position.y - picture_test.size.y - edge * 0.6).round()
 
 
 func _read_choices() -> void:
-	var rows: Dictionary[String, String] = {"runway": "Runway", "wind": "Wind", "weight": "Weight", "surface": "Runway surface", "light": "Light"}
+	var rows: Dictionary[String, String] = {"from": "Wind from", "wind": "Wind", "surface": "Runway surface", "light": "Light"}
 	for option: String in rows:
 		if _options.has(option):
-			setup.choose(rows[option], _options[option])
-	_setup_button.button_pressed = _options.get("choices", "0") == "1"
-	_help_button.button_pressed = _options.get("help", "0") == "1"
+			weather.choose(rows[option], _options[option])
+	var panels: Dictionary[String, Button] = {"flights": _flights_button, "weather": _weather_button, "help": _help_button}
+	for panel: String in panels:
+		panels[panel].button_pressed = _options.get("panel", "") == panel
 
 
-func _picture(snapshot: Snapshot) -> FlightPicture:
+func _flight(snapshot: Snapshot) -> FlightPicture:
 	return snapshot.parts[&"flight"] as FlightPicture
 
 

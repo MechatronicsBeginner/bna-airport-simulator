@@ -16,6 +16,13 @@ func _only(picture: FlightPicture) -> AircraftState:
 	return picture.aircraft[0]
 
 
+func _shown(replay: Replay) -> AircraftState:
+	var before: Snapshot = replay.before()
+	var after: Snapshot = replay.after()
+	return AircraftState.between(_only(before.parts[&"flight"] as FlightPicture), _only(after.parts[&"flight"] as FlightPicture),
+			clampf((replay.moment - before.time) / (after.time - before.time), 0.0, 1.0))
+
+
 func test_the_clock_follows_real_time() -> void:
 	var clock := PlayClock.new(_landing())
 	var chance := RandomNumberGenerator.new()
@@ -66,8 +73,8 @@ func test_a_replay_ends_where_the_landing_ended() -> void:
 	clock.jump(60.0)
 	near(tape.touchdown_of(2), -1.0, 0.0, "an aircraft that never landed")
 	var touchdown: float = tape.touchdown_of(1)
-	var last_in_air: AircraftState = _only(tape.pictures[tape.index_at(touchdown) - 1])
-	var first_down: AircraftState = _only(tape.pictures[tape.index_at(touchdown) + 2])
+	var last_in_air: AircraftState = _only(tape.flight(tape.index_at(touchdown) - 1))
+	var first_down: AircraftState = _only(tape.flight(tape.index_at(touchdown) + 2))
 	near(last_in_air.leg_load[0] + last_in_air.leg_load[1], 0.0, 0.0, "no weight on the wheels before the touchdown")
 	check(first_down.leg_load[0] + first_down.leg_load[1] > 0.0, "weight on the wheels after it")
 	# an aircraft that has stopped no longer counts seconds, but the touchdown stays where it was
@@ -77,17 +84,18 @@ func test_a_replay_ends_where_the_landing_ended() -> void:
 	var replay := Replay.new(tape)
 	replay.start(touchdown)
 	check(replay.active, "the replay runs")
-	near(_only(replay.before()).leg_load[0] + _only(replay.before()).leg_load[1], 0.0, 0.0, "it begins in the air")
+	var begins: AircraftState = _only(replay.before().parts[&"flight"] as FlightPicture)
+	near(begins.leg_load[0] + begins.leg_load[1], 0.0, 0.0, "it begins in the air")
 	replay.speed = 0.5
 	for _i: int in 20000:
 		replay.advance(0.01)
-	var state: AircraftState = AircraftState.between(_only(replay.before()), _only(replay.after()), replay.share())
+	var state: AircraftState = _shown(replay)
 	near(state.east, end.east, 0.1, "east")
 	near(state.north, end.north, 0.1, "north")
 	near(state.height, end.height, 0.1, "height")
 	replay.seek(replay.first() + 5000.0)
-	near(lerpf(replay.before().aircraft[0].north, replay.after().aircraft[0].north, replay.share()),
-			tape.pictures[tape.index_at(replay.first() + 5000.0)].aircraft[0].north, 1.5, "a jump goes where it should")
+	near(_shown(replay).north,
+			tape.flight(tape.index_at(replay.first() + 5000.0)).aircraft[0].north, 1.5, "a jump goes where it should")
 
 
 func test_the_guard_acts_only_when_the_chip_is_slow_for_seconds() -> void:

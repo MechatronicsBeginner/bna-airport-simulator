@@ -12,6 +12,10 @@ const GROUND_PANEL_WAY: float = 1.4
 ## The share of the light from the ground that reaches the belly of a standing aircraft, and the metres of height in which the rest comes.
 const LIGHT_BELOW: float = 0.55
 const LIGHT_HEIGHT: float = 10.0
+## A smaller change of that share is not worth telling the graphics chip.
+const LIGHT_STEP: float = 0.002
+## The ends of the names of the parts of each leg: left main, right main, nose.
+const LEG_SIDES: Array[String] = ["_l", "_r", ""]
 ## The shade below an aircraft: metres from the ground to the middle of the body when it stands, the clearance at which nothing is
 ## left to see, and the climb that makes the shade twice as wide.
 const BODY_HEIGHT: float = 2.9
@@ -41,7 +45,6 @@ const MOST_DOORS: int = 4
 const WING_PARTS: Array[String] = ["wing_", "winglet_", "aileron_", "slat_", "krueger_", "flap_", "spoiler_", "track_"]
 
 var lights: AircraftLights
-
 ## The colours it wears.
 var livery: String = AircraftMaterials.OWN
 
@@ -54,7 +57,10 @@ var _rest: Dictionary[StringName, Transform3D] = {}
 var _joints: Dictionary = {}
 ## The centre of gravity in the model's own axes.
 var _centre: Vector3
-var _fan_turns: float = 0.0
+var _fan_turns: PackedFloat64Array = [0.0, 0.0]
+## How much of the light from the ground reached the belly when it was set last, and whether the aircraft stood on its wheels.
+var _below: float = -1.0
+var _was_grounded: bool = false
 var _painted: Array[ShaderMaterial] = []
 var _skin: ShaderMaterial
 var _wings: WingShape
@@ -115,7 +121,7 @@ static func create(folder: String) -> AircraftView:
 	view.add_child(view._shade)
 	view.lights = AircraftLights.new(type)
 	view.add_child(view.lights)
-	view.spin_fans(0.0, 0.0)
+	view.spin_fans(0.0, 0.0, 0.0)
 	return view
 
 
@@ -132,40 +138,60 @@ func wear(p_livery: String, coat: Dictionary[String, Texture2D], colours: Dictio
 				(own[part] as ShaderMaterial).set_shader_parameter("colour", colours[part])
 
 
+func type_id() -> String:
+	return _type.id
+
+
 ## Puts the aircraft and every part of it where the flight model says. `delta` is the time since the last picture, for what
 ## the flight model does not follow turn by turn: the fans and the flashing lamps. `ground` is the height of the ground below.
+## Parts that have not moved since the last picture are left alone, because most of an aircraft stands still most of the time.
 func show_state(state: AircraftState, delta: float, ground: float = -INF) -> void:
+	var last: AircraftState = _shown
 	_shown = state
 	transform = _place(state)
-	set_flaps(state.flaps)
-	set_gear(state.gear)
-	for i: int in 2:
-		var side: String = "l" if i == 0 else "r"
-		_press_leg("main", "_" + side, state.leg_strut[i])
-		move(StringName("wheel_main_" + side), fposmod(state.wheel_angle[i] / TAU, 1.0))
-		_press_tyre(StringName("wheel_main_" + side), state.leg_tyre[i])
-	_press_leg("nose", "", state.leg_strut[2])
-	move(&"wheel_nose", fposmod(state.wheel_angle[2] / TAU, 1.0))
-	_press_tyre(&"wheel_nose", state.leg_tyre[2])
+	if last == null or last.flaps != state.flaps:
+		set_flaps(state.flaps)
+	if last == null or last.gear != state.gear:
+		set_gear(state.gear)
+	for i: int in 3:
+		var side: String = LEG_SIDES[i]
+		var leg: String = "nose" if i == 2 else "main"
+		if last == null or last.leg_strut[i] != state.leg_strut[i]:
+			_press_leg(leg, side, state.leg_strut[i])
+		var wheel: StringName = StringName("wheel_" + leg + side)
+		move(wheel, fposmod(state.wheel_angle[i] / TAU, 1.0))
+		if last == null or last.leg_tyre[i] != state.leg_tyre[i]:
+			_press_tyre(wheel, state.leg_tyre[i])
 	var clearance: float = maxf(state.height - ground - _type.leg_hang(false), 0.0)
-	for paint: ShaderMaterial in _painted:
-		paint.set_shader_parameter("below", 1.0 - (1.0 - LIGHT_BELOW) * exp(-clearance / LIGHT_HEIGHT))
+	var below: float = 1.0 - (1.0 - LIGHT_BELOW) * exp(-clearance / LIGHT_HEIGHT)
+	if absf(below - _below) > LIGHT_STEP:
+		_below = below
+		for paint: ShaderMaterial in _painted:
+			paint.set_shader_parameter("below", below)
 	_shade_ground(ground, clearance)
 	_turn_by(&"gear_nose_turn", -state.steering)
 	var grounded: bool = state.leg_load[0] + state.leg_load[1] > 0.0
-	set_spoilers("l", state.spoiler_left, grounded)
-	set_spoilers("r", state.spoiler_right, grounded)
-	move(&"aileron_l", -state.aileron)
-	move(&"aileron_r", state.aileron)
-	for side: String in ["l", "r"]:
-		_turn_by(StringName("stab_" + side), state.stabilizer)
-		_turn_by(StringName("elevator_" + side), state.elevator)
-	_turn_by(&"rudder", state.rudder)
-	move(&"sleeve_l", 0.0, state.reverser_left)
-	move(&"sleeve_r", 0.0, state.reverser_right)
-	spin_fans((state.fan_left + state.fan_right) / 2.0 * _type.fan_turns, delta)
+	if last == null or last.spoiler_left != state.spoiler_left or last.spoiler_right != state.spoiler_right or _was_grounded != grounded:
+		_was_grounded = grounded
+		set_spoilers("l", state.spoiler_left, grounded)
+		set_spoilers("r", state.spoiler_right, grounded)
+	if last == null or last.aileron != state.aileron:
+		move(&"aileron_l", -state.aileron)
+		move(&"aileron_r", state.aileron)
+	if last == null or last.stabilizer != state.stabilizer or last.elevator != state.elevator:
+		for side: String in ["l", "r"]:
+			_turn_by(StringName("stab_" + side), state.stabilizer)
+			_turn_by(StringName("elevator_" + side), state.elevator)
+	if last == null or last.rudder != state.rudder:
+		_turn_by(&"rudder", state.rudder)
+	if last == null or last.reverser_left != state.reverser_left or last.reverser_right != state.reverser_right:
+		move(&"sleeve_l", 0.0, state.reverser_left)
+		move(&"sleeve_r", 0.0, state.reverser_right)
+	spin_fans(state.fan_left * _type.fan_turns, state.fan_right * _type.fan_turns, delta)
 	_bend(state)
 	_shimmer(state, delta)
+	if last == null or last.lamps != state.lamps:
+		lights.show_lamps(state.lamps)
 	lights.run(delta)
 
 
@@ -254,21 +280,24 @@ func set_spoilers(side: String, up: float, grounded: bool) -> void:
 		move(StringName("spoiler_%s%d" % [side, number]), way)
 
 
-## Turns a second, and the time since the last picture.
-func spin_fans(speed: float, delta: float) -> void:
-	var blurred: bool = speed > BLUR_FROM
-	_fan_turns = fposmod(_fan_turns + speed * delta, 1.0)
-	for side: String in ["l", "r"]:
+## Turns a second of the left and the right fan, and the time since the last picture.
+func spin_fans(left: float, right: float, delta: float) -> void:
+	for index: int in 2:
+		var side: String = "l" if index == 0 else "r"
+		var speed: float = left if index == 0 else right
+		var blurred: bool = speed > BLUR_FROM
+		_fan_turns[index] = fposmod(_fan_turns[index] + speed * delta, 1.0)
 		_parts[StringName("fan_" + side)].visible = not blurred
 		_parts[StringName("blur_" + side)].visible = blurred
 		if not blurred:
-			move(StringName("fan_" + side), _fan_turns)
+			move(StringName("fan_" + side), _fan_turns[index])
 
 
-## Keeps the shimmer behind a standing aircraft moving. Its state stays as it was shown last.
+## Keeps the lamps and the shimmer behind a standing aircraft going. Everything else stays as it was shown last.
 func stand(delta: float) -> void:
 	if _shown != null:
 		_shimmer(_shown, delta)
+		lights.run(delta)
 
 
 ## Sets the heat behind both engines and the APU.

@@ -33,7 +33,12 @@ var distance: float = 0.0
 var handed_over: Dictionary = {}
 ## When the tug began to push, milliseconds.
 var pushed_at: int = 0
-var trip: GroundTrip
+var trip: GroundTrip:
+	set(value):
+		trip = value
+		changes += 1
+## How often something changed that can be seen. A copy with the same number is still good.
+var changes: int = 0
 
 
 func enter(p_phase: Phase, now: int) -> void:
@@ -41,7 +46,36 @@ func enter(p_phase: Phase, now: int) -> void:
 	since = now
 	next_try = now
 	tries = 0
+	changes += 1
+
+
+func copy() -> Visit:
+	var out: Visit = Visit.new()
+	for field: String in STATE:
+		out.set(field, get(field))
+	out.trip = trip
+	out.changes = changes
+	return out
 
 
 func is_on_ground() -> bool:
 	return phase >= Phase.TAXI_IN and phase <= Phase.LINE_UP
+
+
+## Whether the tug still pushes, or has not begun yet.
+func is_behind_tug(time: float) -> bool:
+	return phase == Phase.TAXI_OUT and trip.path.from_stand != "" and time < trip.time_at(trip.path.at[trip.path.pushed])
+
+
+## What the crew is doing at a moment, for the player.
+func doing(time: float) -> String:
+	if phase == Phase.TAXI_IN or phase == Phase.TAXI_OUT:
+		if time < trip.begin:
+			return "waits for a free way"
+		if is_behind_tug(time):
+			return "pushing back"
+		if phase == Phase.TAXI_OUT and trip.path.from_stand != "" and time < trip.time_at(trip.path.at[trip.path.pushed], true):
+			return "starting engines"
+		if trip.moment(time)[2] <= 0.0:
+			return "gives way"
+	return NAMES[phase]
