@@ -124,6 +124,7 @@ def glasshouse(m):
 
 def inside(m):
     m.box("coat", DARK, -1.40, 1.40, CAB_BACK + 0.1, 4.95, 1.80, 1.90, 0.02, 1)
+    m.box("plastic", DARK, -1.40, 1.40, CAB_BACK + 0.08, CAB_BACK + 0.10, 1.90, HEAD - 0.02, 0.004, 1)
     dash = [(x, y - 0.10, 1.90) for x, y, _ in ring(WAIST)[1:7]] + [(x, y - 0.55, 1.90) for x, y, _ in ring(WAIST)[1:7]]
     m.add(hull(dash + [(x, y, 2.09) for x, y, _ in dash], 0.04, 1), "plastic", DARK)
     for x in (-0.85, 0.0, 0.85):
@@ -266,9 +267,9 @@ def bumper(m):
     mesh_grille(m, (0, y + 0.004, 1.34), (0, 1, 0), 1.20, 0.34, 0.09, 0.016, "coat", (0.12, 0.12, 0.13))
     m.label("fire_name", (0, y + 0.02, 1.76), (0, 1, 0), 1.6)
     # the bumper's water cannon
-    m.add(turned([(0, 0.16), (0.17, 0.16, 0.03), (0.20, 0)], 20), "coat", DARK, at(0, 5.30, 1.05))
-    m.add(turned([(0, 0.14), (0.09, 0.14, 0.04), (0.10, 0)], 16), "coat", (0.70, 0.04, 0.02), at(0, 5.30, 1.19))
-    cannon(m, (0, 5.25, 1.30), 0.075)
+    m.add(turned([(0, 0.16), (0.17, 0.16, 0.03), (0.20, 0)], 20), "coat", DARK, at(0, 5.62, 1.02))
+    m.add(turned([(0, 0.14), (0.09, 0.14, 0.04), (0.10, 0)], 16), "coat", (0.70, 0.04, 0.02), at(0, 5.62, 1.12))
+    cannon(m, (0, 5.52, 1.18), 0.09)
 
 
 def rear(m):
