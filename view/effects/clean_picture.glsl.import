@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cocs7pskky4hf"
+path="res://.godot/imported/clean_picture.glsl-ea7e743acb81fff30ac485264f277323.res"
+
+[deps]
+
+source_file="res://view/effects/clean_picture.glsl"
+dest_files=["res://.godot/imported/clean_picture.glsl-ea7e743acb81fff30ac485264f277323.res"]
+
+[params]
+

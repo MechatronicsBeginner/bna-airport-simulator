@@ -6,6 +6,7 @@ const LINES: Array[Array] = [
 	["Two fingers up or down", "zoom"], ["Two fingers left or right", "turn"], ["Click and drag", "look around, or move across the airport"],
 	["Click an aircraft, or Tab", "select it"], ["1 to 6", "change camera"], ["W A S D and arrow keys", "move and look around"],
 	["Space", "pause"], ["N", "next landing"], ["R", "replay the touchdown"], ["M", "sound on or off"], ["H", "show or hide this list"], ["F11", "full screen"],
+	["T", "test: switch parts of the picture off, one by one"],
 ]
 
 

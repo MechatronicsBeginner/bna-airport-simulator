@@ -1,6 +1,7 @@
 extends SceneTree
 ## Plays the real game for a few seconds without a window and measures how fast everything on the roads and the ramp moves.
 ## Still pictures cannot show it when something races or stands still, so tools/deliver/build.sh runs this before every build.
+## It also tries the key that switches parts of the picture off.
 ##
 ##   godot --headless --path . --script res://tests/play_motion.gd
 
@@ -34,10 +35,27 @@ func _play() -> void:
 		for eye: Vector3 in EYES:
 			for part: String in EYES[eye]:
 				failed += int(not _watch(game, game.airport.get_node(part), eye, LIMITS[part]))
+	failed += int(not _puts_everything_back(game))
 	print("motion: %d failed" % failed)
 	# Godot 4.8 can hang when it quits
 	await create_timer(0.2).timeout
 	OS.kill(OS.get_process_id())
+
+
+## Presses the test key once for every part of the picture and says whether each time one thing at most was off, and none in the end.
+func _puts_everything_back(game: Game) -> bool:
+	var world: Environment = game.rig.get_world_3d().environment
+	var state: Callable = func() -> Array: return [world.ssr_enabled, world.glow_enabled, root.msaa_3d, HeatHaze.shown]
+	world.ssr_enabled = true
+	var before: Array = state.call()
+	var off: PackedInt32Array = []
+	for _part: String in PictureTest.PARTS:
+		game.picture_test.next()
+		var now: Array = state.call()
+		off.append(range(now.size()).filter(func(at: int) -> bool: return now[at] != before[at]).size())
+	var good: bool = off == PackedInt32Array([1, 1, 1, 1, 0, 0])
+	print("%s  test key: parts of the picture that were off: %s" % ["ok  " if good else "FAIL", off])
+	return good
 
 
 ## Looks at everything below `part` for a few seconds and says whether it moves as it should.

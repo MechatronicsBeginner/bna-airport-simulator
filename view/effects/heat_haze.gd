@@ -8,6 +8,9 @@ const REACH: float = 900.0
 ## How wide the space is that the plume may fill, as a share of its length.
 const WIDTH: float = 0.16
 
+## Off only for a test, see PictureTest.
+static var shown: bool = true
+
 static var _eddies: NoiseTexture2D
 
 var _material: ShaderMaterial = ShaderMaterial.new()
@@ -41,7 +44,7 @@ func _init(nozzle: float, length: float) -> void:
 ## `heat` is how much hotter than the air the gas is at the nozzle, in kelvin, and `speed` how fast its eddies travel, m/s.
 ## `drift` is where the wind blows it, in the axes of this node: metres for each square metre along the plume.
 func burn(heat: float, speed: float, drift: Vector3, delta: float) -> void:
-	visible = heat > 20.0
+	visible = heat > 20.0 and shown
 	if not visible:
 		return
 	_flow = fposmod(_flow + speed * delta, 1159.0) # both sizes of eddies fit into this many metres
