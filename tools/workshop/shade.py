@@ -21,9 +21,9 @@ AIRCRAFT = {"b738": 2.70}  # how far the ground is below the zero line of the st
 HIGH = {"bridge_rotunda": 4.2, "bridge_curtain": 4.2, "bridge_jamb": 4.2, "bridge_walk": 4.2, "bridge_tunnel_a": 3.9, "bridge_tunnel_b": 3.5,
         "bridge_tunnel_c": 3.1, "bridge_cab": 2.65, "bridge_landing": 2.7}
 # too thin or too small to matter, or not worth a tile of their own
-WITHOUT = ("power_cable", "cone", "bridge_curtain", "bridge_jamb", "bridge_lift", "bridge_stairs")
-# ... and pieces of walls, whose ground is shaded otherwise
-WALLS = ("wall_", "bay_")
+WITHOUT = ("power_cable", "cone", "bridge_curtain", "bridge_jamb", "bridge_lift", "bridge_stairs", "cobus_door", "fuel_nozzle")
+# ... pieces of walls and stations, whose ground is shaded otherwise, and what is inside an aircraft, lies on a belt or hangs from a bridge
+WALLS = ("wall_", "bay_", "stop_", "dock_", "hold_", "galley_", "air_", "bag_")
 REACH = 1.3  # how far the shade reaches beyond the model, as a share of the height of what throws it
 KINDS = {5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "u1"}
 
