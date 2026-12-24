@@ -39,6 +39,8 @@ var tape: FlightRecorder = FlightRecorder.new()
 var replay: Replay = Replay.new(tape)
 ## The aircraft of the present landing.
 var number: int = 0
+## Milliseconds that the game's own part of the last picture took the processor, without the drawing orders. For the report.
+var own_work: float = 0.0
 
 # a Callable does not keep its object alive, so the map of roofs is held here
 var _roofs: RoofMap
@@ -53,6 +55,7 @@ var _sound_button: Button
 var _help_button: Button
 var _panels: Control
 var _ready_to_play: bool = false
+var _spent: int = 0
 
 
 func _ready() -> void:
@@ -97,10 +100,19 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _ready_to_play:
 		return
+	var began: int = Time.get_ticks_usec()
 	if replay.active:
 		show_now(0.0 if _replay_bar.held() else replay.advance(delta), delta)
 	else:
 		show_now(clock.advance(delta), delta)
+	_spent = Time.get_ticks_usec() - began
+
+
+## The last thing before a picture is drawn, when the camera has its place.
+func _follow_camera() -> void:
+	var began: int = Time.get_ticks_usec()
+	airport.follow(rig, seconds_on_screen())
+	own_work = (_spent + Time.get_ticks_usec() - began) / 1000.0
 
 
 ## Draws the present moment. `passed` is the game time since the last picture, `delta` the real time.
@@ -126,6 +138,16 @@ func show_now(passed: float, delta: float) -> void:
 		var wheels: float = state.height - flights.ground.height_at(state.east, state.north) - flights.types[state.type_id].leg_hang(false)
 		_strip.show_flight(state, TYPE_NAME, wheels, -runway.along(state.east, state.north), delta)
 	_around_button.disabled = replay.active or state == null or state.phase not in ["approach", "flare"]
+
+
+## Whether everything is loaded and the player can begin.
+func is_ready_to_play() -> bool:
+	return _ready_to_play
+
+
+## The game time on screen. The clock and the tape count milliseconds, everything that drives or walks counts seconds.
+func seconds_on_screen() -> float:
+	return (replay.moment if replay.active else clock.moment()) / SimTime.SECOND
 
 
 ## Clears the runway and begins an approach with the choices on the panel.
@@ -236,7 +258,7 @@ func _build_world(loading: LoadingScreen) -> void:
 	add_child(airport)
 	airport.progressed.connect(loading.show_progress)
 	await airport.build(_options.get("grass", "1") == "1")
-	RenderingServer.frame_pre_draw.connect(func() -> void: airport.follow(rig, replay.moment if replay.active else clock.moment()))
+	RenderingServer.frame_pre_draw.connect(_follow_camera)
 	aircraft = FlightsView.new(flights.ground.height_at)
 	add_child(aircraft)
 	aircraft.park()

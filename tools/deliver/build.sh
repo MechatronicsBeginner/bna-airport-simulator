@@ -9,6 +9,9 @@ name="BNA Airport Simulator"
 here=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 mkdir -p "$here/build/game" "$result/Files"
+# still pictures do not show when traffic races or stands still
+"$godot" --headless --path "$here" --script res://tests/play_motion.gd 2>/dev/null | grep -E "^(ok|FAIL|motion)" | tee "$work/motion" || true
+grep -q "^motion: 0 failed" "$work/motion" || { echo "Something moves at the wrong speed."; exit 1; }
 "$godot" --headless --path "$here" --export-release "Game" "$work/$name.exe" 2>&1 | grep -E "ERROR|WARNING" || true
 [ -s "$work/$name.exe" ] && [ -s "$work/$name.pck" ] || { echo "The export failed."; exit 1; }
 ls -l "$work"
