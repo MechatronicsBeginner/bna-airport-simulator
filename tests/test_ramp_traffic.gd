@@ -59,6 +59,19 @@ func test_nothing_jumps() -> void:
 	view.free()
 
 
+func test_everybody_moves_in_every_picture() -> void:
+	var view: RampTrafficView = RampTrafficView.new(KitModels.new(), PeopleModels.new())
+	var late: int = 0
+	for picture: int in 6:
+		var now: float = 100.0 + picture / 55.0
+		view.show_at(now)
+		for mover: RampTrafficView.Mover in view.movers():
+			var place: Transform3D = mover.tracks[-1].place_at(mover.round.come_at(now + mover.start))
+			late += int(mover.drawings[-1].position.distance_to(place.origin) > 0.001)
+	equal(late, 0, "vehicles that stay behind")
+	view.free()
+
+
 func test_buses_stand_while_doors_are_open() -> void:
 	var view: RampTrafficView = RampTrafficView.new(KitModels.new(), PeopleModels.new())
 	var buses: int = 0
