@@ -2,7 +2,10 @@
 
 Sources: laser scan of 2022, NAIP aerial photo of December 3, 2021, four pictures from Peter (aerial and night photo of the terminal front, footbridge, Google Earth
 from the north), two Google Street View pictures of the tunnel's east mouth (November 2025). Peter's pictures are copyrighted: sizes, places and colours may be read
-from them, but they are never textures. Heights are metres in the game's system (0 = 599 ft). None of this is built yet unless it says so.
+from them, but they are never textures. Heights are metres in the game's system (0 = 599 ft).
+
+All of this is built since December 24, 2026: `tools/terminal/` (wave roof, halls, curbs, hotel, garages, concourse D, building site, tunnel mouths, rock walls) and
+`tools/ground/concourse.py` (concourses B and C, walls of the T gates). Each file says which of its parts are guesses.
 
 ## Axes of the terminal
 
@@ -59,9 +62,25 @@ Origin east 768.0, north 727.0. `u` runs 17 degrees north of east: (cos 17, sin 
 
 ## Gates on the airport's own map
 
-B1, B3, B4, B5, B6, B11; T1 to T6 along the west wall of the terminal (T1 at the root of C, T6 at the root of B's south side, wall from (682.5, 856.3) to (748, 645)); C1, C2, C14, C18, C19,
-C20, C24, C25 (tip); satellite C4 to C11; D1, D2, D4, D5, D6 at the top of the extension, D7, D10, D11 at the round node. The numbers in `gates.tsv` are shifted at B: official B1 = B3
-here (703, 878), B3 = B5 (652, 900), B5 = B7 (594, 925), B11 = B9/B11 at the end, B4 near B6 (601, 892), B6 near B8 (576, 900). D6 here (1027.5, 520.1) is not the official D6.
+`gates.tsv` carries the airport's own numbers since December 24, 2026. A screenshot of map.flynashville.com, 1594 points wide, fits the game's metres with
+x = 1.4014 east - 215.03 and y = 1428.29 - 1.4014 north; its labels lie about 2 m west and 4 m south of the gates.
+
+- T1 to T6 along the west wall of the terminal, from (748, 645) to (682.5, 856.3); C1, C2, C14 to C26 without the satellite; satellite C4 to C11; D1 to D11; B1 to B11.
+  The map hides the labels of B7, B8 and B10, so their numbers follow from their neighbours.
+- D7 to D11 opened on July 8, 2025. Bridge roots: D6 (1081.9, 458.2), D7 (1085.2, 422.1), D8 (1087.4, 389.9), D9 (1075.7, 309.9), D10 (1061.3, 268.2), D11 (1038, 234.3).
+- A new concourse A with 16 gates opens on July 11, 2028. Its outline on the map stands in `tools/terminal/concourse_a.py`.
+
+## Concourse D
+
+- Scan of 2022, heights above its ramp: main band over the gates 13.4; strip behind it 10.4 with a raised edge at 11.5; block right across at 16.8 with the corners
+  (952.7, 577.2), (978.0, 605.9), (1006.0, 581.5), (979.7, 553.0). Its axes: origin (895.6, 635.1), along (0.7494, -0.6620), across (0.6620, 0.7494).
+- The extension is newer than the scan. Only its outline is known, with the round hall around (1067, 248), radius about 30.9.
+
+## Garages
+
+- South garage `b5143`: open top deck at 8.5, ground -14.8, corner tower at (948.5, 705) with a flat round roof at 11.55, radius about 15.7.
+- North garage `b3695`: white sheets at -3.25 to -2.75 over its southern part, open deck at -10.7 in the north. Round ramp tower north of it: middle about (946, 1125), radius
+  about 21, hole about 5.5; its top turn climbs from -11.0 (at 225 degrees) to -7.5 (at 0) and stays at -7.4 from 270 to 360 degrees.
 
 ## East mouth of the Murfreesboro Pike tunnel
 
@@ -77,3 +96,10 @@ Axes of `tools/ground/build_tunnel.py`: corner (-676.4, -1436.2), s along (0.887
 - Low annexes in front: south t 21 to 28.4, north t -21.5 to -27.5, top -10.0 to -10.5; grey electrical box t -20.1 to -22.1, z -11.7 to -14.0.
 - Paint at s 325 to 331: double yellow at t 1.44/1.69 and -1.15/-1.48 with hatching between, white edge lines t -12.24 and 9.74, kerbs -12.9 and 12.1. Three lanes each way, sidewalks,
   rust streaks, layered limestone cuts that are higher on the north side, a wooden pole on the north side.
+
+## Rock cut of Murfreesboro Pike
+
+In the tunnel's axes, from the laser scan (`tools/ground/pike_rocks.tsv`, a row every 2 m): cliffs stand only east of the tunnel, s 326 to about 550 on the north side and to about
+360 on the south side at full height. Their foot is about 20 m from the middle of the road, the edge 0.5 to 1.5 m behind it. The first lift is 8 to 9 m high near the tunnel and 2 to 3 m
+at the far ends. On the north side a second lift of about 2.5 m follows behind a bench 3 m wide between s 364 and 442. The rock is grey to tan limestone in level beds with thin dark
+seams, a ragged top and fallen blocks at the foot. West of the tunnel there are only grass slopes of about 1 in 3. The first wooden pole stands at about s 347.6, t -17.1, 13 m tall.
