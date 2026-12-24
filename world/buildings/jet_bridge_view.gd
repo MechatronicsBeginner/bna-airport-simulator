@@ -73,13 +73,13 @@ func _add(row: Dictionary) -> void:
 	var ground: float = float(row["hub_ground"]) - hub.y
 	var cab_ground: float = float(row["cab_ground"]) - hub.y
 	var age: float = _random.randf_range(0.35, 0.75)
-	var paint: Color = Color(0.86, 0.86, 0.84, age)
+	var look: Color = Color(0.86, 0.86, 0.84, age)
 	var flat: Vector3 = Vector3(cab.x, 0.0, cab.z)
 	var level: Basis = _along(flat)
-	_part(gate, "bridge_foot", [Transform3D(level, Vector3(0.0, ground, 0.0))], paint)
-	_part(gate, "bridge_rotunda", [Transform3D(level, Vector3.ZERO)], paint)
-	_walkway(gate, wall, paint)
-	_curtains(gate, wall, flat, paint)
+	_part(gate, "bridge_foot", [Transform3D(level, Vector3(0.0, ground, 0.0))], look)
+	_part(gate, "bridge_rotunda", [Transform3D(level, Vector3.ZERO)], look)
+	_walkway(gate, wall, look)
+	_curtains(gate, wall, flat, look)
 	# three tunnels, each running in the next one, drawn out evenly
 	var start: Vector3 = flat.normalized() * ROTUNDA
 	var stop: Vector3 = cab - flat.normalized() * CAB
@@ -87,20 +87,20 @@ func _add(row: Dictionary) -> void:
 	var slack: float = start.distance_to(stop) - TUNNEL
 	var slope: Basis = _along(way)
 	for index: int in 3:
-		_part(gate, "bridge_tunnel_" + "abc"[index], [Transform3D(slope, start + way * slack * index / 2.0)], paint)
+		_part(gate, "bridge_tunnel_" + "abc"[index], [Transform3D(slope, start + way * slack * index / 2.0)], look)
 	# lifting columns hang on the outer tunnel, their inner posts stand on the driven wheels
 	var lift: Vector3 = stop - way * (CARRIAGE_BACK - CAB)
-	_part(gate, "bridge_lift", [Transform3D(level, lift)], paint)
-	_part(gate, "bridge_carriage", [Transform3D(level, Vector3(lift.x, cab_ground, lift.z))], paint)
+	_part(gate, "bridge_lift", [Transform3D(level, lift)], look)
+	_part(gate, "bridge_carriage", [Transform3D(level, Vector3(lift.x, cab_ground, lift.z))], look)
 	var turn: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(float(row["cab_heading"]))), cab)
-	_part(gate, "bridge_cab", [turn], paint)
+	_part(gate, "bridge_cab", [turn], look)
 	for side: float in [-1.0, 1.0]:
 		_sign(gate, str(row["gate"]), turn * Transform3D(Basis(Vector3.UP, side * PI / 2.0), PLATE * Vector3(side, 1.0, 1.0)))
-	_stairs(gate, stop - way * (LANDING_AT - CAB), slope, level, cab_ground, paint)
+	_stairs(gate, stop - way * (LANDING_AT - CAB), slope, level, cab_ground, look)
 
 
 ## The fixed walkway from the wall to the round joint, in pieces drawn a little longer or shorter so that they fit.
-func _walkway(gate: Node3D, wall: Vector3, paint: Color) -> void:
+func _walkway(gate: Node3D, wall: Vector3, look: Color) -> void:
 	var out: Vector3 = Vector3(wall.x, 0.0, wall.z).normalized()
 	var from: Vector3 = out * ROTUNDA
 	var length: float = from.distance_to(wall)
@@ -110,11 +110,11 @@ func _walkway(gate: Node3D, wall: Vector3, paint: Color) -> void:
 	var places: Array[Transform3D] = []
 	for index: int in count:
 		places.append(Transform3D(turn, from.lerp(wall, float(index) / count)))
-	_part(gate, "bridge_walk", places, paint)
+	_part(gate, "bridge_walk", places, look)
 
 
 ## Pieces of curtain all around the joint except where the walkway and the tunnel leave it.
-func _curtains(gate: Node3D, wall: Vector3, flat: Vector3, paint: Color) -> void:
+func _curtains(gate: Node3D, wall: Vector3, flat: Vector3, look: Color) -> void:
 	var tunnel: float = rad_to_deg(atan2(-flat.x, -flat.z))
 	var walkway: float = rad_to_deg(atan2(-wall.x, -wall.z))
 	var pieces: Array[Transform3D] = []
@@ -128,19 +128,19 @@ func _curtains(gate: Node3D, wall: Vector3, flat: Vector3, paint: Color) -> void
 		var from_walkway: float = absf(wrapf(turn - walkway, -180.0, 180.0)) - WALK_OPENING
 		if minf(from_tunnel, from_walkway) > -CURTAIN_TURN * 0.25:
 			pieces.append(Transform3D(Basis(Vector3.UP, deg_to_rad(turn)), Vector3.ZERO))
-	_part(gate, "bridge_curtain", pieces, paint)
-	_part(gate, "bridge_jamb", posts, paint)
+	_part(gate, "bridge_curtain", pieces, look)
+	_part(gate, "bridge_jamb", posts, look)
 
 
 ## The platform at the tunnel's right side and the flight of stairs that reaches from it back down to the ground.
-func _stairs(gate: Node3D, at: Vector3, slope: Basis, level: Basis, ground: float, paint: Color) -> void:
+func _stairs(gate: Node3D, at: Vector3, slope: Basis, level: Basis, ground: float, look: Color) -> void:
 	var right: Vector3 = level.x
 	var platform: Vector3 = at + right * TUNNEL_SIDE + slope.y * TUNNEL_SEAT
-	_part(gate, "bridge_landing", [Transform3D(level, platform)], paint)
+	_part(gate, "bridge_landing", [Transform3D(level, platform)], look)
 	var top: Vector3 = platform + right * 0.52 + level.z * LANDING_BACK
 	# the flight has a fixed length and leans until its wheels stand on the ground
 	var lean: float = asin(clampf((top.y - ground - STAIR_WHEEL) / STAIRS, 0.0, 0.95))
-	_part(gate, "bridge_stairs", [Transform3D(level * Basis(Vector3.RIGHT, lean), top)], paint)
+	_part(gate, "bridge_stairs", [Transform3D(level * Basis(Vector3.RIGHT, lean), top)], look)
 
 
 ## The gate's name in flat letters, looking along the place's z.
@@ -160,17 +160,8 @@ func _sign(gate: Node3D, text: String, place: Transform3D) -> void:
 	gate.add_child(drawing)
 
 
-func _part(gate: Node3D, model: String, places: Array[Transform3D], paint: Color) -> void:
-	var many: MultiMesh = MultiMesh.new()
-	many.transform_format = MultiMesh.TRANSFORM_3D
-	many.use_custom_data = true
-	many.mesh = _models.mesh(model)
-	many.instance_count = places.size()
-	for index: int in places.size():
-		many.set_instance_transform(index, places[index])
-		many.set_instance_custom_data(index, paint)
-	var drawing: MultiMeshInstance3D = MultiMeshInstance3D.new()
+func _part(gate: Node3D, model: String, places: Array[Transform3D], look: Color) -> void:
+	var drawing: GeometryInstance3D = _models.copy(model, places[0], look) if places.size() == 1 else _models.cluster(model, places, look)
 	drawing.name = model
-	drawing.multimesh = many
 	drawing.visibility_range_end = REACH
 	gate.add_child(drawing)

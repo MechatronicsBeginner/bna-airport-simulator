@@ -2,6 +2,7 @@ extends Node3D
 ## One thing on a plain floor under the game's sky, for a quick look while it is being made.
 ## Arguments after --: out=FOLDER what=plane eyes=NAME:X,Y,Z,X,Y,Z,LENS;... (where the camera stands, what it looks at, degrees)
 ## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE;...
+## simple=8 draws every model with the detail it has eight times farther away
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
 ## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z and the wall is at z 0, so the bridge is at -x.
 ## For a plane: up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
@@ -54,6 +55,9 @@ func _ready() -> void:
 			((haze as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", float(_options["haze"]))
 	if _options.has("wall"):
 		_add_wall(float(_options["wall"]))
+	if _options.has("simple"):
+		# as if everything stood this many times farther away, to look at the versions made for the distance
+		get_viewport().mesh_lod_threshold = float(_options["simple"])
 	var camera: Camera3D = Camera3D.new()
 	camera.near = 0.2
 	camera.far = 5000.0
@@ -78,16 +82,8 @@ func _kit() -> Node3D:
 	var all: Node3D = Node3D.new()
 	for entry: String in _options["models"].split(";", false):
 		var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")
-		var many: MultiMesh = MultiMesh.new()
-		many.transform_format = MultiMesh.TRANSFORM_3D
-		many.use_custom_data = true
-		many.mesh = models.mesh(entry.get_slice(":", 0))
-		many.instance_count = 1
-		many.set_instance_transform(0, Transform3D(Basis(Vector3.UP, -deg_to_rad(numbers[2])), Vector3(numbers[0], 0.0, numbers[1])))
-		many.set_instance_custom_data(0, Color(numbers[3], numbers[4], numbers[5], numbers[6]))
-		var drawing: MultiMeshInstance3D = MultiMeshInstance3D.new()
-		drawing.multimesh = many
-		all.add_child(drawing)
+		var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(numbers[2])), Vector3(numbers[0], 0.0, numbers[1]))
+		all.add_child(models.copy(entry.get_slice(":", 0), place, Color(numbers[3], numbers[4], numbers[5], numbers[6])))
 	return all
 
 
@@ -114,8 +110,7 @@ func _gate() -> Node3D:
 			bridge.free()
 	# the wheels of the bridge stand on the ground
 	var bridge: Node3D = bridges.get_child(0) as Node3D
-	var wheels: MultiMesh = (bridge.get_node("bridge_carriage") as MultiMeshInstance3D).multimesh
-	var ground: float = bridge.position.y + wheels.get_instance_transform(0).origin.y
+	var ground: float = bridge.position.y + (bridge.get_node("bridge_carriage") as Node3D).position.y
 	var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(_stand[2])), Vector3(_stand[0], ground, -_stand[1]))
 	bridges.transform = place.affine_inverse()
 	all.add_child(bridges)

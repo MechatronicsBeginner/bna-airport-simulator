@@ -9,3 +9,7 @@ __pycache__/
 
 # Written by tools/ground, only needed to cut the painted lines
 pavement_triangles.npy
+
+# Models between two steps of tools/workshop; the game loads the packed ones in assets/kit
+/tools/workshop/out/*.glb
+/tools/workshop/out/*.kit

@@ -21,16 +21,38 @@ func _init() -> void:
 
 ## Whether there is a finished model of that name.
 static func has(model: String) -> bool:
-	return ResourceLoader.exists(FOLDER + model + ".glb")
+	return ResourceLoader.exists(FOLDER + model + ".res")
 
 
-## The mesh of a model, ready to draw. Copies need custom data: paint in red, green and blue, age from 0 to 1 in alpha.
+## One copy of a model. `look` is its paint in red, green and blue, and in alpha its age from 0 to 1.
+## Every copy is a node of its own, so that each gets the detail its own distance needs. Godot still draws equal ones together.
+func copy(model: String, place: Transform3D, look: Color) -> MeshInstance3D:
+	var drawing: MeshInstance3D = MeshInstance3D.new()
+	drawing.mesh = mesh(model)
+	drawing.transform = place
+	drawing.set_instance_shader_parameter("look", look)
+	return drawing
+
+
+## Many copies of a small model that stand close together and look the same.
+func cluster(model: String, places: Array[Transform3D], look: Color) -> MultiMeshInstance3D:
+	var many: MultiMesh = MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = mesh(model)
+	many.instance_count = places.size()
+	for index: int in places.size():
+		many.set_instance_transform(index, places[index])
+	var drawing: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	drawing.multimesh = many
+	drawing.set_instance_shader_parameter("look", look)
+	return drawing
+
+
+## The mesh of a model, ready to draw.
 func mesh(model: String) -> Mesh:
 	if _meshes.has(model):
 		return _meshes[model]
-	var scene: Node = (load(FOLDER + model + ".glb") as PackedScene).instantiate()
-	var found: Mesh = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
-	scene.free()
+	var found: ArrayMesh = load(FOLDER + model + ".res") as ArrayMesh
 	var body: ShaderMaterial = ShaderMaterial.new()
 	body.shader = preload("res://world/kit/kit.gdshader")
 	body.set_shader_parameter("wear_map", load(FOLDER + model + "_wear.png"))
@@ -38,7 +60,7 @@ func mesh(model: String) -> Mesh:
 	body.set_shader_parameter("grime", _grime)
 	for surface: int in found.get_surface_count():
 		var material: Material = body
-		match found.surface_get_material(surface).resource_name:
+		match found.surface_get_name(surface):
 			"label":
 				material = _label
 			"glass":

@@ -3,7 +3,8 @@
 Run: /tmp/venv_bpy/bin/python tools/workshop/make.py REPOSITORY MODEL...
 Each MODEL is a file in models/ with a function `build()` that returns one bench.Model or several.
 MODEL:PART,PART makes only these of the several.
-Writes assets/kit/NAME.glb and assets/kit/NAME_wear.png. The labels' sheet is written by labels.py.
+Writes tools/workshop/out/NAME.glb and assets/kit/NAME_wear.png; pack.py then makes assets/kit/NAME.res of the first. The labels' sheet is
+written by labels.py.
 """
 import importlib
 import subprocess
@@ -31,7 +32,7 @@ def main():
                 continue
             nodes = model.finish()
             count = sum(len(d["triangles"]) for d in nodes.values())
-            bench.write(folder / f"{model.name}.glb", {model.name: nodes})
+            bench.write(HERE / "out" / f"{model.name}.glb", {model.name: nodes})
             with tempfile.NamedTemporaryFile(suffix=".npz") as numbers:
                 flat = {f"{n}:{k}": v for n, d in nodes.items() for k, v in d.items()}
                 np.savez(numbers, **flat, **{"body:stands": np.array(getattr(model, "stands", True))})

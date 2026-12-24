@@ -1,7 +1,9 @@
 shader_type spatial;
 // One material for every finished model from tools/workshop: ramp vehicles, jet bridges and what stands around them.
 // UV: place in the model's wear map. UV2: metres along the part. COLOR: paint, and in its alpha what the surface is made of,
-// in the order of KINDS in tools/workshop/bench.py. A copy's custom data: its paint, and how old it is (0 new, 1 worn out).
+// in the order of KINDS in tools/workshop/bench.py. Every copy has its own `look`: its paint, and how old it is (0 new, 1 worn out).
+
+instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 
 // red daylight, green rubbed edges, blue dirt in corners, alpha closeness to the upper edge of a wall
 uniform sampler2D wear_map : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
@@ -43,9 +45,9 @@ varying vec3 out_way;
 void vertex() {
 	kind = int(COLOR.a * 255.0 + 0.5);
 	// corner colours arrive as numbers from 0 to 1 as they were written: linear light is worked out here, once
-	paint = COLOR.rgb * (kind == PAINT ? INSTANCE_CUSTOM.rgb : vec3(1.0));
+	paint = COLOR.rgb * (kind == PAINT ? look.rgb : vec3(1.0));
 	paint = pow(paint, vec3(2.2));
-	age = INSTANCE_CUSTOM.a;
+	age = look.a;
 	out_way = NORMAL;
 }
 

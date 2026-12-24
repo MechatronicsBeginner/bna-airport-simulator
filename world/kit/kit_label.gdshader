@@ -3,6 +3,7 @@ render_mode depth_draw_opaque, cull_back;
 // Printed labels lying on a finished model. UV2: place on the sheet. COLOR on a number label: how many versions the sheet holds,
 // and how many points high each is there.
 
+instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 uniform sampler2D sheet : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -13,8 +14,8 @@ varying float age;
 
 void vertex() {
 	float versions = round(COLOR.r * 255.0);
-	place = UV2 + vec2(0.0, floor(fract(INSTANCE_CUSTOM.a * 7.31) * versions) * round(COLOR.g * 255.0) / SHEET);
-	age = INSTANCE_CUSTOM.a;
+	place = UV2 + vec2(0.0, floor(fract(look.a * 7.31) * versions) * round(COLOR.g * 255.0) / SHEET);
+	age = look.a;
 }
 
 void fragment() {

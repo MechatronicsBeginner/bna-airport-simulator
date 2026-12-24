@@ -2,12 +2,13 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back;
 // Windows of finished models: a dark tint with the sky in it, and dust that the wipers leave.
 
+instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying float age;
 
 void vertex() {
-	age = INSTANCE_CUSTOM.a;
+	age = look.a;
 }
 
 void fragment() {
