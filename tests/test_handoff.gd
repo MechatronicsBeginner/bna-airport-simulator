@@ -42,6 +42,14 @@ func test_every_script_has_its_own_id() -> void:
 	check(owner.size() >= 100, "only %d ids found" % owner.size())
 
 
+## The engine reports a broken script only when something uses it, so a new one could be handed over without anybody noticing.
+func test_every_script_compiles() -> void:
+	for path: String in _all():
+		if path.get_extension() == "gd":
+			var script: GDScript = load(path)
+			check(script != null and (script.can_instantiate() or script.is_abstract()), "%s does not compile" % path)
+
+
 func test_nothing_is_left_from_a_merge() -> void:
 	var files: PackedStringArray = _all()
 	files.append_array(["res://project.godot", "res://export_presets.cfg", "res://AGENTS.md", "res://CLAUDE.md"])

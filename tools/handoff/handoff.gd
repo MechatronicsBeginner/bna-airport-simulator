@@ -57,7 +57,8 @@ func _start() -> void:
 		for branch: String in jobs[job]:
 			var file: String = _git(["show", "origin/%s:%s%s.md" % [branch, JOBS, job]])
 			var holder: String = _field(file, "Holder") if file != "" else "no job file"
-			print("    %s: %s. Last commit %s" % [branch, holder, _git(["log", "-1", "--format=%h, %ar, %s", "origin/" + branch])])
+			var state: String = "holder %s" % holder if _is_newest(branch, jobs[job]) else "older, or gone separate ways"
+			print("    %s: %s. Last commit %s" % [branch, state, _git(["log", "-1", "--format=%h, %ar, %s", "origin/" + branch])])
 	if jobs.is_empty():
 		print("  none")
 	_check_others()
@@ -126,6 +127,8 @@ func _check() -> void:
 			and _git(["status", "--porcelain", "--", job_file]) == "":
 		_problem("%s is older than the last commit. Bring \"Right now\" and \"Next steps\" up to date." % job_file)
 	_import(true)
+	for line: String in _git(["status", "--porcelain"]).split("\n", false):
+		_problem("Not committed: %s. The next AI would not get it." % line.strip_edges())
 	_test([])
 	for kind: String in long_tests:
 		print("Files of the kind \"%s\" changed, so its long tests run too." % kind)
@@ -173,16 +176,20 @@ func _check_others() -> void:
 func _newest(job: String) -> String:
 	var branches: PackedStringArray = _open_jobs().get(job, PackedStringArray())
 	for branch: String in branches:
-		var has_all: bool = true
-		for other: String in branches:
-			has_all = has_all and _contains("origin/" + branch, "origin/" + other)
-		if has_all:
+		if _is_newest(branch, branches):
 			return branch
 	if branches.is_empty():
 		_problem("There is no open job \"%s\". See: handoff.gd -- start" % job)
 	else:
 		_problem("%s went separate ways. Claude has to merge them first." % " and ".join(branches))
 	return ""
+
+
+func _is_newest(branch: String, branches: PackedStringArray) -> bool:
+	for other: String in branches:
+		if not _contains("origin/" + branch, "origin/" + other):
+			return false
+	return true
 
 
 func _open_jobs() -> Dictionary[String, PackedStringArray]:
