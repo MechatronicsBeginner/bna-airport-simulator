@@ -36,8 +36,10 @@ void vertex() {
 		float lift = min(away * 0.0007, 0.5);
 		VERTEX += (inverse(MODEL_MATRIX) * vec4(ray * min(lift / ray.y, 0.05), 0.0)).xyz;
 	}
-	if (kind >= 5 && away > paint_reach) {
-		VERTEX = vec3(0.0);
+	// Paint too far away to be seen sinks one metre, below the road. Never move such corners to one common point: a line that lies
+	// half inside the limit then turns into a beam that is hundreds of metres long.
+	if (kind >= 5) {
+		VERTEX.y -= smoothstep(paint_reach * 0.98, paint_reach, away);
 	}
 }
 
