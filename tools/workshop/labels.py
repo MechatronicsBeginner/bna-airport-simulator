@@ -138,6 +138,21 @@ SHEET = {
 }
 
 
+def _plates(wide, high, count=8):
+    """Number plates of cars: made-up numbers on plain blue."""
+    def draw():
+        field = Image.new("RGBA", (wide, high * count), NONE)
+        pen = ImageDraw.Draw(field)
+        for k in range(count):
+            top = k * high
+            pen.rounded_rectangle((1, top + 1, wide - 2, top + high - 2), 6, fill=(28, 52, 104, 255), outline=(210, 214, 220, 255), width=2)
+            pen.text((wide / 2, top + high * 0.17), "NASHVILLE", font=_font(int(high * 0.17), False), fill=PAPER, anchor="mm")
+            number = "ABKMRTVX"[k] + "CDFHJLNP"[k * 3 % 8] + "GSUWYZEQ"[k * 5 % 8] + " " + str(1207 + 877 * k)
+            pen.text((wide / 2, top + high * 0.60), number, font=_font(int(high * 0.40)), fill=PAPER, anchor="mm")
+        return field
+    return wide, high * count, draw
+
+
 def _company(wide, high, name, small, color):
     """A made-up company: its name, a small line below it and a swoosh."""
     def draw():
@@ -179,6 +194,19 @@ SHEET |= {
 }
 
 
+SHEET |= {
+    "fire_name": (_text(560, 62, ["AIRPORT FIRE RESCUE"], (176, 20, 18, 255)), 1),
+    "unit_fire": (_numbers("RESCUE ", 1, 1, 3, 176, 48), 3),
+    "crew_name": (_text(330, 44, ["CREW TRANSPORT"], (24, 60, 120, 255)), 1),
+    "ops_name": (_text(380, 44, ["AIRPORT OPERATIONS"], (24, 60, 120, 255)), 1),
+    "lavatory_name": (_text(300, 42, ["LAVATORY SERVICE"], INK), 1),
+    "deice_name": (_text(300, 64, ["DEICING FLUID", "TYPE I  PROPYLENE GLYCOL"], INK, NONE, None, False), 1),
+    "shuttle_name": (_text(420, 52, ["PARKING SHUTTLE"], (244, 244, 240, 255)), 1),
+    "shuttle_sign": (_text(260, 52, ["TERMINAL"], (255, 150, 20, 255), (6, 6, 7, 255), None, False), 1),
+    "number_plate": (_plates(112, 56, 6), 6),
+}
+
+
 def _layout():
     """Rows from the top. What comes after the last row goes into the room that the rows left free, so nothing before it moves."""
     places, x, y, row = {}, GAP, GAP, 0
@@ -209,7 +237,7 @@ def _gap(free, wide, high):
 
 
 # these came when the rows were full
-LATER = ("bus_name",)
+LATER = ("bus_name", "fire_name")
 PLACES = _layout()
 
 
