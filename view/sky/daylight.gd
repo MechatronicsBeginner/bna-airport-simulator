@@ -37,8 +37,9 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 	material.set_shader_parameter("side", -1.0 if mirrored else 1.0)
 	material.set_shader_parameter("strength", strength)
 	material.set_shader_parameter("haze", haze)
+	material.set_shader_parameter("lit_share", float(row["sky_share"]))
 	var above: Vector3 = Vector3(float(row["sky_red"]), float(row["sky_green"]), float(row["sky_blue"]))
-	material.set_shader_parameter("ground", GROUND * (light / PI * sin(height) + above) * strength)
+	material.set_shader_parameter("ground", GROUND * float(row["ground_tone"]) * (light / PI * sin(height) + above) * strength)
 	var sky: Sky = Sky.new()
 	sky.sky_material = material
 	sky.radiance_size = Sky.RADIANCE_SIZE_512
@@ -62,8 +63,8 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 	environment.fog_light_color = Color(haze.x, haze.y, haze.z).linear_to_srgb()
 	environment.fog_light_energy = 1.0
 	environment.fog_sun_scatter = 0.05
-	# contrast falls to 2% at 78 km, the clear air behind a cold front
-	environment.fog_density = 0.00005
+	# contrast falls to 2% at 78 km in the clear air behind a cold front
+	environment.fog_density = -log(0.02) / (float(row["sight"]) * 1000.0)
 	environment.fog_sky_affect = 0.0
 	var world: WorldEnvironment = WorldEnvironment.new()
 	world.environment = environment
@@ -72,7 +73,8 @@ func _init(sky_name: String, heading: float, strength: float, mirrored: bool = f
 	sun.light_color = Color(light.x / peak, light.y / peak, light.z / peak).linear_to_srgb()
 	sun.light_energy = peak / PI * strength
 	# the sun is half a degree wide, which softens shadows with distance
-	sun.light_angular_distance = 0.53
+	sun.light_angular_distance = float(row["lamp_size"])
+	sun.light_specular = float(row["lamp_glint"])
 	sun.shadow_enabled = true
 	sun.directional_shadow_blend_splits = true
 	follow(0.0)
@@ -95,7 +97,8 @@ func follow(height: float) -> void:
 
 static func _find(sky_name: String) -> Dictionary:
 	var columns: Array[Tables.Column] = [Tables.text("name"), Tables.text("file"), Tables.number("sun_column", "deg", 0.0, 360.0), Tables.number("sun_height", "deg", -5.0, 90.0)]
-	for column: String in ["sun_red", "sun_green", "sun_blue", "haze_red", "haze_green", "haze_blue", "sky_red", "sky_green", "sky_blue"]:
+	columns.append_array([Tables.number("lamp_size", "deg", 0.0, 20.0), Tables.number("sight", "km", 0.1, 200.0)])
+	for column: String in ["sun_red", "sun_green", "sun_blue", "haze_red", "haze_green", "haze_blue", "sky_red", "sky_green", "sky_blue", "lamp_glint", "sky_share", "ground_tone"]:
 		columns.append(Tables.number(column, "", 0.0, 100.0))
 	var errors: PackedStringArray = PackedStringArray()
 	for row: Dictionary in Tables.load_table(TABLE, columns, errors):

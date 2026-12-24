@@ -6,6 +6,7 @@ shader_type spatial;
 uniform vec3 paint : source_color = vec3(0.9);
 uniform sampler2D wear : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float rubber_cover = 0.6;
+uniform float standing = 1.0; // as on the pavement below
 
 varying vec3 spot;
 
@@ -25,9 +26,11 @@ void fragment() {
 	float rough = 0.7;
 	float shine = 0.4;
 	vec3 color = ALBEDO;
-	make_wet(0.2, color, rough, shine);
-	// paint does not soak up water, so it stays brighter than the pavement
-	ALBEDO = mix(ALBEDO, color, 0.5);
+	if (ground_wetness > 0.0) {
+		// paint does not soak up water, so it stays brighter than the pavement
+		make_wet(place, 0.8, puddles(place, standing), color, rough, shine);
+	}
+	ALBEDO = color;
 	ROUGHNESS = rough;
 	SPECULAR = shine;
 }

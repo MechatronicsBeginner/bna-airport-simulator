@@ -80,12 +80,12 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = tint * mix(0.42, 1.22, up_blade);
+	ALBEDO = tint * mix(0.42, 1.22, up_blade) * mix(1.0, WET_TURF, ground_wetness);
 	BACKLIGHT = tint * 0.35;
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ROUGHNESS = 0.75;
+	ROUGHNESS = mix(0.75, 0.55, ground_wetness);
 	SPECULAR = 0.2;
 	AO = mix(0.55, 1.0, up_blade);
 }

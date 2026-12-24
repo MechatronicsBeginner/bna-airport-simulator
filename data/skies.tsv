@@ -1,4 +1,7 @@
-# Photographed skies (Poly Haven, CC0) with the sun disc taken out and measured by tools/look/prep_sky.py. Sun strength is in units of the photo.
-name	file	sun_column [deg]	sun_height [deg]	sun_red	sun_green	sun_blue	haze_red	haze_green	haze_blue	sky_red	sky_green	sky_blue
-clouds_noon	clouds_noon.hdr	214.23	47.86	4.467	4.507	4.110	0.425	0.458	0.554	0.417	0.480	0.695
-clear_afternoon	clear_afternoon.hdr	216.08	19.12	9.305	7.497	5.314	0.520	0.520	0.560	0.333	0.432	0.578
+# Photographed skies (Poly Haven, CC0). In the sunny ones the sun disc was taken out and measured by tools/look/prep_sky.py. Light is in units of the photo.
+# Under an overcast sky the lamp stands for the light from above: a third of the whole, soft and without a glint. sky_share is what the sky itself keeps.
+# sky_red to sky_blue: the mean of what the sky keeps. sight: after this many kilometres 2% of a contrast is left. ground_tone: how light the ground is against dry ground.
+name	file	sun_column [deg]	sun_height [deg]	sun_red	sun_green	sun_blue	haze_red	haze_green	haze_blue	sky_red	sky_green	sky_blue	lamp_size [deg]	lamp_glint	sky_share	sight [km]	ground_tone
+clouds_noon	clouds_noon.hdr	214.23	47.86	4.467	4.507	4.110	0.425	0.458	0.554	0.417	0.480	0.695	0.53	1	1	78	1
+clear_afternoon	clear_afternoon.hdr	216.08	19.12	9.305	7.497	5.314	0.520	0.520	0.560	0.333	0.432	0.578	0.53	1	1	78	1
+overcast	overcast.hdr	157.0	78.0	1.72	1.70	1.71	0.70	0.71	0.73	0.97	0.96	0.97	6.0	0	0.65	30	0.6

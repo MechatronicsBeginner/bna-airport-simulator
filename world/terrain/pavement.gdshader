@@ -11,6 +11,7 @@ uniform sampler2D concrete_relief : hint_normal, filter_linear_mipmap_anisotropi
 uniform sampler2D ground_map : filter_linear, repeat_disable; // red: distance to the edge of the pavement, blue: share of concrete
 uniform sampler2D apron_wear : filter_linear_mipmap_anisotropic, repeat_enable; // 0.5: clean; darker and lighter spots on 4 by 5 slabs
 uniform vec2 lane_ahead = vec2(0.0); // east and north along the lanes, for surfaces whose UV2 is empty
+uniform float standing = 1.0; // how much rain stays: aprons are nearly level, runways are arched and grooved
 
 const vec2 SLAB = vec2(7.62, 6.096); // metres across and along
 // colours with a brightness of 1
@@ -91,13 +92,15 @@ void fragment() {
 
 	vec3 bump = mix(texture(asphalt_relief, place / 3.1).rgb, texture(concrete_relief, place / 4.3).rgb, bare) * 2.0 - 1.0;
 	vec3 lean = (VIEW_MATRIX * vec4(bump.x, 0.0, -bump.y, 0.0)).xyz;
-	NORMAL = normalize(NORMAL + lean * 0.35 * (1.0 - 0.8 * ground_wetness) * exp(-length(VERTEX) / 60.0));
+	float water = ground_wetness > 0.0 ? puddles(place, standing) : 0.0;
+	NORMAL = normalize(NORMAL + lean * 0.35 * (1.0 - ground_wetness * mix(0.55, 1.0, water)) * exp(-length(VERTEX) / 60.0));
 	// rubber is smoother than the bare surface
 	float rough = mix(0.62, 0.88, smoothstep(0.04, 0.16, tone)) - 0.25 * clamp(0.8 - wear.g, 0.0, 0.5);
 	float shine = 0.35;
 	vec3 color = ALBEDO;
-	float wide = dot(textureLod(concrete, place / 61.0, 5.0).rgb / textureLod(concrete, vec2(0.5), 20.0).rgb, vec3(0.333));
-	make_wet(smoothstep(1.02, 0.86, wide), color, rough, shine);
+	if (ground_wetness > 0.0) {
+		make_wet(place, mix(0.60, 0.50, bare), water, color, rough, shine);
+	}
 	ALBEDO = color;
 	ROUGHNESS = rough;
 	SPECULAR = shine;

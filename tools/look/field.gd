@@ -6,6 +6,7 @@ extends Node3D
 ## near=1 leaves out what stands far from the terminal. gate=B6 "eyes=NAME:X,Y,Z,X,Y,Z,LENS;..." looks at a gate from its own axes: from and to
 ## in metres, x to the right of the aircraft, y above the ground, z behind the wall, so that the aircraft stands between z 10 and 50.
 ## quick=1 leaves out what only makes edges finer. light="ssil_enabled=true ssao_intensity=3" tries other settings of sky and sun.
+## wet=1 shows the airfield after rain. brightest=1 tells how bright the brightest pixel is, see Brightest.
 ## now=20 shows the crews at the gates as they are 20 seconds after the start, moments=22,24 takes more pictures of each view.
 ## tries="NAME:SETTINGS;..." takes each view again with other settings (shadow_map=8192 is one too). probe=1 puts a reflection probe over the gate (its settings: probe.NAME).
 
@@ -28,6 +29,9 @@ func _ready() -> void:
 	_ground = GroundPoints.new()
 	var daylight: Daylight = Daylight.new(_options["sky"], deg_to_rad(float(_options["sun"])), float(_options["strength"]), _options["mirror"] == "1")
 	add_child(daylight)
+	var wet: bool = _options.get("wet", "0") == "1"
+	RenderingServer.global_shader_parameter_set(&"ground_wetness", 1.0 if wet else 0.0)
+	daylight.environment.ssr_enabled = wet
 	if _options.has("quick"):
 		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 		get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
@@ -92,6 +96,11 @@ func _ready() -> void:
 	camera.far = 30000.0
 	add_child(camera)
 	camera.current = true
+	var brightest: Brightest = null
+	if _options.has("brightest"):
+		brightest = Brightest.new()
+		camera.compositor = Compositor.new()
+		camera.compositor.compositor_effects = [brightest]
 	print("loaded in %d ms" % (Time.get_ticks_msec() - began))
 	# from: metres along the runway ahead of the aircraft, to the right of the middle, above the ground; to: the same; lens in degrees
 	var views: Dictionary[String, Array] = {
@@ -221,6 +230,8 @@ func _ready() -> void:
 				await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_jpg("%s/%s_%s.jpg" % [_options["out"], view_name, grade.replace(",", "_")], 0.93)
+		if brightest != null:
+			print("%s: %s" % [view_name, brightest.report()])
 		print("%s after %d ms, %d triangles" % [view_name, Time.get_ticks_msec() - began, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	# one more frame would cost half a minute without a graphics chip
 	RenderingServer.render_loop_enabled = false

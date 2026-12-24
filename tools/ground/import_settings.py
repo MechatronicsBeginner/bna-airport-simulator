@@ -7,12 +7,14 @@ from pathlib import Path
 
 ASSETS = Path(sys.argv[1]) / "assets"
 # kind: compression (0 lossless, 2 for the graphics chip), high quality, normal map (1 yes, 2 no)
-KINDS = {"color": (2, False, 2), "relief": (2, False, 1), "map": (0, False, 2), "paint": (2, True, 2)}
+KINDS = {"color": (2, False, 2), "relief": (2, False, 1), "map": (0, False, 2), "paint": (2, True, 2), "shares": (2, True, 2)}
 
 
 def kind_of(path):
     if path.name in ("ground.png", "road_map.png"):
         return "map"
+    if path.name == "puddles.png":
+        return "shares"
     # the trees keep three directions and shade in one picture, which a normal map has no room for
     if "relief" in path.stem and "trees" not in path.parts:
         return "relief"

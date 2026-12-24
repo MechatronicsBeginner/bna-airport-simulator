@@ -109,7 +109,7 @@ void fragment() {
 	vec3 lit = colour.rgb * pull;
 	// winter light: nothing in a December wood is strongly coloured
 	lit = mix(vec3(dot(lit, vec3(0.3, 0.55, 0.15))), lit, 0.82);
-	ALBEDO = lit * foot_shade * mix(0.55, 1.0, relief.a);
+	ALBEDO = lit * foot_shade * mix(0.55, 1.0, relief.a) * mix(1.0, WET_TURF, ground_wetness);
 	vec3 n = relief.rgb * 2.0 - 1.0;
 	vec3 world = normalize(card_right * n.x * mirrored + vec3(0.0, n.y + 0.15, 0.0) + card_front * n.z);
 	NORMAL = normalize((VIEW_MATRIX * vec4(world, 0.0)).xyz);

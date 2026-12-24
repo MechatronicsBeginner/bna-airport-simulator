@@ -11,6 +11,7 @@ uniform sampler2DArray detail : filter_linear_mipmap_anisotropic, repeat_enable,
 uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D crowd : source_color, filter_linear_mipmap, repeat_disable;
 uniform float now = 0.0; // seconds
+global uniform float ground_wetness; // 0 dry, 1 after rain
 uniform sampler2D rock : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 
 #include "../kit/lounge.gdshaderinc"
@@ -232,6 +233,11 @@ void fragment() {
 	vec3 second = across_y * along_x.y + across_x * along_y.y;
 	float size = inversesqrt(max(max(dot(first, first), dot(second, second)), 1e-20));
 	NORMAL = normalize(NORMAL + (first * slope.x + second * slope.y) * size);
+
+	// rain reaches what lies flat under the open sky
+	float soaked = ground_wetness * smoothstep(0.7, 0.95, out_way.y) * smoothstep(0.75, 0.95, lit) * (1.0 - metal);
+	colour *= mix(1.0, 0.6, soaked);
+	rough = mix(rough, 0.34, soaked * (1.0 - 0.5 * broad.r));
 
 	ALBEDO = colour * shade * mix(vec3(1.0), BOUNCED, 0.7 * (1.0 - lit * lit) * (0.5 + 0.5 * out_way.y));
 	METALLIC = metal;

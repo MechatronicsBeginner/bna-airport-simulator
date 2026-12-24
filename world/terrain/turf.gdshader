@@ -25,7 +25,8 @@ void fragment() {
 	vec3 bump = texture(dry_grass_relief, place / 2.6).rgb * 2.0 - 1.0;
 	vec3 normal = normalize(out_way + vec3(bump.x, 0.0, -bump.y) * 0.55 * exp(-away / 900.0));
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
-	ROUGHNESS = 0.95;
+	ALBEDO *= mix(1.0, WET_TURF, ground_wetness);
+	ROUGHNESS = mix(0.95, 0.75, ground_wetness);
 	SPECULAR = 0.15;
 	// at the edge of a triangle that is thinner than a pixel, the value between its corners can run far out of their range
 	float lit = clamp(light, 0.0, 1.0);

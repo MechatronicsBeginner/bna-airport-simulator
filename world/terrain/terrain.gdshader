@@ -129,6 +129,16 @@ void fragment() {
 	normal = normalize(normal + vec3(bump.x, 0.0, -bump.y) * 0.55 * near_view * (1.0 - yard));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.15;
+	if (ground_wetness > 0.0) {
+		// soil and dead grass get darker, and yards shine
+		vec3 color = ALBEDO;
+		float rough = ROUGHNESS;
+		float shine = SPECULAR;
+		make_wet(place, 0.62, puddles(place, 0.7) * yard, color, rough, shine);
+		ALBEDO = mix(ALBEDO * mix(1.0, WET_TURF, ground_wetness), color, yard);
+		ROUGHNESS = mix(mix(ROUGHNESS, 0.75, ground_wetness), rough, yard);
+		SPECULAR = mix(SPECULAR, shine, yard);
+	}
 	float water = (1.0 - smoothstep(0.15, 0.35, cover)) * near_share(place);
 	if (water > 0.0) {
 		// the photo shows how muddy it is, the rest is the sky in it. Far away the ripples are too small to see and only blur it.

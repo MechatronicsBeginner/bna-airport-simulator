@@ -4,6 +4,8 @@ extends Node3D
 
 const FOLDER: String = "res://assets/ground/"
 const LANE_HEADING: float = 17.6515 # degrees; the lanes of the concrete on bridges, where the mesh does not count them
+## Runways are arched and grooved, so of the rain that stands on an apron they keep this share.
+const ON_RUNWAYS: float = 0.25
 const PAINTS: Dictionary[String, Color] = {"white": Color(0.93, 0.93, 0.90), "yellow": Color(0.92, 0.72, 0.14), "red": Color(0.60, 0.07, 0.06), "black": Color(0.09, 0.09, 0.09)}
 
 
@@ -17,7 +19,9 @@ func _init() -> void:
 	for kind: Array in [["asphalt", "asphalt_04"], ["concrete", "asphalt_06"]]:
 		surface.set_shader_parameter(str(kind[0]), load(FOLDER + "%s_color.jpg" % kind[1]))
 		surface.set_shader_parameter("%s_relief" % kind[0], load(FOLDER + "%s_relief.jpg" % kind[1]))
-	_add("pavement.glb", {"pavement": surface, "runway": surface})
+	var runway: ShaderMaterial = surface.duplicate() as ShaderMaterial
+	runway.set_shader_parameter("standing", ON_RUNWAYS)
+	_add("pavement.glb", {"pavement": surface, "runway": runway})
 	var deck: ShaderMaterial = surface.duplicate() as ShaderMaterial
 	deck.set_shader_parameter("lane_ahead", Vector2(sin(deg_to_rad(LANE_HEADING)), cos(deg_to_rad(LANE_HEADING))))
 	var concrete: ShaderMaterial = ShaderMaterial.new()
@@ -34,6 +38,8 @@ func _init() -> void:
 		material.shader = preload("res://world/terrain/marking.gdshader")
 		GroundPhoto.dress(material)
 		material.set_shader_parameter("paint", PAINTS[paint])
+		# nearly all white paint lies on runways
+		material.set_shader_parameter("standing", ON_RUNWAYS if paint == "white" else 1.0)
 		material.set_shader_parameter("wear", load(FOLDER + "concrete_floor_color.jpg"))
 		material.render_priority = order
 		order += 1

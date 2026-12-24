@@ -80,4 +80,15 @@ void fragment() {
 		NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 	}
 	SPECULAR = 0.3;
+	if (ground_wetness > 0.0 && kind != 4) {
+		// roads are arched, so little stays on them; car parks have hollows
+		float water = kind == 3 ? 0.0 : puddles(place, kind == 2 || kind == 7 ? 0.6 : 0.2);
+		vec3 color = ALBEDO;
+		float rough = ROUGHNESS;
+		float shine = SPECULAR;
+		make_wet(place, kind == 0 ? 0.52 : (kind == 5 || kind == 6 ? 0.8 : 0.62), water, color, rough, shine);
+		ALBEDO = color;
+		ROUGHNESS = rough;
+		SPECULAR = shine;
+	}
 }

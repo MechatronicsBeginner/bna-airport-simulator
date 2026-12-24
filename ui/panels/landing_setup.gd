@@ -12,8 +12,10 @@ const WINDS: Array[Array] = [
 ]
 const WEIGHTS: Array[String] = ["Light", "Usual", "Heavy"]
 const SURFACES: Array[String] = ["Dry", "Wet"]
-## Words, the sky's name, where the sun stands in degrees from north, and the strength of the photograph.
-const LIGHTS: Array[Array] = [["Noon", "clouds_noon", 228.0, 0.8], ["Afternoon", "clear_afternoon", 245.0, 0.8]]
+## Words, the sky's name, where the sun stands in degrees from north, the strength of the photograph, and that of the rain sky at that time.
+const LIGHTS: Array[Array] = [["Noon", "clouds_noon", 228.0, 0.8, 0.52], ["Afternoon", "clear_afternoon", 245.0, 0.8, 0.42]]
+## The sky above a wet runway. A low sun on wet concrete hides everything behind its glare.
+const RAIN_SKY: String = "overcast"
 
 var _groups: Dictionary[String, ButtonGroup] = {}
 var _k: float
@@ -68,7 +70,8 @@ func mass(type: AircraftType) -> float:
 func light() -> Array:
 	for each: Array in LIGHTS:
 		if each[0] == _chosen("Light"):
-			return [each[1], deg_to_rad(float(each[2])), each[3]]
+			var rain: bool = _chosen("Runway surface") == "Wet"
+			return [RAIN_SKY if rain else each[1], deg_to_rad(float(each[2])), each[4] if rain else each[3]]
 	return []
 
 

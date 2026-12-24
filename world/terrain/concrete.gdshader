@@ -5,6 +5,7 @@ render_mode world_vertex_coords;
 // 6 lamp, 7 ribbed galvanised steel, 8 plain galvanised steel.
 
 uniform sampler2D grain : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+global uniform float ground_wetness; // 0 dry, 1 after rain
 
 const vec3 COLOURS[9] = vec3[9](vec3(0.40, 0.39, 0.36), vec3(0.085, 0.085, 0.088), vec3(0.70, 0.70, 0.68), vec3(0.62, 0.42, 0.06), vec3(0.24, 0.235, 0.22),
 		vec3(0.045, 0.045, 0.047), vec3(0.8), vec3(0.27, 0.275, 0.28), vec3(0.24, 0.245, 0.25));
@@ -32,6 +33,12 @@ void fragment() {
 	ROUGHNESS = steel ? 0.5 : 0.88;
 	METALLIC = steel ? 0.35 : 0.0;
 	SPECULAR = (steel ? 0.5 : 0.25) * min(light, 1.0);
+	if (!steel && kind != 6) {
+		// rain reaches what lies flat under the open sky and runs down the upper part of walls
+		float soaked = ground_wetness * smoothstep(0.6, 0.95, light) * (side.y > 0.7 ? 1.0 : 0.45);
+		ALBEDO *= mix(1.0, 0.55, soaked);
+		ROUGHNESS = mix(ROUGHNESS, 0.36, soaked);
+	}
 	if (kind == 7) {
 		vec2 along = normalize(vec2(-facing.z, facing.x) + vec2(1e-5, 0.0));
 		float turn = UV.x / RIB * TAU;

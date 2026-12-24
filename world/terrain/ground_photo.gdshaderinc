@@ -11,6 +11,8 @@ global uniform float ground_wetness; // 0 dry, 1 after rain
 uniform sampler2D photo_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D photo_mid : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D photo_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+// tools/ground/build_puddles.py. Red: the share of the ground that lies lower than this spot. Blue: patches that dry sooner.
+uniform sampler2D puddle_map : filter_linear_mipmap_anisotropic, repeat_enable;
 
 vec2 box_uv(vec3 box, vec2 place) {
 	return vec2(place.x - box.x, box.y - place.y) / box.z;
@@ -82,11 +84,32 @@ vec3 ground_photo_calm(vec2 place, vec2 flat_x, vec2 flat_y) {
 	return calm(ground_photo(place), wide);
 }
 
-// Water fills the pores of a rough surface: it gets darker and shines. `low` is 1 where puddles stand and 0 on high spots.
-void make_wet(float low, inout vec3 color, inout float roughness, inout float specular) {
-	color *= mix(1.0, 0.5, ground_wetness);
-	roughness = mix(roughness, mix(0.42, 0.12, low), ground_wetness);
-	specular = mix(specular, 0.5, ground_wetness);
+const float PUDDLE_TILE = 96.0; // metres that the picture of the hollows covers
+const float WET_TURF = 0.74; // what rain leaves of the brightness of grass and soil
+const float WATER_SHINE = 0.36; // water mirrors 2% of the light that falls straight on it
+
+// The share of a spot that stands under water after rain. `standing` is 1 on level ground and less where it can run off.
+// A second look at the same picture, turned and larger, fills some hollows more than others, so that the tiles do not show.
+float puddles(vec2 place, float standing) {
+	vec2 turned = vec2(place.x * 0.8 - place.y * 0.6, place.x * 0.6 + place.y * 0.8);
+	vec2 at = place / PUDDLE_TILE;
+	float broad = texture(puddle_map, turned / (PUDDLE_TILE * 4.7)).r;
+	float level = standing * mix(0.30, 0.01, smoothstep(0.15, 0.85, broad));
+	float lower = texture(puddle_map, at).r;
+	float under = 1.0 - smoothstep(level - 0.006, level + 0.006, lower);
+	// too far away for single puddles only their share of the ground is left
+	return mix(under, level, smoothstep(1.5, 4.5, textureQueryLod(puddle_map, at).x)) * step(0.001, standing);
+}
+
+// Rain on a surface. Pores full of water let light in and less of it out again: `soaked` is what is left of the brightness.
+// The film on top shines softly, and where water stands it mirrors.
+void make_wet(vec2 place, float soaked, float water, inout vec3 color, inout float roughness, inout float specular) {
+	float drying = smoothstep(0.55, 1.0, texture(puddle_map, place / (PUDDLE_TILE * 0.61) + 0.37).b) * (1.0 - water);
+	float left = mix(soaked, mix(soaked, 1.0, 0.45), drying) * mix(1.0, 0.8, water);
+	// what is darker by many small reflections inside is also stronger in colour
+	color = mix(color, left * pow(max(color, vec3(1.0e-4)), vec3(1.0, 1.02, 1.06)), ground_wetness);
+	roughness = mix(roughness, mix(mix(0.32, 0.55, drying), 0.05, water), ground_wetness);
+	specular = mix(specular, WATER_SHINE, ground_wetness);
 }
 
 // a photographed surface as a multiplier around 1, mixed from two sizes so that the tiles do not show
