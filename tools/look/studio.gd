@@ -4,6 +4,7 @@ extends Node3D
 ## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE;...
 ## simple=8 draws every model with the detail it has eight times farther away
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
+## what=people shows people from assets/people: people=NAME:X,Z,HEADING,MOVE,SECONDS;...
 ## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z and the wall is at z 0, so the bridge is at -x.
 ## For a plane: up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
 
@@ -46,6 +47,8 @@ func _ready() -> void:
 	match _options["what"]:
 		"kit":
 			add_child(_kit())
+		"people":
+			add_child(_people())
 		"gate":
 			add_child(_gate())
 		_:
@@ -84,6 +87,16 @@ func _kit() -> Node3D:
 		var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")
 		var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(numbers[2])), Vector3(numbers[0], 0.0, numbers[1]))
 		all.add_child(models.copy(entry.get_slice(":", 0), place, Color(numbers[3], numbers[4], numbers[5], numbers[6])))
+	return all
+
+
+func _people() -> Node3D:
+	var models: PeopleModels = PeopleModels.new()
+	var all: Node3D = Node3D.new()
+	for entry: String in _options["people"].split(";", false):
+		var parts: PackedStringArray = entry.get_slice(":", 1).split(",")
+		var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(float(parts[2]))), Vector3(float(parts[0]), 0.0, float(parts[1])))
+		all.add_child(models.copy(entry.get_slice(":", 0), place, parts[3], float(parts[4]), PeopleModels.Look.new()))
 	return all
 
 

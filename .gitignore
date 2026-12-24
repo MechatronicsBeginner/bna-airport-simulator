@@ -13,3 +13,7 @@ pavement_triangles.npy
 # Models between two steps of tools/workshop; the game loads the packed ones in assets/kit
 /tools/workshop/out/*.glb
 /tools/workshop/out/*.kit
+
+# People between two steps of tools/people; the game loads the packed ones in assets/people
+/tools/people/out/*.person
+/tools/people/out/*.bin

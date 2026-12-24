@@ -1,0 +1,20 @@
+# Where each movement lies in moves.res. Made by tools/people/make.py; do not edit.
+move	first row	rows	long [s]	speed man [m/s]	speed woman [m/s]
+stand	0	102	6.8000	0.000	0.000
+shift	102	154	10.3000	0.000	0.000
+folded	256	43	2.9000	0.000	0.000
+hips	299	22	1.5000	0.000	0.000
+look	321	54	3.6000	0.000	0.000
+talk	375	244	16.2999	0.000	0.000
+call	619	51	3.4000	0.000	0.000
+phone	670	154	10.3000	0.000	0.000
+lift	824	51	3.4000	0.000	0.000
+load	875	57	3.8000	0.000	0.000
+sit	932	46	3.1000	0.000	0.000
+sitcross	978	45	3.0000	0.000	0.000
+drive	1023	9	0.6000	0.000	0.000
+walk	1032	16	1.0667	1.491	1.305
+walk2	1048	17	1.1333	1.268	1.110
+walk3	1065	19	1.2667	1.127	0.986
+stroll	1084	18	1.2333	0.981	0.859
+pull	1102	17	1.1333	1.268	1.110

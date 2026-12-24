@@ -1,0 +1,15 @@
+# The people that make.py built. lift: how far the soles would sink into the ground. Made by tools/people/make.py; do not edit.
+person	sex	lift [m]	height [m]
+ramp_a	male	-0.0145	1.771
+ramp_b	male	-0.0119	1.778
+ramp_c	female	-0.0106	1.642
+ramp_d	male	0.0003	1.772
+suit_a	male	-0.0135	1.763
+suit_b	male	0.0004	1.766
+man_a	male	-0.0079	1.767
+man_b	male	-0.0123	1.764
+man_c	male	-0.0003	1.762
+woman_a	female	-0.0127	1.618
+woman_b	female	-0.0101	1.633
+woman_c	female	-0.0145	1.626
+woman_d	female	-0.0028	1.611
