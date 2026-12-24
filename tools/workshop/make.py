@@ -32,9 +32,11 @@ def main():
                 continue
             nodes = model.finish()
             count = sum(len(d["triangles"]) for d in nodes.values())
+            around = nodes.pop(bench.AROUND, None)
             bench.write(HERE / "out" / f"{model.name}.glb", {model.name: nodes})
             with tempfile.NamedTemporaryFile(suffix=".npz") as numbers:
-                flat = {f"{n}:{k}": v for n, d in nodes.items() for k, v in d.items()}
+                known = nodes | ({bench.AROUND: around} if around else {})
+                flat = {f"{n}:{k}": v for n, d in known.items() for k, v in d.items()}
                 np.savez(numbers, **flat, **{"body:stands": np.array(getattr(model, "stands", True))})
                 numbers.flush()
                 subprocess.run([sys.executable, "-I", str(HERE / "wear.py"), numbers.name, str(folder / f"{model.name}_wear.png"), str(model.size)],

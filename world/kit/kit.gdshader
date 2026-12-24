@@ -22,16 +22,19 @@ const int RED = 8;
 const int AMBER = 9;
 const int HAZARD = 12;
 const int SCREEN = 14;
-const int KINDS = 18;
-// paint, coat, plastic, rubber, steel, zinc, chrome, lamp, red, amber, vinyl, tread, hazard, concrete, screen, cloth, alloy, dark
-const int PATTERN[KINDS] = {0, 0, 4, 3, 1, 2, 0, 0, 0, 0, 4, 5, 0, 7, 0, 6, 1, 0};
-const float RELIEF[KINDS] = {0.6, 0.6, 0.7, 1.0, 1.0, 0.8, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.6, 1.0, 0.0, 1.0, 0.5, 0.0};
-const float ROUGH[KINDS] = {0.34, 0.46, 0.55, 0.88, 0.52, 0.50, 0.10, 0.20, 0.14, 0.14, 0.50, 0.46, 0.46, 0.92, 0.25, 0.92, 0.36, 1.0};
-const float METAL[KINDS] = {0.0, 0.0, 0.0, 0.0, 0.85, 0.80, 1.0, 0.85, 0.0, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, 0.0, 0.90, 0.0};
+const int BURNER = 18;
+const int PRECAST = 19;
+const int KINDS = 20;
+// paint, coat, plastic, rubber, steel, zinc, chrome, lamp, red, amber, vinyl, tread, hazard, concrete, screen, cloth, alloy, dark, light, precast
+const int PATTERN[KINDS] = {0, 0, 4, 3, 1, 2, 0, 0, 0, 0, 4, 5, 0, 7, 0, 6, 1, 0, 0, 7};
+const float RELIEF[KINDS] = {0.6, 0.6, 0.7, 1.0, 1.0, 0.8, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.6, 1.0, 0.0, 1.0, 0.5, 0.0, 0.0, 0.5};
+const float ROUGH[KINDS] = {0.34, 0.46, 0.55, 0.88, 0.52, 0.50, 0.10, 0.20, 0.14, 0.14, 0.50, 0.46, 0.46, 0.92, 0.25, 0.92, 0.36, 1.0, 0.30, 0.86};
+const float METAL[KINDS] = {0.0, 0.0, 0.0, 0.0, 0.85, 0.80, 1.0, 0.85, 0.0, 0.0, 0.0, 0.80, 0.0, 0.0, 0.0, 0.0, 0.90, 0.0, 0.0, 0.0};
 // how far edges rub through to the metal, and how readily dirt stays
-const float RUBS[KINDS] = {1.0, 1.0, 0.25, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 1.0, 0.0, 0.0, 0.0, 0.2, 0.0};
-const float SOILS[KINDS] = {1.0, 1.0, 1.0, 1.0, 0.8, 0.6, 0.2, 0.25, 0.3, 0.3, 0.7, 1.0, 1.0, 1.0, 0.2, 1.0, 0.5, 0.0};
+const float RUBS[KINDS] = {1.0, 1.0, 0.25, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.3, 1.0, 0.0, 0.0, 0.0, 0.2, 0.0, 0.0, 0.0};
+const float SOILS[KINDS] = {1.0, 1.0, 1.0, 1.0, 0.8, 0.6, 0.2, 0.25, 0.3, 0.3, 0.7, 1.0, 1.0, 1.0, 0.2, 1.0, 0.5, 0.0, 0.0, 0.7};
 
+const float BURNING = 1.6;
 const vec3 DUST = vec3(0.150, 0.130, 0.105);
 const vec3 GREASE = vec3(0.022, 0.019, 0.016);
 const vec3 BARE = vec3(0.30, 0.29, 0.28);
@@ -45,7 +48,7 @@ varying vec3 out_way;
 void vertex() {
 	kind = int(COLOR.a * 255.0 + 0.5);
 	// corner colours arrive as numbers from 0 to 1 as they were written: linear light is worked out here, once
-	paint = COLOR.rgb * (kind == PAINT ? look.rgb : vec3(1.0));
+	paint = COLOR.rgb * (kind == PAINT || kind == PRECAST ? look.rgb : vec3(1.0));
 	paint = pow(paint, vec3(2.2));
 	age = look.a;
 	out_way = NORMAL;
@@ -70,7 +73,8 @@ void fragment() {
 		vec2 rib = abs(fract(UV2 / vec2(0.014, 0.022)) - 0.5);
 		colour *= 0.50 + 0.9 * rib.x * (0.6 + 0.8 * rib.y);
 	}
-	colour *= fine.a;
+	// cast concrete panels are far more even than concrete on the ground
+	colour *= kind == PRECAST ? mix(1.0, fine.a, 0.35) : fine.a;
 	// paint fades and chalks where the sun reaches it
 	float sky = clamp(out_way.y, 0.0, 1.0);
 	if (kind <= COAT) {
@@ -120,5 +124,9 @@ void fragment() {
 	if (kind == LAMP || kind == RED || kind == AMBER || kind == SCREEN) {
 		// the reflector behind the lens sends back some of what falls in
 		EMISSION = colour * (kind == LAMP ? 0.03 : 0.05);
+	}
+	if (kind == BURNER) {
+		// a lamp that burns by day, as under a roof
+		EMISSION = colour * BURNING;
 	}
 }

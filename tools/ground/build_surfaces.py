@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy import sparse
 from scipy.sparse.linalg import spsolve
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from skimage import measure
 
@@ -268,7 +268,7 @@ def enlarge(small, shape):
 def drips():
     """How much darker aircraft have made their stands, in steps of the photo: oil and rubber where wheels and engines stand and roll."""
     out, noise = np.zeros((bottom - top, right - left), np.float32), np.random.default_rng(3)
-    for stop, ahead in stands():
+    for _, stop, ahead in stands():
         side = np.array([ahead[1], -ahead[0]])
         c, r = int((stop[0] - WEST) * SCALE) - left, int((NORTH - stop[1]) * SCALE) - top
         reach = 125
@@ -672,6 +672,21 @@ GLYPHS = {  # middle lines of the figures on a field of 20 x 60 ft, drawn with a
     "1": [[(10, 0), (10, 60)], [(10, 57.5), (4, 48)]],
     "2": [[(2.5, 44), (2.5, 49), (4.2, 54.5), (8, 57.5), (12, 57.5), (15.8, 54.5), (17.5, 49), (17.5, 42), (15.5, 35), (4.5, 14), (2.5, 7), (2.5, 2.5), (20, 2.5)]],
     "3": [[(2.5, 46), (2.5, 50), (4.2, 54.5), (8, 57.5), (12, 57.5), (15.8, 54.5), (17.5, 50), (17.5, 40), (15.5, 34.5), (12, 32), (8, 32)], [(12, 32), (15.5, 29.5), (17.5, 24), (17.5, 10), (15.8, 5.5), (12, 2.5), (8, 2.5), (4.2, 5.5), (2.5, 10), (2.5, 14)]],
+    "4": [[(14, 0), (14, 57.5), (2.5, 19), (20, 19)]],
+    "5": [[(17.5, 57.5), (3, 57.5), (2.8, 34), (6.5, 37), (12, 37), (15.8, 34), (17.5, 28), (17.5, 11), (15.8, 5.5), (12, 2.5), (8, 2.5), (4.2, 5.5), (2.5, 11),
+           (2.5, 14)]],
+    "6": [[(17.5, 46), (17.5, 50), (15.8, 54.5), (12, 57.5), (8, 57.5), (4.2, 54.5), (2.5, 50), (2.5, 10), (4.2, 5.5), (8, 2.5), (12, 2.5), (15.8, 5.5),
+           (17.5, 10), (17.5, 26), (15.8, 31), (12, 34), (8, 34), (4.2, 31), (2.5, 27)]],
+    "7": [[(0, 57.5), (17.5, 57.5), (7, 0)]],
+    "8": [[(8, 32), (4.4, 34.5), (2.9, 39), (2.9, 50), (4.4, 54.5), (8, 57.5), (12, 57.5), (15.6, 54.5), (17.1, 50), (17.1, 39), (15.6, 34.5), (12, 32), (8, 32),
+           (4.2, 29), (2.5, 24), (2.5, 10), (4.2, 5.5), (8, 2.5), (12, 2.5), (15.8, 5.5), (17.5, 10), (17.5, 24), (15.8, 29), (12, 32)]],
+    "9": [[(2.5, 14), (2.5, 10), (4.2, 5.5), (8, 2.5), (12, 2.5), (15.8, 5.5), (17.5, 10), (17.5, 50), (15.8, 54.5), (12, 57.5), (8, 57.5), (4.2, 54.5),
+           (2.5, 50), (2.5, 34), (4.2, 29), (8, 26), (12, 26), (15.8, 29), (17.5, 33)]],
+    "A": [[(2.5, 0), (2.5, 44), (10, 57.5), (17.5, 44), (17.5, 0)], [(2.5, 22), (17.5, 22)]],
+    "B": [[(2.5, 2.5), (2.5, 57.5), (11.5, 57.5), (15.5, 55), (17, 50.5), (17, 38.5), (15.5, 34), (11.5, 31.5), (2.5, 31.5)],
+          [(11.5, 31.5), (15.8, 28.5), (17.5, 23.5), (17.5, 10.5), (15.8, 5.2), (11.5, 2.5), (2.5, 2.5)]],
+    "D": [[(2.5, 2.5), (2.5, 57.5), (10.5, 57.5), (15.5, 54), (17.5, 48), (17.5, 12), (15.5, 6), (10.5, 2.5), (2.5, 2.5)]],
+    "T": [[(0, 57.5), (20, 57.5)], [(10, 0), (10, 57.5)]],
     "L": [[(2.5, 60), (2.5, 2.5), (20, 2.5)]],
     "R": [[(2.5, 0), (2.5, 57.5), (12, 57.5), (15.8, 55), (17.5, 50), (17.5, 38), (15.8, 33), (12, 30.5), (2.5, 30.5)], [(9, 30.5), (17.5, 0)]],
     "C": [[(17.5, 44), (17.5, 50), (15.8, 54.5), (12, 57.5), (8, 57.5), (4.2, 54.5), (2.5, 50), (2.5, 10), (4.2, 5.5), (8, 2.5), (12, 2.5), (15.8, 5.5), (17.5, 10), (17.5, 16)]],
@@ -758,16 +773,16 @@ def hold_lines():
 
 
 def stands():
-    """Where aircraft park nose-in: the spot of the nose wheel of a 737 and the unit vector to the wall. Of stands that overlap, the
-    one with an aircraft on it counts."""
+    """Where aircraft park nose-in: the gate, the spot of the nose wheel of a 737 and the unit vector to the wall. Of stands that overlap,
+    the one with an aircraft on it counts."""
     lines = {name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/{name}") if not line.startswith("#")] for name in ("assets/buildings/stands.tsv", "data/airport/parked.tsv")}
     taken = {row[lines["data/airport/parked.tsv"][0].index("gate")] for row in lines["data/airport/parked.tsv"][1:]}
     found = []
-    for _, east, north, heading in sorted(lines["assets/buildings/stands.tsv"][1:], key=lambda row: row[0] not in taken):
+    for name, east, north, heading in sorted(lines["assets/buildings/stands.tsv"][1:], key=lambda row: row[0] not in taken):
         ahead, _ = axes(float(heading))
         stop = np.array([float(east), float(north)]) - ahead * 13.9
-        if all(np.hypot(*(stop - other)) > 14 for other, _ in found):
-            found.append((stop, ahead))
+        if all(np.hypot(*(stop - other)) > 14 for _, other, _ in found):
+            found.append((name, stop, ahead))
     return found
 
 
@@ -829,18 +844,52 @@ def warnings(across, towards, name, centres):
     return out
 
 
+def table(name):
+    """The rows of a table as dictionaries, without the units in the names of the columns."""
+    lines = [line.rstrip("\n").split("\t") for line in open(f"{REPO}/{name}") if not line.startswith("#")]
+    names = [column.split(" [")[0] for column in lines[0]]
+    return [dict(zip(names, line)) for line in lines[1:]]
+
+
+def hatched(shape, way, apart, wide):
+    """A border along the inside of a shape and stripes across it, as painted where nothing may stand."""
+    stripes, side = [], np.array([-way[1], way[0]])
+    middle, reach = np.array(shape.centroid.coords[0]), np.hypot(shape.bounds[2] - shape.bounds[0], shape.bounds[3] - shape.bounds[1])
+    for k in np.arange(-reach / 2, reach / 2, apart):
+        stripes.append(LineString([middle + side * k - way * reach, middle + side * k + way * reach]).buffer(wide / 2, cap_style="flat"))
+    return unary_union([unary_union(stripes).intersection(shape), shape.difference(shape.buffer(-wide))])
+
+
+# what must stay clear until a 737 has stopped: metres behind its nose and to one side
+ENVELOPE = [(-3.0, 0.9), (-3.0, 3.2), (15.6, 20.9), (27.4, 20.9), (31.5, 10.8), (43.0, 10.8), (43.0, 1.5)]
+# where nose wheels stop so that the front door meets the bridge: metres behind a 737-800's, and the side its number is painted on
+STOPS = {"738": (0.0, 1), "320": (0.57, -1)}
+NOSE_WHEEL = 4.33
+WHEELS_BEFORE_CAB = 3.3
+RED_LINE, STRIPE = 0.15, 0.13
+
+
 def stand_paint(free):
-    """Yellow lines that lead aircraft to their gates, with a bar where the nose wheel of a 737 stops."""
-    out = {"yellow": [], "black": []}
+    """What is painted at the gates: yellow lines that lead aircraft in, bars where nose wheels stop, a red line round the place an aircraft
+    needs, red stripes where the bridge drives, yellow ones before doors, and white stalls for equipment. Common practice in the United
+    States, not copied from BNA."""
+    out = {"yellow": [], "black": [], "red": [], "white": []}
     lanes = [LineString(ring(t)) for t in items("taxiways")]
-    for stop, ahead in stands():
+    found, lead, zones = stands(), [], []
+    for name, stop, ahead in found:
         right = np.array([ahead[1], -ahead[0]])
         # straight back to the taxilane, or 62 m if there is none
         back = LineString([stop + ahead, stop - ahead * 115.0])
         hits = [(back.project(hit), hit, lane) for lane in lanes for hit in shapely.get_parts(back.intersection(lane)) if hit.geom_type == "Point"]
         hits = [hit for hit in hits if hit[0] > 25]
         far, hit, lane = min(hits, key=lambda h: h[0]) if hits else (63.0, None, None)
-        lines = [LineString([back.coords[0], back.interpolate(far)]), LineString([stop - right * 0.6, stop + right * 0.6])]
+        lines = [LineString([back.coords[0], back.interpolate(far)])]
+        for sign, (behind, side) in STOPS.items():
+            spot = stop - ahead * behind
+            lines.append(LineString([spot, spot + right * side * 0.75]))
+            letters, half = written(sign, 0.32, spot + right * side * 1.25 - ahead * 0.16, ahead)
+            out["yellow"] += letters
+            out["black"].append(LineString([spot + right * (side * 1.25 - half - 0.1), spot + right * (side * 1.25 + half + 0.1)]).buffer(0.24, cap_style="flat"))
         if hit is not None and far > 45:
             # and a bend into it from both sides
             d = lane.project(hit)
@@ -849,10 +898,59 @@ def stand_paint(free):
                 if 0 <= d + way <= lane.length:
                     end = np.array(lane.interpolate(d + way).coords[0])
                     lines.append(LineString([(1 - t) ** 2 * begin + 2 * t * (1 - t) * corner + t * t * end for t in np.linspace(0, 1, 14)]))
-        for line in lines:
-            out["yellow"].append(line.buffer(0.0762, cap_style="flat").intersection(free))
-            out["black"].append(line.buffer(0.1524, cap_style="square").intersection(free))
-    return out
+        lead += lines
+        # the gate's name behind the tail, for the crew that taxis in
+        foot = stop + ahead * (NOSE_WHEEL - 47.5) + right * 2.6
+        letters, half = written(name, 1.5, foot, ahead)
+        middle = foot + ahead * 0.75
+        out["yellow"] += letters
+        out["black"].append(LineString([middle - right * (half + 0.35), middle + right * (half + 0.35)]).buffer(1.05, cap_style="flat"))
+        place = lambda b, s: stop + ahead * (NOSE_WHEEL - b) + right * s  # noqa: B023, E731
+        zones.append([[place(b, s * side) for b, s in ENVELOPE] for side in (1, -1)])
+    yellow = unary_union([line.buffer(0.0762, cap_style="flat") for line in lead])
+    edge = unary_union([line.buffer(0.1524, cap_style="square") for line in lead])
+    clear = []
+    for (_, stop, ahead), sides in zip(found, zones):
+        clear.append(Polygon(sides[0] + sides[1][::-1]).buffer(0))
+    for k, sides in enumerate(zones):
+        # where two places overlap, only one of the lines goes on
+        others = unary_union([c for i, c in enumerate(clear) if i < k] + [edge.buffer(0.3)])
+        for line in sides:
+            line = LineString(line).difference(others)
+            out["red"].append(line.buffer(RED_LINE / 2, join_style="mitre", cap_style="flat"))
+            out["white"].append(line.buffer(RED_LINE, join_style="mitre", cap_style="flat").difference(line.buffer(RED_LINE / 2, join_style="mitre", cap_style="flat")))
+    stripes = [bridge_zone(row, edge) for row in table("assets/buildings/bridges.tsv")]
+    taken = unary_union(stripes).buffer(0.3)
+    for row in table("assets/buildings/walls.tsv"):
+        turn = np.radians(float(row["heading"]))
+        at, outward, side = np.array([float(row["east"]), float(row["north"])]), np.array([np.sin(turn), np.cos(turn)]), np.array([np.cos(turn), -np.sin(turn)])
+        box_of = lambda x0, x1, y0, y1: Polygon([at + side * x + outward * y for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])  # noqa: B023, E731
+        doors = {"bay_doors": (-3.75, -0.55), "bay_hall": (-3.55, 3.55), "wall_door": (-0.7, 0.7)}
+        if row["piece"] in doors:
+            low, high = doors[row["piece"]]
+            out["yellow"].append(hatched(box_of(low, high, 0.75, 3.3), (outward + side) / 1.4142, 0.9, 0.10).difference(taken))
+        elif row["piece"] == "bay_store":
+            stall = [box_of(x - 0.05, x + 0.05, 0.75, 5.4) for x in (-4.0, -1.35, 1.3, 3.95)]
+            out["white"].append(unary_union(stall + [box_of(-4.05, 4.0, 5.3, 5.4)]).difference(taken))
+    paint = {colour: [shape.difference(edge).intersection(free) for shape in shapes] for colour, shapes in out.items() if colour != "black"}
+    paint["red"] += [shape.intersection(free) for shape in stripes]
+    paint["yellow"].append(yellow.intersection(free))
+    paint["black"] = [shape.intersection(free) for shape in out["black"]] + [edge.intersection(free)]
+    return paint
+
+
+def bridge_zone(row, lines):
+    """The ground that a bridge's driven wheels cross between its place at an aircraft and its place at rest."""
+    hub, cab = (np.array([float(row[f"{what}_east"]), float(row[f"{what}_north"])]) for what in ("hub", "cab"))
+    reach, turn = np.linalg.norm(cab - hub) - WHEELS_BEFORE_CAB, np.arctan2(*(cab - hub)[::-1])
+    at = lambda r, a: hub + r * np.array([np.cos(a), np.sin(a)])  # noqa: E731
+    # it swings away from the aircraft when it is docked, and towards it when it is not
+    near = lines.distance(Point(at(reach, turn + 0.2))) < lines.distance(Point(at(reach, turn - 0.2)))
+    way = 1.0 if near != (row["docked"] == "1") else -1.0
+    swing = np.linspace(turn - way * 2.3 / reach, turn + way * (2.3 / reach + 0.42), 9)
+    zone = Polygon([at(reach - 2.6, a) for a in swing] + [at(reach + 2.4, a) for a in swing[::-1]])
+    middle = turn + way * 0.2
+    return hatched(zone, np.array([np.cos(middle + 0.785), np.sin(middle + 0.785)]), 1.15, STRIPE)
 
 
 def make_fixtures():

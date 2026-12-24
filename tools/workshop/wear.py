@@ -129,7 +129,7 @@ def bake(body, others, size, stands=True):
         light, corner, edge, run = (np.concatenate(x) for x in zip(*pool.map(_work, jobs)))
     # daylight is never quite shut out: what lies around a dark corner is lit and sends some light in
     light = light / (1 - BOUNCE * (1 - light))
-    height = p[:, 2] - (points[:, 2].min() if stands else -1e3)
+    height = np.maximum(p[:, 2], 0.0)  # pieces of buildings go on below the ground
     dirt = np.clip(corner * 1.5, 0, 1)
     if stands:
         dirt = np.clip(dirt + 0.55 * np.exp(-height / 0.35) * np.clip(1.2 - np.abs(n[:, 2]), 0, 1), 0, 1)

@@ -24,6 +24,7 @@ from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 
 sys.path.append(__file__.rsplit("/", 1)[0])
+import concourse as pier  # noqa: E402
 from scan import Scan  # noqa: E402
 from solid import (BRICK, CONCOURSE, CURTAIN, GARAGE, GLASS, HOUSE, METAL_WALL, NODES, OFFICE, PAINTED, PLAIN, RUBBER,  # noqa: E402
                    cuboid, flat, node, parapet, polygons, rectangle, rings, tube, unit, wall, walls_of, write_glb)
@@ -38,6 +39,8 @@ HALL = Polygon([(690, 838), (722, 900), (745, 945), (790, 955), (835, 925), (900
 # the chart's west wall between concourses B and C lies further out than the map's outline
 WEST_HALL = Polygon([(681, 855), (745, 646), (772, 662), (750, 760), (728, 858), (705, 868)])
 HALL_ROOF = unary_union([HALL, WEST_HALL])
+CONCOURSE_D = box(890, 480, 1060, 680)  # newer than the others, with another kind of wall
+WALL_ROWS = []
 CONCOURSE_IDS = ("b3104", "b1025")
 TOWER_AT, TOWER_FLOOR = (265.55, -889.65), -8.96
 # buildings on the chart that the map lacks: middle (east, north), area on the chart in square metres, height (from the scan
@@ -100,8 +103,8 @@ class Photo:
         return tuple(seen * 0.4 + np.dot(seen, (0.3, 0.6, 0.1)) * 0.6)
 
 
-def roof_things(here, shape, y, rng, kind):
-    """Air conditioners, ducts and skylights, more on larger roofs."""
+def roof_things(here, shape, y, rng, kind, taken=()):
+    """Air conditioners, ducts and skylights, more on larger roofs. `taken` are places with their radius that stay free."""
     room = shape.buffer(-3.0)
     if room.is_empty:
         return
@@ -109,7 +112,7 @@ def roof_things(here, shape, y, rng, kind):
     _, way, _, _ = rectangle(shape)
     side = np.array([-way[1], way[0]])
     e0, n0, e1, n1 = room.bounds
-    taken = []
+    taken = list(taken)
 
     def spot(size):
         for _ in range(12):
@@ -128,7 +131,7 @@ def roof_things(here, shape, y, rng, kind):
                 length = rng.uniform(4, 9)
                 cuboid(here["metal"], p, way, length, 2.6, y, y + 0.45, (0.55, 0.57, 0.60), bottom=False)
                 cuboid(here["metal"], p, way, length - 0.4, 2.2, y + 0.45, y + 0.85, (0.20, 0.30, 0.38), GLASS, bottom=False)
-    for _ in range(int(min(area / (260 if kind != "garage" else 1e9), 60)) + (1 if area > 250 and kind != "garage" else 0)):
+    for _ in range(int(min(area / {"garage": 1e9, "pier": 650}.get(kind, 260), 60)) + (1 if area > 250 and kind != "garage" else 0)):
         p = spot(2.2)
         if p is None:
             continue
@@ -146,7 +149,7 @@ def roof_things(here, shape, y, rng, kind):
         p = spot(1.0)
         if p is not None:
             tube(here["metal"], (*p, y), (*p, y + rng.uniform(0.4, 1.0)), 0.35, 0.35, 6, (0.45, 0.46, 0.47))
-    if area > 1500 and kind != "garage":
+    if area > 1500 and kind not in ("garage", "pier"):
         for _ in range(int(min(area / 4000, 6)) + 1):
             p = spot(4.0)
             if p is not None:
@@ -366,6 +369,64 @@ def raised(here, shape, floor, foot, top, number, roof, photo_share):
     parapet(here, shape, top, floor, number, (0.80, 0.81, 0.81), height=0.5)
 
 
+def built_of_bays(shape):
+    return HALL_ROOF.buffer(80).intersects(shape) and not CONCOURSE_D.contains(Point(shape.centroid))
+
+
+def rise_of(shape):
+    """Concourse C, south of the hall, stands a little higher than A and B."""
+    return pier.RISE_OF_C if shape.centroid.y < 750 else 0.0
+
+
+def bays(here, shape, number, floor, foot, roof, photo_share, rng):
+    """Concourses A, B and C: walls of finished pieces, a flat roof behind their parapet, and a dark core under the upper floor."""
+    top = floor + rise_of(shape) + pier.ROOF
+    rows = pier.dress(shape, floor, rise_of(shape), HALL_ROOF, lambda p: float(ground(p)[0]), rng)
+    WALL_ROWS.extend(rows)
+    flat(here["roof"], shape.buffer(-0.28, join_style="mitre"), top, (0.25, number), pier.MEMBRANE)
+    for part in pier.shell(shape, rows):
+        wall(here["wall"], part, foot, floor + 4.0, floor, number * 16 + PLAIN, (0.20, 0.20, 0.21))
+    metal, taken = here["metal"], []
+    for a, b in pier.JOINTS:
+        cover = LineString([a, b])
+        if shape.contains(cover.centroid):
+            cover = cover.buffer(0.55, cap_style="flat").intersection(shape.buffer(-0.3))
+            wall(metal, cover, top, top + 0.30, floor, 0.0, (0.82, 0.81, 0.77))
+            flat(metal, cover, top + 0.30, (0.0, PAINTED), (0.82, 0.81, 0.77))
+    for spot, way in pier.SKYLIGHTS:
+        if shape.contains(Point(spot)):
+            skylight(metal, np.array(spot), unit(np.array(way)), top)
+            taken.append((np.array(spot), 7.0))
+    for spot, radius in pier.DOMES:
+        if shape.contains(Point(spot)):
+            tube(metal, (*spot, top), (*spot, top + 0.55), radius + 0.15, radius + 0.15, 24, (0.80, 0.81, 0.80))
+            tube(metal, (*spot, top + 0.55), (*spot, top + 0.55 + radius * 0.22), radius, radius * 0.62, 24, TEAL, GLASS)
+            tube(metal, (*spot, top + 0.55 + radius * 0.22), (*spot, top + 0.55 + radius * 0.33), radius * 0.62, 0.05, 24, TEAL, GLASS)
+            taken.append((np.array(spot), radius + 2.0))
+    roof_things(here, shape, top, rng, "pier", taken)
+
+
+TEAL = (0.36, 0.56, 0.54)
+
+
+def skylight(mesh, at, way, y, long=10.0, wide=5.0, rise=1.25):
+    """A gable of teal glass on a kerb, its ridge along `way`, with ribs between the panes."""
+    side, frame, kerb = np.array([-way[1], way[0]]), (0.72, 0.74, 0.73), 0.5
+    cuboid(mesh, at, way, long + 0.3, wide + 0.3, y, y + kerb, (0.80, 0.81, 0.80), bottom=False)
+    corner = lambda a, b, up: (*(at + way * a + side * b), y + kerb + up)  # noqa: E731
+    ends, half = (-long / 2, long / 2), wide / 2
+    for s in (-1, 1):
+        n = unit(np.array([*(side * s * rise), half]))
+        points = [corner(ends[0], s * half, 0), corner(ends[1], s * half, 0), corner(ends[1], 0, rise), corner(ends[0], 0, rise)]
+        mesh.face(points if s < 0 else points[::-1], tuple(n), [(0, 0), (long, 0), (long, wide / 2), (0, wide / 2)][::1 if s < 0 else -1], (0.0, GLASS), TEAL)
+        for a in np.linspace(*ends, 8):
+            tube(mesh, corner(a, s * half, 0.02), corner(a, 0, rise + 0.02), 0.05, 0.05, 4, frame, caps=False)
+        end = ends[(s + 1) // 2]
+        triangle = [corner(end, -half, 0), corner(end, half, 0), corner(end, 0, rise)]
+        mesh.face(triangle if s > 0 else triangle[::-1], (*(way * s), 0.0), [(0, 0), (wide, 0), (wide / 2, rise)][::1 if s > 0 else -1], (0.0, GLASS), TEAL)
+    tube(mesh, corner(ends[0], 0, rise + 0.02), corner(ends[1], 0, rise + 0.02), 0.07, 0.07, 4, frame, caps=False)
+
+
 def concourse(here, shape, number, floor, foot, roof, photo_share, rng):
     """Two floors: a set-back dark ground floor with columns, the glazed gate floor and a bright projecting roof edge."""
     paint = (0.80, 0.76, 0.68)
@@ -542,6 +603,25 @@ SILL, AWAY_SILL = 2.65, 2.9  # the cab's floor above the apron: at a 737's door,
 WALK_SLOPE = 0.07  # the fixed walkway takes some of the way down, so that the tunnels stay flatter
 
 
+def round_joints(shape, at, left, normal):
+    """Where the round joint of a gate's bridge may stand, and where its walkway leaves the wall. The best places come first."""
+    if built_of_bays(shape):
+        # in front of the closed blocks that the real bridges start from
+        blocks = [(a, b) for a, b in pier.fronts(shape, HALL_ROOF) if np.linalg.norm((a + b) / 2 - at) < 40.0]
+        for a, b in sorted(blocks, key=lambda f: np.linalg.norm((f[0] + f[1]) / 2 - at)):
+            way, length = unit(b - a), float(np.linalg.norm(b - a))
+            out_way, room = np.array([way[1], -way[0]]), min(2.4, length / 2)
+            spots = sorted((a + way * room, b - way * room, (a + b) / 2), key=lambda p: np.linalg.norm(p - at))
+            for out in (4.6, 6.0, 3.6, 7.5):
+                for spot in spots:
+                    yield spot + out_way * out, spot
+    for hand in (1.0, -1.0):
+        for out in (4.0, 6.5, 2.8, 9.0, 11.5):
+            for reach in (18.0, 16.0, 20.0, 14.0, 12.0, 22.0, 10.0, 8.0, 6.0, 24.0, 28.0):
+                hub = at + left * reach * hand + normal * out
+                yield hub, np.array(shape.exterior.interpolate(shape.exterior.project(Point(hub))).coords[0])
+
+
 def jet_bridges(concourses, ground_y_of, buildings):
     """A docked bridge at each gate with a parked aircraft, a parked-back one at the others."""
     rows = lambda name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/airport/{name}")  # noqa: E731
@@ -570,12 +650,10 @@ def jet_bridges(concourses, ground_y_of, buildings):
         door = at - fwd * (NOSE_GAP + 5.0) + left * 1.9
         others = [planes[n] for n in planes if n in parked and n != name]
         choice = None
-        for reach, out, hand, turn in [(x, y, h, d) for h in (1.0, -1.0) for y in (4.0, 6.5, 2.8, 9.0, 11.5)
-                                       for x in (18.0, 16.0, 20.0, 14.0, 12.0, 22.0, 10.0, 8.0, 6.0, 24.0, 28.0)
-                                       for d in ((0,) if docked else (18, 0, 36, -18))]:
+        for (hub, anchor), turn in [(place, d) for place in round_joints(shape, at, left, normal) for d in ((0,) if docked else (18, 0, 36, -18))]:
+            hand = 1.0 if (hub - at) @ left > 0 else -1.0
             if docked and hand < 0:
                 continue
-            hub = at + left * reach * hand + normal * out
             if docked:
                 end = door + left * 3.3
             else:
@@ -584,7 +662,6 @@ def jet_bridges(concourses, ground_y_of, buildings):
                 end = hub + (normal * np.cos(a) - left * hand * np.sin(a)) * SHORTEST
             if not SHORTEST - 0.01 <= np.linalg.norm(end - hub) <= LONGEST:
                 continue
-            anchor = np.array(shape.exterior.interpolate(shape.exterior.project(Point(hub))).coords[0])
             if np.linalg.norm(anchor - hub) > 22.0 or shape.contains(Point(hub)):
                 continue
             run = LineString([hub + unit(end - hub) * 2.6, end]).buffer(1.9, cap_style="flat")
@@ -602,7 +679,7 @@ def jet_bridges(concourses, ground_y_of, buildings):
         taken.append(path)
         facing = -left if docked else unit(end - hub)
         apron, low = float(ground(end)[0]), float(ground(hub)[0])
-        deck = floor + DECK
+        deck = floor + (rise_of(Point(at)) + pier.UPPER_FLOOR if built_of_bays(shape) else DECK)
         table.append([name, *anchor, deck, *hub, deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0), low, *end,
                       apron + (SILL if docked else AWAY_SILL), apron, np.degrees(np.arctan2(*facing)) % 360, int(docked)])
         built += 1
@@ -621,6 +698,16 @@ def jet_bridges(concourses, ground_y_of, buildings):
         for name, at, normal in stands:
             file.write(f"{name}\t{at[0]:.2f}\t{at[1]:.2f}\t{np.degrees(np.arctan2(-normal[0], -normal[1])) % 360:.1f}\n")
     return built, len(stands)
+
+
+def write_walls():
+    with open(f"{REPO}/assets/buildings/walls.tsv", "w") as file:
+        file.write("# Finished pieces that make up the walls of concourses A, B and C. A piece is drawn `stretch` times as long as it was made. "
+                   "Made by build_buildings.py; do not edit.\n")
+        file.write("piece\teast [m]\tnorth [m]\theight [m]\theading [deg]\tstretch [-]\tred [-]\tgreen [-]\tblue [-]\tage [-]\n")
+        for r in WALL_ROWS:
+            file.write("\t".join([r[0], *(f"{x:.3f}" for x in r[1:4]), f"{r[4]:.2f}", *(f"{x:.3f}" for x in r[5:])]) + "\n")
+    return len(WALL_ROWS)
 
 
 def light_masts(terminal_shapes):
@@ -699,13 +786,15 @@ def building(item, number, shape, photo):
         middle = shape.intersection(HALL_ROOF)
         for part in polygons(shape.difference(HALL_ROOF)):
             if part.area > 60:
-                concourse(here, part, number, floor, foot, photo.colour(part), share, rng)
+                simple = built_of_bays(part)
+                (bays if simple else concourse)(here, part, number, floor, foot, photo.colour(part), share, rng)
                 if part.area < 1500:
                     continue
+                above = floor + (rise_of(part) + pier.ROOF if simple else 10.6)
                 for piece, y in roof_levels(part, floor) or []:
                     # taller readings here are cranes
                     if 12.1 < y - floor < 19.0 and piece.area > 150:
-                        raised(here, piece, floor, floor + 10.6, y, number, photo.colour(piece), share)
+                        raised(here, piece, floor, above, y, number, photo.colour(piece), share)
         for part in polygons(middle):
             hall(here, part, number, floor, foot, floor + height, rng)
     elif bid == "b1025":
@@ -824,6 +913,7 @@ def main():
     say("buildings", built)
     control_tower(node("control_tower"))
     say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb], unary_union(terminal_shapes)))
+    say("pieces of concourse walls", write_walls())
     say("light masts", light_masts(terminal_shapes))
     triangles = write_glb(f"{REPO}/assets/buildings/buildings.glb")
     say("triangles", triangles, "nodes", len(NODES))

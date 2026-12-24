@@ -8,6 +8,7 @@ var _detail: TextureLayered = load(FOLDER + "detail.png")
 var _grime: Texture2D = load(FOLDER + "grime.png")
 var _label: ShaderMaterial = ShaderMaterial.new()
 var _glass: ShaderMaterial = ShaderMaterial.new()
+var _window: ShaderMaterial = ShaderMaterial.new()
 var _meshes: Dictionary[String, Mesh] = {}
 var _shade: GroundShade = GroundShade.common()
 
@@ -18,6 +19,8 @@ func _init() -> void:
 	_label.set_shader_parameter("grime", _grime)
 	_glass.shader = preload("res://world/kit/kit_glass.gdshader")
 	_glass.set_shader_parameter("grime", _grime)
+	_window.shader = preload("res://world/kit/kit_window.gdshader")
+	_window.set_shader_parameter("grime", _grime)
 
 
 ## Whether there is a finished model of that name.
@@ -69,6 +72,8 @@ func mesh(model: String) -> Mesh:
 				material = _label
 			"glass":
 				material = _glass
+			"window":
+				material = _window
 		found.surface_set_material(surface, material)
 	_meshes[model] = found
 	return found

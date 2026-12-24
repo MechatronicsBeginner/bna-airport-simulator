@@ -17,12 +17,14 @@ from shapely.ops import unary_union
 
 # What a surface is made of. world/kit/kit.gdshader has the same list in the same order.
 KINDS = ["paint", "coat", "plastic", "rubber", "steel", "zinc", "chrome", "lamp", "red", "amber", "vinyl", "tread", "hazard",
-         "concrete", "screen", "cloth", "alloy", "dark"]
+         "concrete", "screen", "cloth", "alloy", "dark", "light", "precast"]
 SMOOTH = math.radians(50.0)
 # degrees of a circle that one flat piece covers
 STEP = 15.0
 
-NODES = {"body": 0, "label": 1, "glass": 2}
+NODES = {"body": 0, "label": 1, "glass": 2, "window": 3}
+# parts of this node are not drawn: they stand for the neighbours that keep daylight away
+AROUND = "around"
 
 
 def _step(radius):
@@ -507,7 +509,7 @@ class Model:
     def finish(self):
         """Lays the body out flat and gives numbers for every node: position, normal, map place, pattern place, colour, triangles."""
         out = {}
-        for node in NODES:
+        for node in (*NODES, AROUND):
             parts = [p for p in self.parts if p.node == node]
             if not parts:
                 continue

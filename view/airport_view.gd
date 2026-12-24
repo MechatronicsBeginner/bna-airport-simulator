@@ -28,7 +28,7 @@ func build(with_grass: bool) -> void:
 		["runways and taxiways", func() -> void: add_child(PavementView.new()); add_child(StandWearView.new(_ground))],
 		["roads", func() -> void: add_child(RoadView.new())],
 		["trees", func() -> void: add_child(TreeView.new())],
-		["buildings", func() -> void: add_child(BuildingView.new())],
+		["buildings", func() -> void: add_child(BuildingView.new()); add_child(WallView.new(_kit))],
 		["jet bridges", func() -> void: add_child(JetBridgeView.new(_kit))],
 		["the city around", func() -> void: add_child(CityView.new())],
 		["lights and signs", func() -> void: _add_airfield()],

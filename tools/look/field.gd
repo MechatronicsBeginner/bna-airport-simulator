@@ -42,6 +42,7 @@ func _ready() -> void:
 	add_child(BuildingView.new())
 	var kit: KitModels = KitModels.new()
 	add_child(JetBridgeView.new(kit))
+	add_child(WallView.new(kit))
 	if _options["near"] == "0":
 		for part: Node3D in [TreeView.new(), CityView.new(), CarParkView.new(), TrafficView.new()]:
 			add_child(part)

@@ -1,5 +1,11 @@
 # How far every model reaches from its zero point. Made by tools/workshop/pack.py; do not edit.
 model	front [m]	back [m]	left [m]	right [m]	up [m]
+bay_doors	-0.017	4.800	4.890	4.572	3.700
+bay_first	-0.020	4.800	1.524	1.524	3.700
+bay_hall	-0.017	10.700	4.890	4.572	3.700
+bay_last	-0.017	4.800	1.842	1.524	3.700
+bay_plant	-0.017	4.800	4.890	4.572	3.700
+bay_store	-0.017	4.800	4.890	4.572	3.700
 belt_loader	4.093	4.061	1.087	1.080	2.288
 belt_loader_low	4.099	4.073	1.087	1.080	1.932
 bridge_cab	3.810	1.840	1.840	1.840	3.250
@@ -28,3 +34,8 @@ power_unit	2.441	1.542	0.821	0.920	2.032
 pushback	2.763	2.763	1.280	1.280	2.218
 towbar	2.515	2.411	0.340	0.340	0.769
 tug	1.560	1.660	0.930	0.930	2.198
+wall_door	0.550	0.407	1.524	1.524	9.346
+wall_end	0.052	0.407	1.524	1.524	9.346
+wall_full	0.052	0.407	1.524	1.524	9.346
+wall_panel	0.215	0.555	4.572	4.572	9.346
+wall_window	0.266	0.407	4.572	4.572	9.346

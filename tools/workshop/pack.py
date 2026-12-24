@@ -31,6 +31,9 @@ MELTED = 0.45
 # simpler versions wait a little longer than their error in shape asks for, because their shading is off as well
 PATIENCE = 1.4
 SAMPLES = 150_000
+# cosines: faces that belong to one rounded surface, faces in one plane, and original normals that still fit; from this area in square
+# metres on a triangle counts as part of a plate, where the eye sees every wrong shade
+ROUND, LEVEL, FITS, FITS_PLATE, PLATE = 0.64, 0.9986, 0.88, 0.99, 0.004
 
 
 def read(path):
@@ -137,6 +140,40 @@ class Surface:
         return out
 
 
+def pairs(start, of):
+    """Every number of the lists `of`, next to the place in `of` that asked for it. List v runs from start[v] to start[v + 1]."""
+    many = start[of + 1] - start[of]
+    asked = np.repeat(np.arange(len(of)), many)
+    return asked, np.arange(len(asked)) - np.repeat(np.cumsum(many) - many, many) + np.repeat(start[of], many)
+
+
+def smooth(place, triangles, flat, original, start):
+    """Normals (count, 3, 3) for a simpler surface. `original` are the normals of the full one, sorted by place, list v from start[v] on.
+
+    An original normal stays where it fits. Where a rounded edge has shrunk to nothing its normals lean out of the big faces beside it, which
+    would then be shaded like cushions, so there the normal comes from the simpler faces themselves.
+    """
+    corner = triangles.ravel()
+    face = np.repeat(np.arange(len(triangles)), 3)
+    area = normals_of(place, triangles)[1]
+    order = np.argsort(corner, kind="stable")
+    first = np.searchsorted(corner[order], np.arange(len(place) + 1))
+    here, there = pairs(first, corner)
+    there = face[order[there]]
+    near = (flat[face[here]] * flat[there]).sum(1) > ROUND
+    here, there = here[near], there[near]
+    own = np.stack([np.bincount(here, flat[there, k] * area[there], len(corner)) for k in range(3)], 1)
+    own /= np.maximum(np.linalg.norm(own, axis=1), 1e-20)[:, None]
+    level = ((own * flat[face]).sum(1) > LEVEL) & (area[face] > PLATE)
+    here, there = pairs(start, corner)
+    fit = (original[there] * own[here]).sum(1)
+    best = np.lexsort((-fit, here))
+    best = best[np.unique(here[best], return_index=True)[1]]
+    keep = fit[best] > np.where(level, FITS_PLATE, FITS)
+    own[keep] = original[there[best[keep]]]
+    return own.reshape(-1, 3, 3)
+
+
 def simpler(d, name):
     """Adds corners to the numbers of a surface and returns the triangle lists of its simpler versions with their errors."""
     p, t = d["position"], d["triangles"]
@@ -180,13 +217,7 @@ def simpler(d, name):
             break
         corners = place[left].astype(float)
         dress = look.dress(corners, piece[left[:, 0]])
-        normal = dress["flat"].copy()
-        for k in range(3):
-            for i, v in enumerate(left[:, k]):
-                mine = d["normal"][order[start[v]:start[v + 1]]]
-                fit = mine @ dress["flat"][i, k]
-                if fit.max() > 0.55:
-                    normal[i, k] = mine[fit.argmax()]
+        normal = smooth(place, left, dress["flat"][:, 0], d["normal"][order], start)
         rows = np.concatenate([np.round(corners, 5), np.round(normal, 3), np.round(dress["map"], 5), np.round(dress["pattern"], 4),
                                np.round(dress["color"], 4)], 2).reshape(-1, 14)
         rows, back = np.unique(rows, axis=0, return_inverse=True)

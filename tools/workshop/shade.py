@@ -22,6 +22,8 @@ HIGH = {"bridge_rotunda": 4.2, "bridge_curtain": 4.2, "bridge_jamb": 4.2, "bridg
         "bridge_tunnel_c": 3.1, "bridge_cab": 2.65, "bridge_landing": 2.7}
 # too thin or too small to matter, or not worth a tile of their own
 WITHOUT = ("power_cable", "cone", "bridge_curtain", "bridge_jamb", "bridge_lift", "bridge_stairs")
+# ... and pieces of walls, whose ground is shaded otherwise
+WALLS = ("wall_", "bay_")
 REACH = 1.3  # how far the shade reaches beyond the model, as a share of the height of what throws it
 KINDS = {5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "u1"}
 
@@ -94,7 +96,8 @@ def shade(corners, floor, size, rng):
 def main():
     repository = Path(sys.argv[1]).resolve()
     rng = np.random.default_rng(3)
-    jobs = [(p.stem, p, -HIGH.get(p.stem, 0.0)) for p in sorted((repository / "tools/workshop/out").glob("*.glb")) if p.stem not in WITHOUT]
+    models = sorted((repository / "tools/workshop/out").glob("*.glb"))
+    jobs = [(p.stem, p, -HIGH.get(p.stem, 0.0)) for p in models if p.stem not in WITHOUT and not p.stem.startswith(WALLS)]
     sheet = np.full((TILE * -(-len(jobs) // COLUMNS), TILE * COLUMNS), 255, np.uint8)
     rows = []
 
