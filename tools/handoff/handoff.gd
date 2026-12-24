@@ -108,9 +108,8 @@ func _check() -> void:
 	_check_others()
 	var own: String = _branch()
 	var who: String = _who(own)
-	var base: String = _base(own)
-	var changed: PackedStringArray = _changed(base)
-	print("%d files changed since %s." % [changed.size(), base.left(7)])
+	var changed: PackedStringArray = _changed(own)
+	print("%d files changed on this branch." % changed.size())
 	var long_tests: PackedStringArray = []
 	for file: String in changed:
 		var zone: Dictionary[String, String] = _zone(file)
@@ -123,8 +122,7 @@ func _check() -> void:
 	var job_file: String = JOBS + _job(own) + ".md"
 	if not FileAccess.file_exists("res://" + job_file):
 		_problem("%s is missing. The next AI would not know where to go on." % job_file)
-	elif not changed.is_empty() and _git(["log", "-1", "--format=%H", "--", job_file]) != _git(["log", "-1", "--format=%H"]) \
-			and _git(["status", "--porcelain", "--", job_file]) == "":
+	elif not _committed(own, _git(["log", "-1", "--format=%H", "--", job_file])).is_empty():
 		_problem("%s is older than the last commit. Bring \"Right now\" and \"Next steps\" up to date." % job_file)
 	_import(true)
 	for line: String in _git(["status", "--porcelain"]).split("\n", false):
@@ -203,22 +201,37 @@ func _open_jobs() -> Dictionary[String, PackedStringArray]:
 	return jobs
 
 
-## Where this AI's part of the work begins: after what the others have pushed for the job, or after main.
-func _base(own: String) -> String:
-	var base: String = _git(["merge-base", "HEAD", "origin/main"])
+## The newest state of everybody else who has worked on this job, and of main.
+func _others(own: String) -> PackedStringArray:
+	var others: PackedStringArray = ["origin/main"]
 	for start: String in BRANCH.values():
 		var other: String = "origin/" + start + _job(own)
-		if start + _job(own) == own or _git(["rev-parse", "-q", "--verify", other]) == "":
-			continue
-		var meeting: String = _git(["merge-base", "HEAD", other])
-		if _contains(meeting, base):
-			base = meeting
-	return base
+		if start + _job(own) != own and _git(["rev-parse", "-q", "--verify", other]) != "":
+			others.append(other)
+	return others
 
 
-func _changed(base: String) -> PackedStringArray:
-	var files: PackedStringArray = _git(["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", base]).split("\n", false)
-	files.append_array(_git(["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"]).split("\n", false))
+## Files in commits that only this branch has, from a commit on or from the beginning. What a merge brought in belongs to others.
+func _committed(own: String, since: String = "") -> PackedStringArray:
+	var arguments: PackedStringArray = ["-c", "core.quotepath=false", "log", "--no-merges", "--no-renames", "--name-only", "--format=", "HEAD", "--not"]
+	arguments.append_array(_others(own))
+	if since != "":
+		arguments.append(since)
+	return _git(arguments).split("\n", false)
+
+
+## Files that this AI has changed and that differ from what the others have, so a change that was taken back does not count.
+func _changed(own: String) -> PackedStringArray:
+	var touched: PackedStringArray = _committed(own)
+	touched.append_array(_git(["-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", "HEAD"]).split("\n", false))
+	touched.append_array(_git(["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"]).split("\n", false))
+	var files: PackedStringArray = []
+	for file: String in touched:
+		var own_change: bool = not file in files
+		for other: String in _others(own):
+			own_change = own_change and OS.execute("git", ["-C", _root, "diff", "--quiet", other, "--", file]) != 0
+		if own_change:
+			files.append(file)
 	return files
 
 
