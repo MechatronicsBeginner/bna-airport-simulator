@@ -185,7 +185,7 @@ func _ready() -> void:
 		kit.set_now(float(_options["now"]))
 		buildings.set_now(float(_options["now"]))
 		crews.show_at(float(_options["now"]), camera.position)
-		ramp.show_at(float(_options["now"]), camera.position)
+		ramp.show_at(float(_options["now"]))
 		riders.show_at(float(_options["now"]), camera.position)
 		stations.show_open(ramp.open_stops(float(_options["now"])))
 		if grass != null:
@@ -205,7 +205,7 @@ func _ready() -> void:
 			kit.set_now(float(moment))
 			buildings.set_now(float(moment))
 			crews.show_at(float(moment), camera.position)
-			ramp.show_at(float(moment), camera.position)
+			ramp.show_at(float(moment))
 			riders.show_at(float(moment), camera.position)
 			stations.show_open(ramp.open_stops(float(moment)))
 			await get_tree().process_frame
@@ -257,7 +257,7 @@ func _own_eyes(ramp: RampTrafficView) -> Dictionary[String, Array]:
 		var place: Transform3D = Transform3D.IDENTITY
 		if _options.has("vehicle"):
 			var vehicle: Node3D = ramp.movers()[int(_options["vehicle"])].drawings[0]
-			ramp.show_at(float(_options["now"]), vehicle.position)
+			ramp.show_at(float(_options["now"]))
 			place = vehicle.transform
 		for entry: String in _options["eyes"].split(";", false):
 			var numbers: PackedFloat64Array = entry.get_slice(":", 1).split_floats(",")

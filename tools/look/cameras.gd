@@ -10,6 +10,7 @@ signal built(rig: CameraRig, aircraft: Array[Node3D], length: float, playing: bo
 
 const RUNWAY_START: Vector2 = Vector2(-34.701, 1483.220) # the 20R end, east and north
 const RUNWAY_HEADING: float = 197.6515
+const RUNWAY_LENGTH: float = 2347.570
 ## Metres past the runway's start where the wheels touch.
 const TOUCHDOWN: float = 520.0
 const APPROACH_SPEED: float = 72.0
@@ -60,7 +61,7 @@ func _ready() -> void:
 	_rig.near = 1.0
 	add_child(_rig)
 	_rig.current = true
-	_rig.set_touchdown(_on_runway(TOUCHDOWN), deg_to_rad(RUNWAY_HEADING))
+	_rig.set_touchdown(_on_runway(TOUCHDOWN), deg_to_rad(RUNWAY_HEADING), RUNWAY_LENGTH - TOUCHDOWN)
 	_rig.set_tower(Vector3(TOWER.x, _ground.height_at(TOWER.x, TOWER.z) + TOWER.y, -TOWER.z))
 	_place_aircraft(0.0)
 	_rig.follow(_aircraft, LENGTH)
