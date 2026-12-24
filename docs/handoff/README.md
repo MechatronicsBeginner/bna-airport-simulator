@@ -42,7 +42,8 @@ Peter plays your state straight from the folder with `G --path .`. You build no 
 Claude may wake up by itself when its usage returns, in the middle of a turn, while the other AI is still at work.
 
 1. Before the next edit: `git fetch`, then look for `origin/gemini/<job>` and `origin/copilot/<job>` with commits you do not have. `remind.sh`
-   does this after your commands, at most every 10 minutes.
+   does this after your commands, but only in sessions that start inside the repository folder. Project threads start one folder above and
+   never see it, so look yourself: `handoff.gd -- start` after every pause.
 2. If its job file still names the other AI as holder and its last commit is under two hours old, it is probably still working. Leave the
    job alone, ask Peter, and do something else.
 3. Otherwise secure your own leftovers first: commit them on `job/<job>`. Then `git merge origin/gemini/<job>`. Never rebase, never force.
