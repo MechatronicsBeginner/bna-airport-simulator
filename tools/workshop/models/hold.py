@@ -1,4 +1,5 @@
-"""What shows behind the 737's open doors on its right side: both cargo holds with bags in them, and the galleys behind the service doors.
+"""What shows behind the 737's open doors: on its right side both cargo holds with bags in them and the galleys behind the service doors, on
+the left the entrance for passengers with the inside of its door.
 
 Built in the aircraft's own axes, so that every piece stands where it belongs when it is hung on the aircraft at its zero point:
 x right, y towards the nose, z up. The places of the doors come from tools/hangar/doors.py, the shape of the skin from the finished aircraft.
@@ -39,14 +40,15 @@ CABIN_HIGH = 2.10
 
 def build():
     skin = Skin()
-    return [hold("hold_front", skin, 1.95, 1.95), hold("hold_rear", skin, 1.95, 1.20), galley("galley_front", skin), galley("galley_rear", skin)]
+    return [hold("hold_front", skin, 1.95, 1.95), hold("hold_rear", skin, 1.95, 1.20), galley("galley_front", skin), galley("galley_rear", skin),
+            entrance(skin), entry_lining(skin)]
 
 
 class Skin:
     """How far the aircraft's skin is from its middle, from rays against the finished model."""
 
-    def __init__(self):
-        raw = (REPOSITORY / "assets/aircraft/b738/b738.glb").read_bytes()
+    def __init__(self, aircraft="b738"):
+        raw = (REPOSITORY / f"assets/aircraft/{aircraft}/{aircraft}.glb").read_bytes()
         size = struct.unpack("<I", raw[12:16])[0]
         doc, data = json.loads(raw[20:20 + size]), raw[28 + size:]
         kinds, widths = {5126: "<f4", 5125: "<u4", 5123: "<u2"}, {"SCALAR": 1, "VEC3": 3}
@@ -75,7 +77,7 @@ class Skin:
 
 def opening(name):
     """The door's outline seen from the side, as (y, z)."""
-    front, low, rear, high, corner = OPENINGS[name]
+    front, low, rear, high, corner, _side = OPENINGS[name]
     return rounded(rectangle(-rear, low, -front, high), corner), -(front + rear) / 2, low, high
 
 
@@ -306,7 +308,7 @@ def galley(name, skin):
     m.add(curved(room_.difference(shape), lining, 0.20), "plastic", SHELL, density=0.5)
     far = rectangle(middle - 0.43, floor, middle + 0.43, high)
     m.add(curved(room_.difference(far), lining, 0.30), "plastic", SHELL, place=MIRROR, density=0.4)
-    # the passengers' door on the other side stands open too: the bridge behind it is lit
+    # the passengers' door on the other side stands open too while food is loaded: the bridge behind it is lit
     m.add(curved(far, lambda y, z: lining(y, z) + 0.10, 0.4), "light", (0.42, 0.41, 0.37), place=MIRROR, density=0.3)
     m.add(level(middle - behind, middle + ahead, lining, floor, True), "rubber", (0.12, 0.13, 0.16), density=0.7)
     m.add(level(middle - behind, middle + ahead, lining, top, False), "plastic", LINING, density=0.4)
@@ -319,6 +321,88 @@ def galley(name, skin):
     kitchen(m, middle + 0.53, middle + ahead, floor, lining)
     closet(m, middle - 0.50, middle - behind, floor, top, lining)
     service_leaf(m, skin, shape, middle, low, high)
+    return m
+
+
+def entrance(skin):
+    """What the driver of a jet bridge sees through the open front door: the closed service door across, the cockpit's door and the aisle."""
+    m = Model("entry_front", 1024)
+    m.stands = False
+    shape, middle, low, high = opening("entry_front")
+    floor, top = low - 0.012, low + CABIN_HIGH
+    y0, y1 = middle - 0.80, middle + 0.74
+
+    def lining(y, z):
+        return max(skin.out(y, z) - WALL, 0.25)
+
+    walls = rectangle(y0, floor, y1, top)
+    with m.frame(MIRROR):
+        m.add(curved(walls.difference(shape), lining, 0.20), "plastic", SHELL, density=0.5)
+        surround(m, shape, skin, WALL, "plastic", SHELL)
+    # the service door across is closed: a seam around its lining, the slide's pack, the window and the handle
+    leaf = shape.buffer(-0.012)
+    m.add(curved(walls.difference(shape), lining, 0.20), "plastic", SHELL, density=0.4)
+    m.add(curved(shape.buffer(0.05).difference(shape.buffer(-0.06)), lambda y, z: lining(y, z) + 0.02, 0.2), "dark", SOOT, density=0.3)
+    m.add(curved(leaf, lining, 0.2), "plastic", (0.60, 0.60, 0.58), density=0.5)
+    inside_of_door(m, lambda along, z, deep: (lining(shape.bounds[2] - along, z) - deep, shape.bounds[2] - along, z), shape)
+    # floor, ceiling and both ends reach into the walls, so that no daylight shines through the corners
+    def behind(y, z):
+        return lining(y, z) + 0.05
+
+    m.add(level(y0 - 0.03, y1 + 0.03, behind, floor, True), "rubber", (0.12, 0.13, 0.16), density=0.7)
+    m.add(level(y0 - 0.03, y1 + 0.03, behind, top, False), "plastic", LINING, density=0.4)
+    m.box("light", (1.0, 0.97, 0.90), -0.75, 0.75, middle - 0.06, middle + 0.06, top - 0.03, top - 0.01, 0.005, 1, density=0.4)
+    for y, way in ((y0, 1), (y1, -1)):
+        steps = [floor - 0.03 + (top - floor + 0.06) * k / 8 for k in range(9)]
+        line = [(behind(y, z), y, z) for z in steps] + [(-behind(y, z), y, z) for z in reversed(steps)]
+        m.add(Raw(line, [list(range(len(line)))[::-way]]), "plastic", SHELL, density=0.4)
+    # to the cockpit a grey door, to the cabin an aisle in which it is darker than here
+    m.box("coat", (0.40, 0.41, 0.43), -0.30, 0.30, y1 - 0.03, y1 + 0.01, floor + 0.01, floor + 1.86, 0.012, 1, density=0.4)
+    handle(m, (0.22, y1 - 0.032, floor + 0.92), (0.22, y1 - 0.032, floor + 1.08), (0, -1, 0), 0.03, 0.007)
+    m.box("dark", (0.05, 0.05, 0.055), -0.28, 0.28, y0 - 0.01, y0 + 0.012, floor + 0.002, floor + 1.98, 0.0, 1, density=0.3)
+    for s in (-1, 1):
+        m.box("plastic", (0.62, 0.62, 0.60), s * 0.28, s * 0.32, y0, y0 + 0.05, floor, floor + 2.02, 0.008, 1, density=0.4)
+    return m
+
+
+def inside_of_door(m, spot, shape):
+    """The slide's pack, the window and the handle on the inside of a cabin door. `spot` tells where a place on it is: metres from its front edge,
+    its height, and how far it stands out from the lining into the cabin."""
+    wide, z0 = shape.bounds[2] - shape.bounds[0], shape.bounds[1]
+
+    def on(a0, a1, h0, h1, out, kind, color, bevel):
+        m.add(hull([spot(a, z, o) for a in (a0, a1) for z in (h0, h1) for o in (-0.03, out)], bevel, 2), kind, color, density=0.7)
+
+    on(0.09, wide - 0.09, z0 + 0.06, z0 + 0.50, 0.15, "plastic", (0.58, 0.58, 0.56), 0.035)
+    on(0.05, wide - 0.05, z0 + 0.015, z0 + 0.045, 0.03, "steel", STEEL, 0.008)
+    on(wide / 2 - 0.13, wide / 2 + 0.13, z0 + 0.99, z0 + 1.33, 0.010, "plastic", (0.70, 0.70, 0.68), 0.02)
+    on(wide / 2 - 0.10, wide / 2 + 0.10, z0 + 1.02, z0 + 1.30, 0.026, "dark", (0.03, 0.035, 0.04), 0.03)
+    # the handle that turns over most of the door, and the red strap of the slide across the window
+    hub, tip = spot(wide * 0.60, z0 + 0.84, 0.045), spot(wide * 0.22, z0 + 0.80, 0.060)
+    m.pipe("alloy", (0.62, 0.63, 0.64), [spot(wide * 0.60, z0 + 0.84, 0.0), hub], 0.045, 14)
+    m.pipe("alloy", (0.62, 0.63, 0.64), [hub, tip], 0.016, 8)
+    m.pipe("cloth", (0.70, 0.05, 0.03), [spot(wide * 0.24, z0 + 1.25, 0.040), spot(wide * 0.50, z0 + 1.17, 0.042), spot(wide * 0.76, z0 + 1.25, 0.040)], 0.014, 6, density=0.4)
+
+
+def entry_lining(skin):
+    """The front left door without its painted outside, where it is when the door is closed. The view swings both about the door's front edge."""
+    m = Model("entry_lining", 512)
+    m.stands = False
+    shape, _middle, _low, _high = opening("entry_front")
+    outline, thick = shape.buffer(-0.010), 0.10
+    front = shape.bounds[2]
+    with m.frame(MIRROR):
+        # the back of the painted sheet, the green frame around the edge and the lining
+        edge = ring(outline)
+        rim = band([(skin.out(y, z) - 0.006, y, z) for y, z in edge], [(skin.out(y, z) - thick, y, z) for y, z in edge])
+        rim.faces = [f[::-1] for f in rim.faces]
+        m.add(rim, "coat", (0.45, 0.49, 0.38), density=0.6)
+        m.add(curved(outline, lambda y, z: skin.out(y, z) - thick, 0.2, inward=True), "plastic", SHELL, density=0.9)
+        inside_of_door(m, lambda along, z, deep: (skin.out(front - along, z) - thick - deep, front - along, z), shape)
+    for z in (shape.bounds[1] + 0.55, shape.bounds[1] + 1.15):
+        # the arms that carry the door turn with it, close to the edge
+        x = -skin.out(front, z)
+        m.pipe("alloy", (0.50, 0.51, 0.52), [(x + 0.03, front + 0.02, z), (x + 0.10, front - 0.06, z, 0.03), (x + 0.12, front - 0.30, z)], 0.022, 8, density=0.4)
     return m
 
 

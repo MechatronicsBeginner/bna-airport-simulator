@@ -113,7 +113,7 @@ def build_body():
     deep = middle + (ring - middle) * 0.66 - [0.45, 0, 0]
     body.grid("steel", np.stack([np.r_[ring, ring[:1]], np.r_[inner, inner[:1]]]), flip=True)
     body.grid("soot", np.stack([np.r_[inner, inner[:1]], np.r_[deep, deep[:1]]]), flip=True)
-    body.fan("soot", deep, flip=True)
+    body.fan("soot", deep)
     x, t = np.meshgrid(np.linspace(-5.95, 3.35, 94), np.radians(np.linspace(62, 298, 119)), indexing="ij")
     t = np.where(t > np.pi, t - 2 * np.pi, t)
     r = body_radius(x, t) + bulge_lift(x, t)

@@ -14,8 +14,8 @@ const STANDS: String = "res://assets/buildings/stands.tsv"
 const PARKED: String = "res://data/airport/parked.tsv"
 ## Their doors that stand open.
 const DOORS: String = "res://assets/vehicles/doors.tsv"
-## From the point on the wall that a stand is named for back to the middle of a parked 737, metres. Its nose is 9.7 m from the wall.
-const STAND_DEPTH: float = 28.4
+## From the point ahead of the aircraft that a stand is written down for back to the nose wheel, metres (tools/ground/place_stands.py).
+const NOSE_WHEEL_BACK: float = 13.9
 ## Aircraft on the ground that are further away than this are drawn in their simple shape: metres, for a lens of 45 degrees. They
 ## change back when they are this share of it away, so that nobody changes to and fro.
 const FAR_FROM: float = 600.0
@@ -23,6 +23,8 @@ const LENS: float = 45.0
 const BACK: float = 0.92
 ## The doors that open for the work at a gate, named like the jobs, and the seconds that each of them needs.
 const DOORS_TAKE: Dictionary[String, float] = {"hold_front": 9.0, "hold_rear": 9.0, "galley_front": 5.0}
+## The door that the jet bridge comes to. It opens and closes as the bridge's own work says.
+const ENTRY: String = "entry_front"
 
 ## Every aircraft that can be selected: first those that come and go, in the order in which they were given, then the scenery.
 var nodes: Array[Node3D] = []
@@ -33,12 +35,14 @@ var _shown: Dictionary[int, AircraftState] = {}
 ## Drawings without an aircraft, by type.
 var _spare: Dictionary[String, Array] = {}
 var _scenery: Array[AircraftView] = []
+var _scenery_gates: PackedStringArray = []
 var _ground: Callable
 var _kit: KitModels
 ## By type: the colours of each livery's plain parts, and its pictures.
 var _colours: Dictionary[String, Dictionary] = {}
 var _coats: Dictionary[String, Dictionary] = {}
 var _far_coats: Dictionary[String, Array] = {}
+var _bridge: BridgeSteps
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -46,6 +50,10 @@ func _init(ground: Callable, kit: KitModels = null) -> void:
 	name = "Flights"
 	_ground = ground
 	_kit = kit if kit != null else KitModels.new()
+	var errors: PackedStringArray = []
+	_bridge = BridgeSteps.new(errors)
+	for error: String in errors:
+		push_error(error)
 
 
 ## Draws everybody. `delta` is the game time since the last call. A state that is the very same object as last time is not drawn again.
@@ -86,6 +94,9 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 			var share: float = work.share(door, now, DOORS_TAKE[door])
 			if share > 0.0:
 				shares[door] = smoothstep(0.0, 1.0, share)
+		var entry: float = _bridge.share(BridgeSteps.DOOR, _bridge.clock(work, now))
+		if entry > 0.0:
+			shares[ENTRY] = smoothstep(0.0, 1.0, entry)
 		if _taken.has(work.number):
 			_taken[work.number].show_doors(shares, _kit)
 
@@ -114,6 +125,12 @@ func number_of(node: Node3D) -> int:
 		if _taken[number] == node:
 			return number
 	return 0
+
+
+## The gate of an aircraft that only stands there, or nothing for all others.
+func gate_of(node: Node3D) -> String:
+	var index: int = _scenery.find(node)
+	return _scenery_gates[index] if index >= 0 else ""
 
 
 ## Builds this many drawings ahead, and loads the pictures of all liveries, so that nothing stops the game later.
@@ -153,25 +170,18 @@ func park() -> void:
 		var state: AircraftState = AircraftState.new()
 		state.type_id = type_id
 		state.paint = parked[str(row["gate"])]["livery"]
-		state.east = float(row["east"]) - sin(heading) * STAND_DEPTH
-		state.north = float(row["north"]) - cos(heading) * STAND_DEPTH
-		var ground: float = float(_ground.call(state.east, state.north))
-		state.height = ground + type.cg_height
-		state.face(heading, type.parked_pitch)
+		type.stand(state, float(row["east"]) - sin(heading) * NOSE_WHEEL_BACK, float(row["north"]) - cos(heading) * NOSE_WHEEL_BACK, heading, _ground)
 		state.gear = 1.0
 		state.apu = parked[str(row["gate"])]["apu"]
 		state.lamps = 0
-		state.wing_bend_left = type.wing_bend(0.0)
-		state.wing_bend_right = state.wing_bend_left
-		for i: int in 3:
-			var pressed: PackedFloat64Array = type.parked_leg(i == 2)
-			state.leg_strut[i] = pressed[0]
-			state.leg_tyre[i] = pressed[1]
 		var view: AircraftView = _take(state)
-		view.show_state(state, 0.0, ground)
-		if doors.has(str(row["gate"])):
-			view.open_doors(doors[str(row["gate"])], _kit)
+		view.show_state(state, 0.0, float(_ground.call(state.east, state.north)))
+		# their bridges stay at the door all the time
+		var open: PackedStringArray = doors.get(str(row["gate"]), PackedStringArray())
+		open.append(ENTRY)
+		view.open_doors(open, _kit)
 		_scenery.append(view)
+		_scenery_gates.append(str(row["gate"]))
 		nodes.append(view)
 	for error: String in errors:
 		push_error(error)

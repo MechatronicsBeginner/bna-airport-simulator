@@ -36,10 +36,12 @@ SPAN, LENGTH = 35.8, 39.5  # of a 737-800
 SIDE = SPAN / 2 + 2.5  # metres that an aircraft needs to each side of its line
 TOUCH = 15.0  # square metres that two such strips may share where one leads on into the other around a bend
 ROW = 2.0  # metres before the nose and behind the tail where blocks are cut at the places in which departures wait
-STOP = 13.9  # metres from the wall to the nose wheel of a parked 737
+STOP = 13.9  # metres from the place in stands.tsv to the nose wheel of a parked 737, against its heading
 WHEELBASE = 15.6
 NOSE, TAIL = 4.2, 35.3  # metres from the nose wheel to both ends of the aircraft
 CIRCLES = (40.0, 34.0, 30.0, 26.0, 23.0, 20.0, 17.0, 14.0)  # metres of radius on which the main wheels may turn into a stand, the best first
+TURN_LEAST, TURN_MOST = math.radians(5), math.radians(142)  # how far an aircraft may turn from the lane into a stand
+STRAIGHT_MOST = 125.0  # metres that the line of a stand may lead straight to the stop. Beyond that lies another taxilane
 TIP = 2.4  # metres between the outlines of two parked aircraft
 PASSING = 1.5  # metres between the outlines of a parked aircraft and one that rolls past
 PUSHES = (40.0, 34.0, 28.0, 22.0, 17.0, 13.0, 9.0, 5.0)  # metres that a tug pushes on along the taxilane once the aircraft stands straight on it, the best first
@@ -216,28 +218,32 @@ def entry(lane, stop, ahead):
     """How the nose wheel swings from a lane into a stand. The aircraft travels along the lane.
 
     The main wheels roll on a circle that touches the lane and the line of the stand. So the nose wheel leaves the lane late and swings a little
-    past the line, as crews do it at tight stands, and the aircraft is straight before it stops. Returns metres along the lane, and the points."""
+    past the line, as crews do it at tight stands, and the aircraft is straight before it stops. Where a bent lane allows several such circles, the
+    one next to the stand counts. Returns metres along the lane, and the points."""
     places = np.arange(1.0, lane.length - 1.0, 0.5)
     spots = shapely.get_coordinates(lane.interpolate(places))
     ways = shapely.get_coordinates(lane.interpolate(places + 1.0)) - shapely.get_coordinates(lane.interpolate(places - 1.0))
     ways /= np.hypot(*ways.T)[:, None]
     for radius in CIRCLES:
+        found = []
         for side in (-1.0, 1.0):  # a turn to the left, and to the right
             center = spots + np.column_stack([ways[:, 1], -ways[:, 0]]) * side * radius
             touch = center - np.array([ahead[1], -ahead[0]]) * side * radius
             beside = (touch - stop) @ np.array([ahead[1], -ahead[0]])
             for k in np.flatnonzero(beside[:-1] * beside[1:] <= 0):
                 turn = side * (math.atan2(*ahead) - math.atan2(*ways[k])) % (2 * math.pi)
-                if (stop - touch[k]) @ ahead < WHEELBASE + 1.0 or not math.radians(5) < turn < math.radians(125):
-                    continue
-                points = []
-                for angle in np.linspace(0.0, turn, 16) * side:
-                    now = math.atan2(*ways[k]) + angle
-                    main = center[k] - np.array([math.cos(now), -math.sin(now)]) * side * radius
-                    points.append(main + np.array([math.sin(now), math.cos(now)]) * WHEELBASE)
-                # on a bent lane this begins a little beside it, so the way leaves the lane somewhat earlier
-                begin = lane.project(Point(points[0])) - 10.0
-                return (begin, [None] + points + [stop]) if begin > 0 else None
+                if WHEELBASE + 1.0 < (stop - touch[k]) @ ahead < STRAIGHT_MOST and TURN_LEAST < turn < TURN_MOST:
+                    found.append(((stop - touch[k]) @ ahead, side, turn, center[k], ways[k]))
+        if found:
+            _, side, turn, center, way = min(found, key=lambda each: each[0])
+            points = []
+            for angle in np.linspace(0.0, turn, 16) * side:
+                now = math.atan2(*way) + angle
+                main = center - np.array([math.cos(now), -math.sin(now)]) * side * radius
+                points.append(main + np.array([math.sin(now), math.cos(now)]) * WHEELBASE)
+            # on a bent lane this begins a little beside it, so the way leaves the lane somewhat earlier
+            begin = lane.project(Point(points[0])) - 10.0
+            return (begin, [None] + points + [stop]) if begin > 0 else None
     return None
 
 

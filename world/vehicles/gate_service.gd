@@ -160,6 +160,8 @@ class Spot:
 	var way: Way
 	var metres: float = 0.0
 	var moves: bool = false
+	## Whether it has not arrived yet, also while it stands for a moment to change direction.
+	var is_on_way: bool = false
 
 
 var gates: Dictionary[String, Gate] = {}
@@ -246,6 +248,7 @@ func _tug(gate: Gate, spot: Spot, work: GateWork, now: float) -> Spot:
 	if now < work.let_go:
 		spot.way = null
 		spot.moves = true
+		spot.is_on_way = true
 		return spot
 	var end: Vector3 = Vector3(work.nose_at_end.x, 0.0, -work.nose_at_end.y)
 	var best: float = INF
@@ -263,6 +266,7 @@ static func _follow(spot: Spot, legs: Array[Leg], since: float) -> void:
 		spot.metres = leg.metres_at(since)
 		if since < leg.takes():
 			spot.moves = since > 0.0
+			spot.is_on_way = true
 			return
 		since -= leg.takes() + SHIFTS
 

@@ -1,7 +1,7 @@
 # What one has to know that the code does not say
 
 For every AI that works here. Facts only, with a date where they can change. Correct a line when it turns out wrong, do not add a second one.
-Last full pass: December 24, 2026.
+Last full pass: December 25, 2026.
 
 ## What Peter wants
 
@@ -19,11 +19,14 @@ Wishes for later, not in work unless a job says so:
 
 - The sky looks odd and needs repair.
 - Rain and night operations. The wet surface still looks strange.
-- The bus station at Satellite C is wrong. Peter will film the real one. Do not rebuild it before that.
+- The whole area around the satellite is wrong. Peter sent six pictures on December 24 and said how it works: "The area where he busses drop
+  passengers off at the satellite concourse is raised up so you walk in at the correct height. it's like a ramp with the turning loop being down and
+  the exit also going down". **Claude** rebuilds it from them (the pictures and the measures are in Claude's project files).
 - Peter's trip may bring photos and video of the airport.
 
 Weak points nobody has fixed: Donelson Pike's old route, missing localizers for 20R, 20L and 13, no roads beyond 3 km, free and gear cameras that pass
-through jet bridges and vehicles, the scenery aircraft at C1 whose tail touches the terminal, no concrete under C11 and the right half of C4, blurred cars and tree shadows on parking lots under the northern approach.
+through jet bridges and vehicles, no concrete under C11 and the right half of C4, blurred cars and tree shadows on parking lots under the northern
+approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (no way in).
 
 ## Where things run
 
@@ -66,13 +69,15 @@ through jet bridges and vehicles, the scenery aircraft at C1 whose tail touches 
   when, `TaxiPlanner` plans a whole trip at once, so nobody can meet head on.
 - The flight module flies approach, landing and takeoff by full physics. It hands an aircraft over at the runway exit and gets it back when it is lined up.
 - South flow uses 20R and 20L, north flow 2L and 2R, all for landings and takeoffs. No flights on 2C and 13/31.
-- 30 gates can take flights: B3 B4 B5 B7 B8 B11, T1 T2 T4 T5, C14 C15 C17 C19 C21 C22 C23 C24 C26, satellite C4 C5 C7 C8 C9 C10, D2 D3 D4 D8 D9.
-  `data/ops/airlines.tsv` uses 24 of them. No room to push back at B1 C1 C2 C3 C20 D1 D11 T6 C11, and none for a bridge at D6 beside D4 and D8.
+- 27 gates have flights (`data/ops/airlines.tsv`). At B1 and C1 a plane stands all day (`data/airport/parked.tsv`), because a tug could not turn it round
+  there. C2 and C3 have no way out, T2 and T3 exclude each other, T4 has no bridge in Peter's picture of 2023, so no plane stands at T4.
 - Taxiways are one-way (`data/ops/one_ways.tsv`, headings for the south flow, the north flow is the opposite). Going against counts three times as long,
   lanes between gates twice. Without that rule, aircraft waited up to 45 minutes.
 - After a change to the network, these rules, or which gates have flights, rebuild in this order: `tools/ops/build_taxi.py`, `tools/ops/save_routes.gd`,
   `tools/ops/save_sweeps.gd`, `tools/ground/build_buildings.py`, `tools/ground/build_surfaces.py ... markings`, `tools/vehicles/place_vehicles.py ... ramp`,
-  `tools/people/place_people.py`. The steps from `build_buildings.py` on need Claude's ground work folder, so they are **Claude's**.
+  `tools/people/place_people.py`. The steps from `build_buildings.py` on need Claude's ground work folder, so they are **Claude's**. When a stand itself moves,
+  `tools/ground/place_stands.py` comes first, `tools/ground/build_roofs.py` and `tools/vehicles/plan_traffic.py` before `place_vehicles.py`, and
+  `tools/ground/build_wear.py` and `tools/terminal/make.py` at the end.
 - `data/airport/taxi_sweeps.json` holds every place of the nose wheel near the gates. `tools/ops/sweeps.py` turns it into the ground that wings and tails pass
   over. Everything that a tool puts on the ramp is checked against it, and `place_vehicles.py` prints `PROBLEM` for walls, masts and parked aircraft there. The
   random days only test aircraft against each other: they did not see that aircraft pushed back from B3 went through the fence of the building site.
@@ -91,6 +96,31 @@ through jet bridges and vehicles, the scenery aircraft at C1 whose tail touches 
   beside a pushed aircraft, exactly where its wing passes a minute later.
 - `taxi.json` comes from `tools/ops/build_taxi.py`, `taxi_routes.json` from `tools/ops/save_routes.gd`.
 
+- In `taxi.json` the numbers of ways inside `stands` count from 1, because a negative number means that the way is driven backwards.
+- Vehicles that wait for aircraft (`give_way.gd`) must not forget what made them back up. When they did, they came forward again as soon as it was out of
+  sight, and dithered until the aircraft was there.
+
+## Stands and jet bridges
+
+- `gates.tsv` holds the doors in the wall, as the airport's map shows them. **They are not where planes stand.** Until version 4 every plane stood 9.7 m in front of
+  its door at a right angle, and that was wrong at all gates. Real planes stand 10 to 35 m out, up to 48 m to the side of their door, at other headings.
+- `data/airport/measured_stands.tsv` holds the measured stands: nose, heading, aircraft door and the joint of the bridge at the wall. `tools/ground/place_stands.py`
+  makes `assets/buildings/stands.tsv` from it. Where each number comes from stands in `docs/bna-measurements.md`.
+- `stands.tsv` keeps an old convention: its point lies 9.7 m ahead of the nose. The nose wheel is 13.9 m behind that point.
+- One geometry of the bridge for everybody: `tools/ground/bridge_way.py` for the tools, `world/buildings/bridge_way.gd` for the game. The way starts at the place
+  where the bridge waits, turns, and comes to the door straight over the last 1.5 m. Seconds of each step in `data/bridge_steps.tsv`.
+- The place of the aircraft's door comes from the model: `tools/hangar/measure_doors.gd -- b738` writes `data/aircraft_doors/b738.tsv`. Run it again for a new model.
+  The door is cut out of the painted skin by the shader, so a new model needs a node `body` with the painted material and the door's outline in `_openings`.
+- `AircraftType.stand` puts an aircraft on its three legs on uneven ground. Everybody who parks an aircraft uses it.
+- To look at one gate alone: `tools/look/studio.tscn what=gate gate=C14 at=SECONDS` (0 waits, 62 docked with the door open).
+- The vehicle road behind the tails (`ramp` in `data/airport/ramp_roads.tsv`) follows the tails and has no paint. A bag train needs it at least 42 m behind the
+  nose beside the right wing. The round `ring` must stay under 4,000 m, or it takes 900 s instead of 720 and finds no free start.
+- Tests: `test_bridges.gd` (bridge against bridge, hood on the skin, wheels, lamps, bell), `test_stands.gd` (every plane, parked ones too, against buildings, bridges,
+  neighbours and rounds, standing and on its way out; airlines against `data/airport/concourses.tsv`), `test_gates.gd` (compares what is drawn with the
+  timetable). `tests/ground_shapes.gd` gives the outlines. Version 4 went out with crossing bridges, a tug frozen in front of its plane and a plane in a
+  wall, because nothing compared those.
+- `GateView` draws a gate anew only when something moves there. `Spot.is_on_way` says so. A vehicle that pauses between two legs is still on its way.
+
 ## Airlines and gates
 
 From the [airport's page](https://flynashville.com/flights/airline-information), read in December 2026:
@@ -100,6 +130,7 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 - T: American, United, Alaska, Air Canada, British Airways, Frontier, Icelandair, Volaris, WestJet, Aer Lingus.
 - A is closed for rebuilding, due to reopen in 2028. Southwest flies about 54% of departures.
 - Peter checked: Southwest uses the regular C gates and also C8 and C9 at the satellite.
+- `data/airport/concourses.tsv` holds this list for the test. Which gate inside a concourse belongs to whom is a guess.
 
 ## What a picture costs
 
@@ -133,4 +164,5 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 
 ## Order of the tools after a change at the gates (Claude)
 
-`place_vehicles.py`, `plan_traffic.py`, `place_stations.py`, `place_people.py`, `place_riders.py`, `build_wear.py`, then the markings.
+`plan_traffic.py`, `place_vehicles.py`, `place_stations.py`, `place_people.py`, `place_riders.py`, `build_wear.py`, then the markings. The stations and riders only when
+the bus stops change. `tools/workshop/shade.py` needs the `.glb` files of all models, not only of the changed one.

@@ -1,0 +1,6 @@
+# The door of the parked aircraft that a jet bridge comes to. Everything counts from the ground below the middle of the nose wheel: how
+# far back the doorway's middle lies and how high its sill, how far back the middle of the bridge's hood touches the skin, how far from the
+# aircraft's middle line that is, and how far the skin there turns in towards the nose. Then how the model of the aircraft stands: its pitch, and
+# its zero point's height and way back. Made by tools/hangar/measure_doors.gd; do not edit.
+door	back [m]	sill [m]	hood_back [m]	hood_aside [m]	turn [deg]	pitch [deg]	zero_up [m]	zero_back [m]
+entry_front	0.831	2.635	0.451	1.631	5.450	-0.730	2.711	15.471

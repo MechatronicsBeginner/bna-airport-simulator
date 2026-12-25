@@ -154,7 +154,9 @@ func show_now(passed: float, delta: float) -> void:
 	else:
 		_time_bar.show_clock(clock.paused, clock.speed)
 	puffs.show_time(moment, _flight(clock.after).weather)
-	sounds.play_moment(tape, everybody, moment, passed, replay.speed if replay.active else float(clock.speed), rig.position, RIDING.get(rig.view, 0.0))
+	var speed: float = replay.speed if replay.active else float(clock.speed)
+	sounds.play_moment(tape, everybody, moment, passed, speed, rig.position, RIDING.get(rig.view, 0.0))
+	sounds.ring(airport.ringing(), passed, speed)
 	_show_panels(after, moment, delta)
 
 
@@ -169,7 +171,7 @@ func _show_panels(after: Snapshot, moment: float, delta: float) -> void:
 	if _card.visible:
 		_card.show_notes(_notes[number])
 	if visit == null or state == null:
-		_strip.show_scenery(_waits_for_landing)
+		_strip.show_scenery(_waits_for_landing, aircraft.gate_of(controls.followed()))
 	else:
 		var wheels: float = state.height - flights.ground.height_at(state.east, state.north) - flights.types[state.type_id].leg_hang(false)
 		_strip.show_flight(visit, state, wheels, _to_go(state), moment, delta)

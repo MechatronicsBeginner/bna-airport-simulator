@@ -1,6 +1,6 @@
 class_name FlightSounds
 extends Node3D
-## What a microphone at the camera hears: engines, air, tyres and wind.
+## What a microphone at the camera hears: engines, air, tyres and wind, and the bells of jet bridges that drive.
 ##
 ## Sound needs time to arrive. So the aircraft is not heard as it is now, but as it was when the sound left it: from
 ## the place it had then and with the engines it had then. Pitch rises and falls with the speed towards the microphone.
@@ -46,6 +46,10 @@ const CUT: float = 400.0
 ## So many aircraft at most are heard at once, the nearest ones, and those on the ground only up to this far, in metres.
 const MOST_VOICES: int = 7
 const GROUND_REACH: float = 2500.0
+## So many bells at most, the nearest ones. They start at different places of their loop, seconds, so that two never beat as one.
+const MOST_BELLS: int = 3
+const BELL: String = "bell"
+const BELL_APART: float = 0.77
 ## Fan speed below which an engine does not run.
 const RUNNING: float = 0.05
 
@@ -76,6 +80,7 @@ var _last_contact: Dictionary[int, PackedFloat64Array] = {}
 var _breeze: AudioStreamPlayer = AudioStreamPlayer.new()
 var _slipstream: AudioStreamPlayer = AudioStreamPlayer.new()
 var _thumps: Array[AudioStreamPlayer3D] = []
+var _bells: Array[AudioStreamPlayer3D] = []
 var _ear: Vector3 = Vector3.INF
 var _ear_speed: Vector3 = Vector3.ZERO
 
@@ -98,6 +103,8 @@ func _init() -> void:
 		add_child(player)
 	for _i: int in 3:
 		_thumps.append(_player("thump"))
+	for _i: int in MOST_BELLS:
+		_bells.append(_player(BELL))
 
 
 ## Notes the touchdowns of one tick of the simulation.
@@ -145,6 +152,22 @@ func play_moment(tape: FlightRecorder, everybody: Array[AircraftState], moment: 
 	for state: AircraftState in heard:
 		_play_aircraft(_voices[state.number], state, tape, moment, passed, slowness, speed)
 	_play_wind(picture.weather, riding, slowness)
+
+
+## Rings the nearest of the bells at these places. To be called right after play_moment, which knows where the ear is.
+func ring(places: PackedVector3Array, passed: float, speed: float) -> void:
+	var near: Array[Vector3] = Array(Array(places), TYPE_VECTOR3, &"", null)
+	near.sort_custom(func(one: Vector3, other: Vector3) -> bool: return one.distance_squared_to(_ear) < other.distance_squared_to(_ear))
+	for index: int in MOST_BELLS:
+		var bell: AudioStreamPlayer3D = _bells[index]
+		if passed <= 0.0 or index >= near.size():
+			bell.volume_db = -80.0
+			continue
+		if not bell.playing:
+			bell.play(index * BELL_APART)
+		bell.position = near[index]
+		bell.pitch_scale = sqrt(minf(speed, 1.0))
+		_set_level(bell, _at_the_ear(BELL, maxf(near[index].distance_to(_ear), 1.0), 0.0))
 
 
 ## The aircraft that make noise near the ear, nearest first. Those that fly come before those on the ground.

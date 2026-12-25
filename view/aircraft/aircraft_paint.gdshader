@@ -19,10 +19,14 @@ uniform vec3 pit = vec3(0.0);
 uniform vec3 slot = vec3(0.0);
 uniform vec2 slot_wide = vec2(0.0);
 uniform vec2 whole_above = vec2(0.0);
-// Doors on the right side that stand open: front, lower, rear and upper edge in metres in the model's own axes, and the radius of the corners.
+// Doors that stand open: front, lower, rear and upper edge in metres in the model's own axes, the radius of the corners, and the side: 1 for right,
+// -1 for left.
 uniform vec4 opening[4];
 uniform float opening_corner[4];
+uniform float opening_side[4];
 uniform int openings = 0;
+// 1 for the outside of an open door itself: the same skin, but only what is missing in the body.
+instance uniform float leaf = 0.0;
 // The share of the light from below that gets under the aircraft. Standing on the ground it shades that light itself.
 uniform float below : hint_range(0.0, 1.0) = 1.0;
 
@@ -41,7 +45,7 @@ bool in_opening(vec3 place) {
 	for (int i = 0; i < openings; i++) {
 		vec2 inside = (opening[i].zw - opening[i].xy) * 0.5 - opening_corner[i];
 		vec2 aside = max(abs(place.zy - (opening[i].xy + opening[i].zw) * 0.5) - inside, 0.0);
-		if (place.x > 0.0 && dot(aside, aside) < opening_corner[i] * opening_corner[i]) {
+		if (place.x * opening_side[i] > 0.0 && dot(aside, aside) < opening_corner[i] * opening_corner[i]) {
 			return true;
 		}
 	}
@@ -54,7 +58,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (in_well(own) || in_opening(own)) {
+	if (leaf > 0.5 ? !in_opening(own) : in_well(own) || in_opening(own)) {
 		discard;
 	}
 	vec4 paint = texture(color_map, UV);
