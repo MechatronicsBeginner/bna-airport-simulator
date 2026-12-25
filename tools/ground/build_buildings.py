@@ -518,8 +518,11 @@ def aircraft_plan(at, fwd):
 
 
 NOSE_GAP = 9.7
-# the finished bridge (tools/workshop/models/jet_bridge.py) has three tunnels: how far its cab can stand from the round joint
-SHORTEST, LONGEST = 12.3, 20.4
+# the finished bridges (tools/workshop/models/jet_bridge.py) have three tunnels each: how far the cab can stand from the round joint, and the
+# length of one tunnel. The long ones belong to the satellite, whose aircraft stand far from their doors
+SHORTEST, LONGEST, TUNNEL = 12.3, 20.4, 7.6
+LONG_SHORTEST, LONG_LONGEST, LONG_TUNNEL = 17.7, 36.6, 13.0
+DRAWN = 0.70  # a long bridge waits drawn in to this share of its way to the aircraft
 DECK = 4.4  # a concourse's upper floor above its lower one
 # the body narrows towards the nose, so a docked cab turns with the skin, or its hood would stand off on that side. Then where the middle of
 # the hood stands in the cab: ahead of the point the cab turns on, and to its right (tools/workshop/models/jet_bridge.py)
@@ -551,6 +554,7 @@ def round_joints(shape, at, left, normal):
 # for its driven wheels reach as far as the first one
 SWINGS = (0.42, 0.36, 0.50, 0.30, 0.60, 0.72)
 ROLLS_IN = np.arange(0.0, 30.0, 1.5)  # metres before its stand where an aircraft already rolls straight ahead
+LONG_SWINGS = (0.20, 0.26, 0.14, 0.32, 0.08, 0.40)  # a long one draws in as well, so it needs less
 # how far the bridge of a gate without flights turns away from the straight line out of the wall, degrees, the best first
 DRAWN_IN = (18, 0, 36, -18, 55, -40, 75, -60, 90, -80, -95)
 
@@ -573,10 +577,16 @@ def jet_bridges(concourses, ground_y_of, buildings):
     drawn-back one at the others."""
     rows = lambda name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/{name}")  # noqa: E731
                          if not line.startswith("#") and line.strip()][1:]
+    known = {r[0]: [np.array([float(v) for v in r[a:a + 2]]) for a in (1, 4, 6)] + [np.radians(float(r[3]))] for r in rows("airport/measured_stands.tsv")}
     fixed = {r[0] for r in rows("airport/parked.tsv")}
     flying = {gate for r in rows("ops/airlines.tsv") for gate in r[-1].split()}
     stands = []
     for r in rows("airport/gates.tsv"):
+        if r[0] in known:
+            nose, _, _, turn = known[r[0]]
+            normal = -np.array([np.sin(turn), np.cos(turn)])
+            stands.append((r[0], nose - normal * NOSE_GAP, normal))
+            continue
         spot = np.array([float(r[2]), float(r[3])])
         shape = min(concourses, key=lambda c: c.exterior.distance(Point(spot)))
         line = shape.exterior
@@ -598,41 +608,45 @@ def jet_bridges(concourses, ground_y_of, buildings):
         shape = min(concourses, key=lambda c: c.exterior.distance(Point(at)))
         floor, fwd = ground_y_of(shape), -normal
         left = np.array([-fwd[1], fwd[0]])
-        docked = name in planes
+        docked, far_away = name in planes, name in known
+        shortest, longest = (LONG_SHORTEST, LONG_LONGEST) if far_away else (SHORTEST, LONGEST)
         door = at - fwd * (NOSE_GAP + 5.0) + left * 1.9
         # the hood stays at the door while the cab behind it swings towards the nose
         look = -left * np.cos(TAPER) - fwd * np.sin(TAPER)
         hood = door + left * 3.3 - left * HOOD_AHEAD - fwd * HOOD_RIGHT
 
-        def places(hub, turn):
-            """The middle of the cab at the aircraft or None, and where it waits."""
+        def places(hub, turn, share=1.0):
+            """The middle of the cab at the aircraft or None, and where it waits, or where it is at this share of the way there."""
             hand = 1.0 if (hub - at) @ left > 0 else -1.0
-            if not docked:
+            if not docked and not far_away:
                 # drawn in, and swung a little towards the stand
                 a = np.radians(turn)
                 return None, hub + (normal * np.cos(a) - left * hand * np.sin(a)) * SHORTEST
             end = hood - look * HOOD_AHEAD - np.array([look[1], -look[0]]) * HOOD_RIGHT
             way, side = (end - hub) @ normal, (end - hub) @ left
-            c, s = np.cos(turn), np.sin(turn)
-            return end, hub + normal * (way * c - side * s) + left * (way * s + side * c)
+            c, s = np.cos(turn * share), np.sin(turn * share)
+            length = float(np.linalg.norm(end - hub))
+            drawn = 1.0 - share * (1.0 - max(DRAWN, (LONG_SHORTEST + 0.3) / length)) if far_away else 1.0
+            return end if docked else None, hub + (normal * (way * c - side * s) + left * (way * s + side * c)) * drawn
 
         def ground_under(hub, end):
             run = LineString([hub + unit(end - hub) * 2.6, end]).buffer(1.9, cap_style="flat")
             return run, unary_union([run, Point(hub).buffer(2.4), Point(end).buffer(2.0)])
 
         choice = None
-        turns = DRAWN_IN if not docked else (0,) if name in fixed else SWINGS
+        turns = LONG_SWINGS if far_away else DRAWN_IN if not docked else (0,) if name in fixed else SWINGS
+        spots = [(known[name][2], known[name][1])] if far_away else list(round_joints(shape, at, left, normal))
         # a bridge that nobody uses leaves the vehicles beside it their room, and one at a flight's gate the tug, where that is possible
-        for (hub, anchor), turn, polite in [(place, d, p) for p in ((True, False) if name not in fixed else (False,)) for place in round_joints(shape, at, left, normal)
+        for (hub, anchor), turn, polite in [(place, d, p) for p in ((True, False) if name not in fixed else (False,)) for place in spots
                                             for d in turns]:
             if docked and (hub - at) @ left <= 0:
                 continue
             end, rest = places(hub, turn)
             far = float(np.linalg.norm((rest if end is None else end) - hub))
-            if not SHORTEST - 0.01 <= far <= LONGEST or np.linalg.norm(anchor - hub) > 22.0 or shape.contains(Point(hub)):
+            if not shortest - 0.01 <= far <= longest or np.linalg.norm(anchor - hub) > 22.0 or shape.contains(Point(hub)):
                 continue
             # everything that it covers on the way from one place to the other
-            steps = [rest] if end is None else [places(hub, turn * share)[1] for share in np.linspace(0.0, 1.0, 5)]
+            steps = [rest] if end is None else [places(hub, turn, share)[1] for share in np.linspace(0.0, 1.0, 5)]
             path = unary_union([ground_under(hub, step)[1] for step in steps])
             if path.intersects(walls) or any(path.intersects(o) for o in taken) or any(path.intersects(o) for n, o in planes.items() if n != name):
                 continue
@@ -660,16 +674,18 @@ def jet_bridges(concourses, ground_y_of, buildings):
                 sill = SILL
             apron = float(ground(spot)[0])
             spots += [*spot, apron + sill, apron, np.degrees(np.arctan2(*way)) % 360]
-        table.append([name, *anchor, deck, *hub, deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0), low, *spots[:5], int(docked), *spots[5:]])
+        table.append([name, *anchor, deck, *hub, deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0), low, *spots[:5], int(docked), *spots[5:],
+                      LONG_TUNNEL if far_away else TUNNEL])
         built += 1
     if missed:
         say("no room for a bridge at gates", " ".join(missed))
     with open(f"{REPO}/assets/buildings/bridges.tsv", "w") as file:
         file.write("# The jet bridges: where each leaves the wall, its round joint, the middle its cab turns on and the way the cab looks. The cab's first "
-                   "place is at\n# the aircraft where docked is 1, the last one is where it waits. Made by build_buildings.py; do not edit.\n")
+                   "place is at\n# the aircraft where docked is 1, the last one is where it waits. `tunnel` is the length of one of its three tunnels. "
+                   "Made by build_buildings.py; do not edit.\n")
         file.write("gate\twall_east [m]\twall_north [m]\twall_floor [m]\thub_east [m]\thub_north [m]\thub_floor [m]\thub_ground [m]\t"
                    "cab_east [m]\tcab_north [m]\tcab_floor [m]\tcab_ground [m]\tcab_heading [deg]\tdocked\t"
-                   "rest_east [m]\trest_north [m]\trest_floor [m]\trest_ground [m]\trest_heading [deg]\n")
+                   "rest_east [m]\trest_north [m]\trest_floor [m]\trest_ground [m]\trest_heading [deg]\ttunnel [m]\n")
         for r in sorted(table):
             file.write("\t".join([r[0]] + [str(x) if isinstance(x, int) else f"{x:.3f}" for x in r[1:]]) + "\n")
     with open(f"{REPO}/assets/buildings/stands.tsv", "w") as file:

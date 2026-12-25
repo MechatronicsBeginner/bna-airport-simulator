@@ -4,7 +4,7 @@ extends Node3D
 ## One at a gate with flights drives to the aircraft's door and back, as the work at its gate says.
 
 const TABLE: String = "res://assets/buildings/bridges.tsv"
-## Sizes of the parts in metres, as the workshop made them.
+## Sizes of the parts in metres, as the workshop made them. A bridge whose tunnels are longer than this one is of the long white kind.
 const TUNNEL: float = 7.6
 const ROTUNDA: float = 1.9
 const WALK: float = 2.0
@@ -26,6 +26,11 @@ const STAIR_WHEEL: float = 0.13
 const PLATE: Vector3 = Vector3(1.735, 0.53, -1.55)
 const LETTER: float = 0.44
 const INK: Color = Color(0.02, 0.05, 0.14)
+## A long bridge has a black box over its cab instead: its foot, the middle of its letters above that, and how far they stand off its middle.
+const BOARD: Vector3 = Vector3(0.0, 2.90, -0.55)
+const BOARD_LETTERS: Vector3 = Vector3(0.0, 0.82, 0.121)
+const BOARD_LETTER: float = 0.56
+const WHITE_INK: Color = Color(0.93, 0.94, 0.95)
 ## The rubber that the driven wheels leave, and the ground its picture covers.
 const SCUFFS: String = "res://assets/ground/bridge_wear.png"
 const SCUFFED: Vector3 = Vector3(14.0, 2.0, 10.0)
@@ -59,6 +64,8 @@ class Bridge:
 	var share: float = -1.0
 	var cabs: PackedVector3Array = []
 	var headings: PackedFloat64Array = []
+	## Length of one tunnel.
+	var tunnel: float
 	var grounds: PackedFloat64Array = []
 	## The ground below the round joint, and where the walkway meets the wall.
 	var ground: float
@@ -78,6 +85,7 @@ class Bridge:
 var _models: KitModels
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _ink: StandardMaterial3D = StandardMaterial3D.new()
+var _white_ink: StandardMaterial3D = StandardMaterial3D.new()
 ## Those that can move, by gate.
 var _bridges: Dictionary[String, Bridge] = {}
 
@@ -87,6 +95,8 @@ func _init(models: KitModels = null) -> void:
 	_models = models if models != null else KitModels.new()
 	_ink.albedo_color = INK
 	_ink.roughness = 0.6
+	_white_ink.albedo_color = WHITE_INK
+	_white_ink.roughness = 0.5
 	var columns: Array[Tables.Column] = [Tables.text("gate")]
 	for part: String in ["wall_east", "wall_north", "wall_floor", "hub_east", "hub_north", "hub_floor", "hub_ground", "cab_east", "cab_north",
 			"cab_floor", "cab_ground", "rest_east", "rest_north", "rest_floor", "rest_ground"]:
@@ -94,6 +104,7 @@ func _init(models: KitModels = null) -> void:
 	for part: String in ["cab_heading", "rest_heading"]:
 		columns.append(Tables.number(part, "deg", 0.0, 360.0))
 	columns.append(Tables.number("docked", "", 0.0, 1.0))
+	columns.append(Tables.number("tunnel", "m", 1.0, 30.0))
 	var errors: PackedStringArray = PackedStringArray()
 	for row: Dictionary in Tables.load_table(TABLE, columns, errors):
 		_add(row)
@@ -134,6 +145,9 @@ func _add(row: Dictionary) -> void:
 	var bridge: Bridge = Bridge.new()
 	bridge.wall = _place(row, "wall", "floor") - hub
 	bridge.ground = float(row["hub_ground"]) - hub.y
+	bridge.tunnel = float(row["tunnel"])
+	var long: bool = bridge.tunnel > TUNNEL + 0.01
+	var walkway: String = "bridge_gallery" if long else "bridge_walk"
 	for spot: String in ["rest", "cab"]:
 		bridge.cabs.append(_place(row, spot, "floor") - hub)
 		bridge.headings.append(deg_to_rad(float(row[spot + "_heading"])))
@@ -141,20 +155,28 @@ func _add(row: Dictionary) -> void:
 	var look: Color = Color(0.86, 0.86, 0.84, _random.randf_range(0.35, 0.75))
 	bridge.foot = _part(gate, "bridge_foot", look, false, true)
 	bridge.rotunda = _part(gate, "bridge_rotunda", look, true)
-	_walkway(gate, bridge.wall, look)
+	_walkway(gate, walkway, bridge.wall, look)
 	for share: float in [0.25, 0.75]:
 		var shade: Part = Part.new()
 		shade.drawing = Node3D.new()
-		_add_shade(gate, shade, "bridge_walk")
+		_add_shade(gate, shade, walkway)
 		shade.put(Transform3D(along(bridge.wall), bridge.wall * share), bridge.ground)
 		shade.drawing.free()
 	for index: int in 3:
-		bridge.tunnels.append(_part(gate, "bridge_tunnel_" + "abc"[index], look, true))
+		bridge.tunnels.append(_part(gate, ("bridge_long_" if long else "bridge_tunnel_") + "abc"[index], look, true))
 	bridge.lift = _part(gate, "bridge_lift", look)
 	bridge.carriage = _part(gate, "bridge_carriage", look, false, true)
 	bridge.cab = _part(gate, "bridge_cab", look, true)
+	if long:
+		var board: GeometryInstance3D = _models.copy("bridge_board", Transform3D(Basis.IDENTITY, BOARD), look, false)
+		board.visibility_range_end = REACH
+		bridge.cab.drawing.add_child(board)
 	for side: float in [-1.0, 1.0]:
-		_sign(bridge.cab.drawing, str(row["gate"]), Transform3D(Basis(Vector3.UP, side * PI / 2.0), PLATE * Vector3(side, 1.0, 1.0)))
+		if long:
+			var facing: Basis = Basis(Vector3.UP, 0.0 if side > 0.0 else PI)
+			_sign(bridge.cab.drawing, str(row["gate"]), Transform3D(facing, BOARD + facing * BOARD_LETTERS), BOARD_LETTER, _white_ink)
+		else:
+			_sign(bridge.cab.drawing, str(row["gate"]), Transform3D(Basis(Vector3.UP, side * PI / 2.0), PLATE * Vector3(side, 1.0, 1.0)), LETTER, _ink)
 	bridge.landing = _part(gate, "bridge_landing", look)
 	bridge.stairs = _part(gate, "bridge_stairs", look)
 	bridge.curtains = _many(gate, "bridge_curtain", roundi(360.0 / CURTAIN_TURN), look)
@@ -189,7 +211,7 @@ func _arrange(bridge: Bridge, share: float) -> void:
 	var start: Vector3 = flat * ROTUNDA
 	var stop: Vector3 = cab - flat * CAB
 	var way: Vector3 = (stop - start).normalized()
-	var slack: float = start.distance_to(stop) - TUNNEL
+	var slack: float = start.distance_to(stop) - bridge.tunnel
 	var slope: Basis = along(way)
 	for index: int in 3:
 		bridge.tunnels[index].put(Transform3D(slope, start + way * slack * index / 2.0), lerpf(bridge.ground, ground, (index + 0.5) / 3.0))
@@ -207,7 +229,7 @@ func _arrange(bridge: Bridge, share: float) -> void:
 
 
 ## The fixed walkway from the wall to the round joint, in pieces drawn a little longer or shorter so that they fit.
-func _walkway(gate: Node3D, wall: Vector3, look: Color) -> void:
+func _walkway(gate: Node3D, model: String, wall: Vector3, look: Color) -> void:
 	var out: Vector3 = Vector3(wall.x, 0.0, wall.z).normalized()
 	var from: Vector3 = out * ROTUNDA
 	var length: float = from.distance_to(wall)
@@ -217,7 +239,7 @@ func _walkway(gate: Node3D, wall: Vector3, look: Color) -> void:
 	var places: Array[Transform3D] = []
 	for index: int in count:
 		places.append(Transform3D(turn, from.lerp(wall, float(index) / count)))
-	var drawing: GeometryInstance3D = _models.cluster("bridge_walk", places, look)
+	var drawing: GeometryInstance3D = _models.cluster(model, places, look)
 	drawing.visibility_range_end = REACH
 	gate.add_child(drawing)
 
@@ -252,15 +274,15 @@ func _lean_stairs(bridge: Bridge, at: Vector3, slope: Basis, level: Basis, groun
 	bridge.stairs.put(Transform3D(level * Basis(Vector3.RIGHT, lean), top), ground)
 
 
-## The gate's name in flat letters, looking along the place's z.
-func _sign(cab: Node3D, text: String, place: Transform3D) -> void:
+## The gate's name in flat letters of this height, looking along the place's z.
+func _sign(cab: Node3D, text: String, place: Transform3D, high: float, ink: StandardMaterial3D) -> void:
 	var letters: TextMesh = TextMesh.new()
 	letters.text = text
 	letters.font_size = 96
-	letters.pixel_size = LETTER / 70.0
+	letters.pixel_size = high / 70.0
 	letters.depth = 0.004
 	letters.curve_step = 2.0
-	letters.material = _ink
+	letters.material = ink
 	var drawing: MeshInstance3D = MeshInstance3D.new()
 	drawing.mesh = letters
 	drawing.transform = place

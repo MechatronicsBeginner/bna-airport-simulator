@@ -10,6 +10,10 @@ bridge_carriage  the driven wheels, on the ground
 bridge_cab       the turning cab, at floor height above its pivot, looking along y at the aircraft
 bridge_landing   the platform with the service door: at floor height on the outer face of the tunnel's right wall, x points away from it
 bridge_stairs    the flight, hung from the landing's back edge by its upper end, lying flat along -y; its wheels roll on the ground
+The bridges at the satellite are longer and white, with smooth walls and thick loops of cable on their right side:
+bridge_long_a, _b, _c   their tunnels
+bridge_gallery   two metres of the closed walkway to the stands beyond the ends of the building
+bridge_board     the black box over the cab that carries the gate's name on both sides, from the cab's roof up
 """
 from fittings import *  # noqa: F403
 from bench import LineString, Model, Raw, np
@@ -20,14 +24,17 @@ DARK = (0.10, 0.105, 0.11)
 UNDER = (0.30, 0.31, 0.32)
 SAFETY = (0.95, 0.60, 0.03)
 
-LENGTH = 7.6  # one tunnel
+WHITE = (0.90, 0.90, 0.88)
+
+LENGTH, LONG = 7.6, 13.0  # one tunnel, and one of the long bridges
 WIDE = (1.86, 2.16, 2.46)
 HIGH = (2.52, 2.76, 3.00)
 SEAT = (0.0, -0.10, -0.20)  # how far the floor frame of each tunnel lies below the walking height
 
 
 def build():
-    return [foot(), rotunda(), curtain(), jamb(), walk(), tunnel(0), tunnel(1), tunnel(2), lift(), carriage(), cab(), landing(), stairs()]
+    return [foot(), rotunda(), curtain(), jamb(), walk(), tunnel(0), tunnel(1), tunnel(2), lift(), carriage(), cab(), landing(), stairs(),
+            tunnel(0, True), tunnel(1, True), tunnel(2, True), walk(True), board()]
 
 
 def ribbed(length, high, pitch=0.20, deep=0.034, thick=0.004, crown=0.42):
@@ -145,14 +152,19 @@ def jamb():
     return m
 
 
-def walk():
+def walk(smooth=False):
     """Two metres of the fixed walkway between building and rotunda."""
-    m = Model("bridge_walk", 1024)
+    m = Model("bridge_gallery" if smooth else "bridge_walk", 1024)
     m.stands = False
     long, w, h = 2.0, 2.30, 2.80
     for s in (-1, 1):
-        wall = ribbed(long, h - 0.22)
-        m.add(wall, "paint", SKIN, at(s * (w / 2 - 0.045), 0, 0.10) @ (bench.MIRROR if s < 0 else at()))
+        if smooth:
+            # sheets that meet in a narrow gap at the end of every piece
+            m.box("paint", WHITE, s * (w / 2 - 0.045), s * (w / 2 + 0.005), 0.006, long - 0.006, 0.10, h - 0.12, 0.004)
+            m.box("coat", DARK, s * (w / 2 - 0.06), s * (w / 2 - 0.01), 0, long, 0.10, h - 0.12, 0.0, density=0.3)
+        else:
+            wall = ribbed(long, h - 0.22)
+            m.add(wall, "paint", SKIN, at(s * (w / 2 - 0.045), 0, 0.10) @ (bench.MIRROR if s < 0 else at()))
         m.box("coat", FRAME, s * (w / 2 - 0.10), s * (w / 2 + 0.03), 0, long, -0.24, 0.12, 0.006)
         m.box("coat", FRAME, s * (w / 2 - 0.10), s * (w / 2 + 0.03), 0, long, h - 0.14, h, 0.006)
     m.box("coat", UNDER, -w / 2 + 0.1, w / 2 - 0.1, 0, long, -0.05, -0.02, 0.0)
@@ -166,21 +178,25 @@ def walk():
     return m
 
 
-def tunnel(k):
-    m = Model("bridge_tunnel_" + "abc"[k], 2048)
+def tunnel(k, far=False):
+    m = Model(("bridge_long_" if far else "bridge_tunnel_") + "abc"[k], 2048)
     m.stands = False
-    w, h, base, long = WIDE[k], HIGH[k], SEAT[k], LENGTH
+    w, h, base, long = WIDE[k], HIGH[k], SEAT[k], LONG if far else LENGTH
+    skin = WHITE if far else SKIN
     half = w / 2
     with m.frame(at(0, 0, base)):
         for s in (-1, 1):
             mirror_ = bench.MIRROR if s < 0 else at()
-            m.add(ribbed(long - 0.24, h - 0.30), "paint", SKIN, at(s * (half - 0.05), 0.12, 0.10) @ mirror_)
+            if far:
+                m.box("paint", skin, s * (half - 0.05), s * (half - 0.012), 0.12, long - 0.12, 0.10, h - 0.20, 0.0)
+            else:
+                m.add(ribbed(long - 0.24, h - 0.30), "paint", skin, at(s * (half - 0.05), 0.12, 0.10) @ mirror_)
             # chords: a deep one below that carries the bridge, a light one above
             m.box("coat", FRAME, s * (half - 0.14), s * (half + 0.02), 0, long, -0.24, 0.12, 0.008)
-            m.box("paint", SKIN, s * (half - 0.10), s * (half + 0.02), 0, long, h - 0.22, h - 0.04, 0.008)
+            m.box("paint", skin, s * (half - 0.10), s * (half + 0.02), 0, long, h - 0.22, h - 0.04, 0.008)
             # seam covers where two sheets meet
-            for y in (long * 0.34, long * 0.67):
-                m.box("paint", SKIN, s * (half - 0.018), s * (half + 0.0), y - 0.05, y + 0.05, 0.12, h - 0.22, 0.004)
+            for y in [long * share for share in ((0.25, 0.5, 0.75) if far else (0.34, 0.67))]:
+                m.box("paint", skin, s * (half - 0.018), s * (half + 0.0), y - 0.05, y + 0.05, 0.12, h - 0.22, 0.004)
                 for z in (0.3, 0.9, 1.5, 2.1):
                     for d in (-0.03, 0.03):
                         bolt(m, (s * half, y + d, z), (s, 0, 0), 0.008)
@@ -191,9 +207,9 @@ def tunnel(k):
             y = long * (i + 0.5) / count
             m.box("coat", FRAME, -half + 0.13, half - 0.13, y - 0.035, y + 0.035, -0.21, -0.06, 0.003, segments=1)
         # roof with raised seams and an edge that drips
-        m.box("paint", SKIN, -half - 0.05, half + 0.05, 0, long, h - 0.04, h + 0.012, 0.006)
+        m.box("paint", skin, -half - 0.05, half + 0.05, 0, long, h - 0.04, h + 0.012, 0.006)
         for i in range(1, round(long / 0.95)):
-            m.box("paint", SKIN, -half - 0.05, half + 0.05, i * 0.95 - 0.018, i * 0.95 + 0.018, h + 0.010, h + 0.045, 0.006, segments=1)
+            m.box("paint", skin, -half - 0.05, half + 0.05, i * 0.95 - 0.018, i * 0.95 + 0.018, h + 0.010, h + 0.045, 0.006, segments=1)
         # the frames at both ends
         for y in (0.0, long - 0.13):
             shape = rectangle(-half - 0.045, -0.27, half + 0.045, h + 0.05).difference(rectangle(-half + 0.13, 0.0, half - 0.13, h - 0.20))
@@ -218,7 +234,9 @@ def tunnel(k):
             m.box("zinc", ZINC, x - 0.004, x + 0.004, 0.02, long - 0.02, -0.262, -0.20, 0.0)
         for i in range(4):
             m.pipe("rubber", BLACK, [(-half + 0.28 + 0.06 * i, 0.02, -0.232), (-half + 0.28 + 0.06 * i, long - 0.02, -0.232)], 0.016, 6)
-        if k:
+        if k and far:
+            festoon(m, long, half, h)
+        elif k:
             m.box("coat", FRAME, -half - 0.115, -half - 0.03, 0.30, long - 0.30, -0.13, -0.05, 0.004)
             loops = 7
             for i in range(loops):
@@ -237,6 +255,20 @@ def tunnel(k):
         if k == 2:
             unit_under(m, long, half)
     return m
+
+
+def festoon(m, long, half, high):
+    """Thick black cables that hang in deep loops from a rail under the roof's edge, so that the tunnels can slide."""
+    rail, loops = high - 0.42, 5
+    m.box("zinc", ZINC, half + 0.03, half + 0.10, 0.30, long - 0.30, rail, rail + 0.07, 0.004)
+    for i in range(loops):
+        a, b = 0.45 + (long - 0.9) * i / loops, 0.45 + (long - 0.9) * (i + 1) / loops
+        low = rail - 1.45 - 0.09 * ((i * 7) % 3)
+        for j in range(2):
+            x = half + 0.055 + 0.05 * j
+            pts = [(x, a + (b - a) * q / 14, rail - 0.04 + (low - 0.05 * j - rail + 0.04) * (1 - abs(2 * q / 14 - 1) ** 2.4)) for q in range(15)]
+            m.pipe("rubber", BLACK, pts, 0.026, 8, density=0.4)
+        m.add(block(0.12, 0.09, 0.10, 0.008, 1), "zinc", ZINC, at(half + 0.08, a, rail - 0.03), density=0.5)
 
 
 def unit_under(m, long, half):
@@ -583,4 +615,17 @@ def stairs():
     places = [at(0, -STAIRS * (k + 0.8) / (count + 0.6), -0.02, (NOMINAL, 0, 0)) for k in range(count)]
     m.add(step, "tread", (0.55, 0.55, 0.55), copies=places)
     m.add(block(wide - 0.03, 0.030, 0.004, 0.0), "coat", SAFETY, copies=[p @ at(0, -0.128, 0.0165) for p in places], density=0.6)
+    return m
+
+
+def board():
+    """The lit box with the gate's name, on a post above the cab. The view writes the name on both long sides."""
+    m = Model("bridge_board", 512)
+    m.stands = False
+    for x in (-0.28, 0.28):
+        m.pipe("paint", WHITE, [(x, 0, 0), (x, 0, 0.42)], 0.045, 10)
+    m.box("plastic", BLACK, -0.74, 0.74, -0.11, 0.11, 0.40, 1.24, 0.012)
+    for s in (-1, 1):
+        m.box("coat", (0.05, 0.05, 0.055), -0.70, 0.70, s * 0.105, s * 0.118, 0.44, 1.20, 0.004)
+    m.pipe("rubber", BLACK, [(0.40, 0, 0.42), (0.40, 0, 0.20, 0.08), (0.62, 0, 0.06)], 0.015, 6)
     return m

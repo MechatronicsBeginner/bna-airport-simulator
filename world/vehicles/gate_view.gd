@@ -104,7 +104,7 @@ func _show(place: Place, work: GateWork, now: float) -> void:
 			if up > 0.0 and up < 1.0:
 				place.quiet_until = -INF
 		row.driver.visible = false
-		if spot.moves:
+		if spot.is_on_way:
 			place.quiet_until = -INF
 		if work != null and work.jobs.has(row.way.job):
 			var time: Vector2 = work.jobs[row.way.job]
