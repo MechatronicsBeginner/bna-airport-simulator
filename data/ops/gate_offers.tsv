@@ -4,20 +4,20 @@ B3	front_loader rear_loader rear_train fuel_truck tug
 B4	front_loader rear_loader rear_train catering tug
 B5	front_loader rear_loader rear_train fuel_truck tug
 B7	front_loader rear_loader rear_train catering tug
-B8	front_loader rear_loader fuel_truck tug
-B11	front_loader rear_loader catering tug
+B8	front_loader rear_loader rear_train fuel_truck tug
+B11	front_loader rear_loader rear_train catering tug
 C8	front_loader rear_loader rear_train fuel_truck tug
 C9	front_loader rear_loader rear_train fuel_truck tug
-C14	rear_loader catering tug
-C15	front_loader rear_loader catering tug
+C14	front_loader rear_loader rear_train catering tug
+C15	front_loader rear_loader rear_train catering tug
 C17	front_loader rear_loader rear_train catering tug
 C19	front_loader rear_loader rear_train catering tug
 C20	front_loader rear_loader rear_train fuel_truck tug
 C21	front_loader rear_loader rear_train catering tug
-C22	front_loader rear_loader fuel_truck tug
-C23	front_loader rear_loader catering tug
-C24	front_loader rear_loader fuel_truck tug
-C26	front_loader rear_loader tug
+C22	front_loader rear_loader rear_train fuel_truck tug
+C23	front_loader rear_loader rear_train catering tug
+C24	front_loader rear_loader rear_train fuel_truck tug
+C26	front_loader rear_loader rear_train tug
 D2	front_loader rear_loader rear_train catering tug
 D3	front_loader rear_loader rear_train catering tug
 D4	front_loader rear_loader rear_train fuel_truck tug

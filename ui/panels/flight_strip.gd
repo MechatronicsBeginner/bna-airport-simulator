@@ -77,10 +77,10 @@ func start_over() -> void:
 	_wait = 0.0
 
 
-## For an aircraft that is not part of the game, or none at all.
-func show_scenery(waits: bool) -> void:
+## For an aircraft without a flight, which stays at this gate all day, or while nobody is there to look at.
+func show_scenery(waits: bool, gate: String) -> void:
 	_name.text = "Next landing" if waits else "737-800"
-	_about.text = "nobody is on approach yet" if waits else "stays at its gate"
+	_about.text = "nobody is on approach yet" if waits else "parked at gate %s for the day, no flight" % gate
 	for index: int in 4:
 		_fill(index, "", "")
 

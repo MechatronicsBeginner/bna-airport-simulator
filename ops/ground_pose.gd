@@ -77,7 +77,7 @@ func _work_out(visit: Visit, time: float) -> AircraftState:
 		state.leg_load[leg] = weight * (type.nose_share if leg == 2 else (1.0 - type.nose_share) / 2.0)
 	if visit.phase == Visit.Phase.PARKED:
 		var stand: TaxiNet.Stand = _net.stands[visit.gate]
-		_stand(state, type, _net.node_east[stand.node], _net.node_north[stand.node], stand.heading, 0.0)
+		type.stand(state, _net.node_east[stand.node], _net.node_north[stand.node], stand.heading, ground.height_at)
 		_run_at_gate(state, type, visit, (time - visit.since) / 1000.0)
 	else:
 		_follow(state, type, visit, time)
@@ -102,7 +102,7 @@ func _follow(state: AircraftState, type: AircraftType, visit: Visit, time: float
 			east += float(visit.handed_over["off_east"]) * left
 			north += float(visit.handed_over["off_north"]) * left
 			heading += float(visit.handed_over["off_heading"]) * left
-	_stand(state, type, east, north, heading, gaining)
+	type.stand(state, east, north, heading, ground.height_at, maxf(-gaining, 0.0) * NOSE_DIP)
 	state.velocity_east = sin(course) * speed
 	state.velocity_north = cos(course) * speed
 	state.airspeed = speed
@@ -153,28 +153,6 @@ func nose_wheel(visit: Visit, time: float) -> Vector3:
 ## The direction in which the nose wheel moves on a piece of its path.
 static func _course(path: TaxiPath, index: int) -> float:
 	return atan2(path.east[index + 1] - path.east[index], path.north[index + 1] - path.north[index])
-
-
-## Puts all three legs on the ground, which is neither level nor flat.
-func _stand(state: AircraftState, type: AircraftType, nose_east: float, nose_north: float, heading: float, gaining: float) -> void:
-	var ahead_east: float = sin(heading)
-	var ahead_north: float = cos(heading)
-	var to_nose: float = type.wheelbase - type.main_back()
-	state.east = nose_east - ahead_east * to_nose
-	state.north = nose_north - ahead_north * to_nose
-	var main_east: float = nose_east - ahead_east * type.wheelbase
-	var main_north: float = nose_north - ahead_north * type.wheelbase
-	var dip: float = maxf(-gaining, 0.0) * NOSE_DIP
-	var nose: float = ground.height_at(nose_east, nose_north) - dip
-	var main: float = ground.height_at(main_east, main_north)
-	state.face(heading, type.parked_pitch + atan((nose - main) / type.wheelbase))
-	state.height = lerpf(main, nose, type.main_back() / type.wheelbase) + type.cg_height
-	state.wing_bend_left = type.wing_bend(0.0)
-	state.wing_bend_right = state.wing_bend_left
-	for leg: int in 3:
-		var pressed: PackedFloat64Array = type.parked_leg(leg == 2)
-		state.leg_strut[leg] = pressed[0] + (dip if leg == 2 else 0.0)
-		state.leg_tyre[leg] = pressed[1]
 
 
 ## Engines, flaps and the small engine in the tail on the way to the gate, this many seconds after the runway.

@@ -38,7 +38,7 @@ POWER_UNIT = (-1.8, 4.7)
 REEL = (2.29, 1.54)
 # lanes to try, the best first: metres to the right of the aircraft
 FRONT_LANES = (9.5, 9.3, 9.0, 8.7)
-FRONT_WAITS = (-4.9, -4.2, -3.4, -2.4, -1.4, -0.6)
+FRONT_WAITS = (-4.9, -4.2, -3.4, -2.4, -1.4, -0.6, 0.2, 1.0)
 STRIPS = (20.0, 19.6, 20.4, 19.2, 20.8, 18.8, 21.3, 18.4, 22.0, 22.8, 23.6)
 FUEL_LANES = (16.3, 16.0, 16.8, 17.4)
 CATERING_WAITS = (17.0, 16.4, 17.6, 15.6, 18.4)
