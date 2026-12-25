@@ -457,6 +457,12 @@ func part(part_name: StringName) -> Node3D:
 	return _parts.get(part_name)
 
 
+## A door that opens, from the joints file: its front, lower, rear and upper edge in metres in the model's own axes, the radius of its
+## corners, and its side, 1 for the right one and -1 for the left one.
+func opening(door: String) -> Array:
+	return (_joints["_openings"] as Dictionary)[door] as Array
+
+
 ## The model's place for a state of the flight model: from north, east and down to the engine's east, up and south.
 func _place(state: AircraftState) -> Transform3D:
 	var w: float = state.turn_w

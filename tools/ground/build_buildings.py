@@ -26,6 +26,7 @@ from shapely.ops import unary_union
 sys.path.append(__file__.rsplit("/", 1)[0])
 sys.path.append(__file__.rsplit("/", 2)[0] + "/terminal")
 sys.path.append(__file__.rsplit("/", 2)[0] + "/ops")
+import bridge_way  # noqa: E402
 import concourse as pier  # noqa: E402
 import concourse_d  # noqa: E402
 from scan import Scan  # noqa: E402
@@ -518,45 +519,36 @@ def aircraft_plan(at, fwd):
 
 
 NOSE_GAP = 9.7
-# the finished bridges (tools/workshop/models/jet_bridge.py) have three tunnels each: how far the cab can stand from the round joint, and the
-# length of one tunnel. The long ones belong to the satellite, whose aircraft stand far from their doors
-SHORTEST, LONGEST, TUNNEL = 12.3, 20.4, 7.6
-LONG_SHORTEST, LONG_LONGEST, LONG_TUNNEL = 17.7, 36.6, 13.0
-DRAWN = 0.70  # a long bridge waits drawn in to this share of its way to the aircraft
+NOSE_WHEEL = 4.2  # behind the nose, as in tools/ops/build_taxi.py
 DECK = 4.4  # a concourse's upper floor above its lower one
-# the body narrows towards the nose, so a docked cab turns with the skin, or its hood would stand off on that side. Then where the middle of
-# the hood stands in the cab: ahead of the point the cab turns on, and to its right (tools/workshop/models/jet_bridge.py)
-TAPER, HOOD_AHEAD, HOOD_RIGHT = np.radians(6.5), 2.30, 0.18
-SILL, AWAY_SILL = 2.65, 2.9  # the cab's floor above the apron: at a 737's door, and parked back
+AWAY_SILL = 2.9  # the floor of a cab that waits, above the apron
 WALK_SLOPE = 0.07  # the fixed walkway takes some of the way down, so that the tunnels stay flatter
-
-
-def round_joints(shape, at, left, normal):
-    """Where the round joint of a gate's bridge may stand, and where its walkway leaves the wall. The best places come first."""
-    if built_of_bays(shape):
-        # in front of the closed blocks that the real bridges start from
-        blocks = [(a, b) for a, b in pier.fronts(shape, pier.inside(shape)) if np.linalg.norm((a + b) / 2 - at) < 40.0]
-        for a, b in sorted(blocks, key=lambda f: np.linalg.norm((f[0] + f[1]) / 2 - at)):
-            way, length = unit(b - a), float(np.linalg.norm(b - a))
-            out_way, room = np.array([way[1], -way[0]]), min(2.4, length / 2)
-            spots = sorted((a + way * room, b - way * room, (a + b) / 2), key=lambda p: np.linalg.norm(p - at))
-            for out in (4.6, 6.0, 3.6, 7.5):
-                for spot in spots:
-                    yield spot + out_way * out, spot
-    for hand in (1.0, -1.0):
-        for out in (4.0, 6.5, 2.8, 9.0, 11.5):
-            for reach in (18.0, 16.0, 20.0, 14.0, 12.0, 22.0, 10.0, 8.0, 6.0, 24.0, 28.0):
-                hub = at + left * reach * hand + normal * out
-                yield hub, np.array(shape.exterior.interpolate(shape.exterior.project(Point(hub))).coords[0])
-
-
-# how far a bridge swings away from its aircraft before that leaves, radians, the best first. The red stripes that build_surfaces.py paints
-# for its driven wheels reach as far as the first one
-SWINGS = (0.42, 0.36, 0.50, 0.30, 0.60, 0.72)
 ROLLS_IN = np.arange(0.0, 30.0, 1.5)  # metres before its stand where an aircraft already rolls straight ahead
-LONG_SWINGS = (0.20, 0.26, 0.14, 0.32, 0.08, 0.40)  # a long one draws in as well, so it needs less
-# how far the bridge of a gate without flights turns away from the straight line out of the wall, degrees, the best first
-DRAWN_IN = (18, 0, 36, -18, 55, -40, 75, -60, 90, -80, -95)
+# where a bridge waits: metres back from the door along the way its cab looks, and from there towards the aircraft's nose. The scan shows real ones
+# 6 to 9.5 m back and up to 5 m ahead. The best places come first
+WAITS = [(back, ahead) for ahead in (2.5, 1.5, 0.0, 3.5, 5.0, -1.5, -3.0) for back in (8.0, 7.0, 9.0, 6.0, 10.0)]
+# where the round joint may stand: metres out of the wall and along it from where the scan shows the real bridge's root
+JOINTS = sorted(((out, aside) for out in (2.7, 3.5, 4.6, 6.0, 7.5, 9.0, 11.0, 13.0) for aside in np.arange(-5.0, 5.1, 1.0)), key=lambda j: abs(j[1]) + 0.6 * j[0])
+STEEPEST = 1 / 12  # no floor for passengers is steeper. Where the way is short, the walkway starts up to so much below the lounge
+DROP = 1.2
+TURNS = np.radians(95.0)  # a cab turns no further away from its tunnel
+
+
+def round_joints(shape, door):
+    """Where the round joint of a bridge may stand, and where its walkway leaves the wall."""
+    line, room = shape.exterior, shape.buffer(-0.05)
+    begin = line.project(Point(door))
+    for out, aside in JOINTS:
+        d = (begin + aside) % line.length
+        at = np.array(line.interpolate(d).coords[0])
+        a, b = (np.array(line.interpolate((d + step) % line.length).coords[0]) for step in (-0.3, 0.3))
+        normal = unit(np.array([(b - a)[1], -(b - a)[0]]))
+        if shape.contains(Point(at + normal)):
+            normal = -normal
+        # a doorway needs a straight piece of wall
+        side = np.array([-normal[1], normal[0]])
+        if room.contains(Point(at + side * 1.2 - normal * 0.3)) and room.contains(Point(at - side * 1.2 - normal * 0.3)):
+            yield at + normal * out, at
 
 
 def service_ground(at, fwd):
@@ -572,128 +564,115 @@ def tug_ground(at, fwd):
     return LineString([nose - fwd * -9.0, nose - fwd * -0.2]).buffer(1.6, cap_style="flat")
 
 
-def jet_bridges(concourses, ground_y_of, buildings):
-    """At a gate with flights a bridge that can reach the aircraft's door and stand aside, at one with a parked aircraft a docked one, and a
-    drawn-back one at the others."""
-    rows = lambda name: [line.rstrip("\n").split("\t") for line in open(f"{REPO}/data/{name}")  # noqa: E731
-                         if not line.startswith("#") and line.strip()][1:]
-    known = {r[0]: [np.array([float(v) for v in r[a:a + 2]]) for a in (1, 4, 6)] + [np.radians(float(r[3]))] for r in rows("airport/measured_stands.tsv")}
-    fixed = {r[0] for r in rows("airport/parked.tsv")}
-    flying = {gate for r in rows("ops/airlines.tsv") for gate in r[-1].split()}
-    stands = []
-    for r in rows("airport/gates.tsv"):
-        if r[0] in known:
-            nose, _, _, turn = known[r[0]]
-            normal = -np.array([np.sin(turn), np.cos(turn)])
-            stands.append((r[0], nose - normal * NOSE_GAP, normal))
-            continue
-        spot = np.array([float(r[2]), float(r[3])])
-        shape = min(concourses, key=lambda c: c.exterior.distance(Point(spot)))
-        line = shape.exterior
-        d = line.project(Point(spot))
-        at = np.array(line.interpolate(d).coords[0])
-        a, b = np.array(line.interpolate(d - 1.5).coords[0]), np.array(line.interpolate(d + 1.5).coords[0])
-        normal = unit(np.array([(b - a)[1], -(b - a)[0]]))
-        if shape.contains(Point(at + normal * 1.0)):
-            normal = -normal
-        stands.append((r[0], at, normal))
+def measured_stands():
+    """Gate, the point 9.7 m ahead of the parked nose, the way out of the building, and the places of the door and of the round joint, None where the
+    scan does not show it."""
+    out = []
+    for r in bridge_way.table("data/airport/measured_stands.tsv"):
+        turn = np.radians(float(r["heading"]))
+        ahead, spot = np.array([np.sin(turn), np.cos(turn)]), lambda name: np.array([float(r[f"{name}_east"]), float(r[f"{name}_north"])])  # noqa: B023, E731
+        out.append((r["gate"], spot("nose") + ahead * NOSE_GAP, -ahead, spot("door"), None if r["joint_east"] == "-" else spot("joint")))
+    return out
+
+
+def jet_bridges(concourses, ground_y_of, buildings, sweeps):
+    """A bridge for every stand: one that drives between the aircraft's door and a place aside, or at a gate with an aircraft that never leaves one that
+    stays docked. `sweeps` is the ground under moving aircraft, or None while the stands have changed since it was written down. Returns how many
+    there are of how many, and the ground that they and the aircraft at the stands need."""
+    fixed = {r["gate"] for r in bridge_way.table("data/airport/parked.tsv")}
+    flying = {gate for r in bridge_way.table("data/ops/airlines.tsv") for gate in r["gates"].split()}
+    stands = measured_stands()
     # the ground that each aircraft needs: where it stands, and where it rolls in and is pushed back
     planes = {name: aircraft_plan(at, -normal) if name in fixed else
-              unary_union([aircraft_plan(at + normal * back, -normal) for back in ROLLS_IN]) for name, at, normal in stands if name in fixed | flying}
+              unary_union([aircraft_plan(at + normal * back, -normal) for back in ROLLS_IN]) for name, at, normal, *_ in stands if name in fixed | flying}
     walls = buildings.buffer(0.3)
-    taken, built, missed, table = [], 0, [], []
-    sweeps = Sweeps(REPO)
-    service = [service_ground(at, -normal) for name, at, normal in stands if name in flying]
-    for name, at, normal in sorted(stands, key=lambda s: s[0] not in planes):
-        shape = min(concourses, key=lambda c: c.exterior.distance(Point(at)))
+    taken, built, missed, table = {}, 0, [], []
+    service = {name: service_ground(at, -normal) for name, at, normal, *_ in stands if name in flying}
+    for name, at, normal, root, joint in sorted(stands, key=lambda s: s[0] not in planes):
+        shape = min(concourses, key=lambda c: c.exterior.distance(Point(root)))
         floor, fwd = ground_y_of(shape), -normal
-        left = np.array([-fwd[1], fwd[0]])
-        docked, far_away = name in planes, name in known
-        shortest, longest = (LONG_SHORTEST, LONG_LONGEST) if far_away else (SHORTEST, LONGEST)
-        door = at - fwd * (NOSE_GAP + 5.0) + left * 1.9
-        # the hood stays at the door while the cab behind it swings towards the nose
-        look = -left * np.cos(TAPER) - fwd * np.sin(TAPER)
-        hood = door + left * 3.3 - left * HOOD_AHEAD - fwd * HOOD_RIGHT
-
-        def places(hub, turn, share=1.0):
-            """The middle of the cab at the aircraft or None, and where it waits, or where it is at this share of the way there."""
-            hand = 1.0 if (hub - at) @ left > 0 else -1.0
-            if not docked and not far_away:
-                # drawn in, and swung a little towards the stand
-                a = np.radians(turn)
-                return None, hub + (normal * np.cos(a) - left * hand * np.sin(a)) * SHORTEST
-            end = hood - look * HOOD_AHEAD - np.array([look[1], -look[0]]) * HOOD_RIGHT
-            way, side = (end - hub) @ normal, (end - hub) @ left
-            c, s = np.cos(turn * share), np.sin(turn * share)
-            length = float(np.linalg.norm(end - hub))
-            drawn = 1.0 - share * (1.0 - max(DRAWN, (LONG_SHORTEST + 0.3) / length)) if far_away else 1.0
-            return end if docked else None, hub + (normal * (way * c - side * s) + left * (way * s + side * c)) * drawn
-
-        def ground_under(hub, end):
-            run = LineString([hub + unit(end - hub) * 2.6, end]).buffer(1.9, cap_style="flat")
-            return run, unary_union([run, Point(hub).buffer(2.4), Point(end).buffer(2.0)])
-
+        wheel = at - fwd * (NOSE_GAP + NOSE_WHEEL)
+        door, look, sill = bridge_way.docked(wheel, np.arctan2(*fwd))
+        aside = bridge_way.right_of(look)
+        smooth = name[0] == "T" or shape.centroid.distance(Point(570, 182)) < 60
+        sets = [s for s in bridge_way.SETS if not smooth or s[0] > 8]
+        others = [o for n, o in planes.items() if n != name]
+        bridges = list(taken.values())
         choice = None
-        turns = LONG_SWINGS if far_away else DRAWN_IN if not docked else (0,) if name in fixed else SWINGS
-        spots = [(known[name][2], known[name][1])] if far_away else list(round_joints(shape, at, left, normal))
-        # a bridge that nobody uses leaves the vehicles beside it their room, and one at a flight's gate the tug, where that is possible
-        for (hub, anchor), turn, polite in [(place, d, p) for p in ((True, False) if name not in fixed else (False,)) for place in spots
-                                            for d in turns]:
-            if docked and (hub - at) @ left <= 0:
-                continue
-            end, rest = places(hub, turn)
-            far = float(np.linalg.norm((rest if end is None else end) - hub))
-            if not shortest - 0.01 <= far <= longest or np.linalg.norm(anchor - hub) > 22.0 or shape.contains(Point(hub)):
-                continue
-            # everything that it covers on the way from one place to the other
-            steps = [rest] if end is None else [places(hub, turn, share)[1] for share in np.linspace(0.0, 1.0, 5)]
-            path = unary_union([ground_under(hub, step)[1] for step in steps])
-            if path.intersects(walls) or any(path.intersects(o) for o in taken) or any(path.intersects(o) for n, o in planes.items() if n != name):
-                continue
-            if polite and (path.intersects(tug_ground(at, fwd)) if docked else any(path.intersects(ground) for ground in service)):
-                continue
-            if docked and ground_under(hub, end)[0].intersects(aircraft_plan(at, fwd)):
-                continue
-            # no other aircraft may pass there on its way, and its own one only while the bridge waits
-            if sweeps.hits(path, name) or sweeps.hits(ground_under(hub, rest)[1]):
-                continue
-            if name in flying and ground_under(hub, rest)[1].intersects(planes[name]):
-                continue
-            choice = (hub, end if docked else rest, rest, anchor, path)
-            break
+        spots = [(joint, root)] if joint is not None else list(round_joints(shape, root))
+        waits = [(0.0, 0.0)] if name in fixed else WAITS
+        for polite in (True, False):
+            for hub, anchor in spots:
+                walkway = bridge_way.walkway(anchor, hub)
+                if shape.contains(Point(hub)) or any(walkway.intersects(o) for o in others + bridges):
+                    continue
+                # one that was measured may leave the wall at any angle
+                if joint is None and walkway.difference(Point(anchor).buffer(1.6)).intersects(walls):
+                    continue
+                for back, ahead in waits:
+                    rest = door - look * back - aside * ahead
+                    cabs = [bridge_way.cab_at(rest, door, look, share) for share in (np.linspace(0.0, 1.0, 9) if back else (1.0,))]
+                    far = [float(np.linalg.norm(cab - hub)) for cab in cabs]
+                    tunnel = next((s[0] for s in sets if min(far) >= s[1] and max(far) <= s[2]), None)
+                    if tunnel is None or any(abs(np.arccos(np.clip(unit(cab - hub) @ look, -1, 1))) > TURNS for cab in cabs):
+                        continue
+                    path = unary_union([walkway] + [bridge_way.cover(hub, cab, look) for cab in cabs])
+                    if path.difference(walkway).intersects(walls) or any(path.intersects(o) for o in others) or any(path.distance(o) < 0.4 for o in bridges):
+                        continue
+                    here = aircraft_plan(at, fwd)
+                    if any(unary_union([f(hub, cab) for f in (bridge_way.tunnels, bridge_way.wheels, bridge_way.stairs)]).intersects(here) for cab in cabs):
+                        continue
+                    waiting = unary_union([walkway, bridge_way.cover(hub, cabs[0], look)])
+                    if name in flying and waiting.intersects(planes[name]):
+                        continue
+                    # no other aircraft may pass there on its way, and its own one only while the bridge waits
+                    if sweeps is not None and (sweeps.hits(path, name) or name in flying and sweeps.hits(waiting)):
+                        continue
+                    # a tug fits below the tunnels and beside everything that reaches down to the ground
+                    low = unary_union([Point(hub).buffer(1.65)] + [f(hub, cab) for cab in cabs for f in (bridge_way.wheels, bridge_way.stairs)])
+                    if polite and (low.intersects(tug_ground(at, fwd)) or any(low.intersects(g) for n, g in service.items() if n != name)):
+                        continue
+                    choice = (hub, anchor, rest, tunnel, path, max(far))
+                    break
+                if choice:
+                    break
+            if choice:
+                break
         if choice is None:
             missed.append(name)
             continue
-        hub, end, rest, anchor, path = choice
-        taken.append(path)
-        low, facing = float(ground(hub)[0]), look if docked else unit(end - hub)
+        hub, anchor, rest, tunnel, path, far = choice
+        taken[name] = path
         deck = floor + (rise_of(Point(at)) + pier.UPPER_FLOOR if built_of_bays(shape) else DECK)
-        spots = []
-        for spot, way, sill in ((end, facing, SILL if docked else AWAY_SILL), (rest, unit(rest - hub) if name in flying else facing, AWAY_SILL)):
-            if name in fixed:
-                sill = SILL
-            apron = float(ground(spot)[0])
-            spots += [*spot, apron + sill, apron, np.degrees(np.arctan2(*way)) % 360]
-        table.append([name, *anchor, deck, *hub, deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0), low, *spots[:5], int(docked), *spots[5:],
-                      LONG_TUNNEL if far_away else TUNNEL])
+        hub_floor = deck - WALK_SLOPE * max(float(np.linalg.norm(anchor - hub)) - 1.9, 0.0)
+        heading = np.degrees(np.arctan2(*look)) % 360
+        # an aircraft stands on its wheels, so the height of its door follows from the ground below them and not from that below the cab
+        door_floor = float(ground(wheel)[0]) + sill
+        steep = hub_floor - (door_floor + STEEPEST * (float(np.linalg.norm(door - hub)) - 3.5))
+        deck, hub_floor = deck - np.clip(steep, 0.0, DROP), hub_floor - np.clip(steep, 0.0, DROP)
+        rest_floor = door_floor if name in fixed else float(ground(rest)[0]) + AWAY_SILL
+        table.append([name, *anchor, deck, *hub, hub_floor, float(ground(hub)[0]), *door, door_floor, float(ground(door)[0]), heading, 1,
+                      *rest, rest_floor, float(ground(rest)[0]), heading, tunnel, int(smooth)])
+        say("  bridge", name, "joint %.1f m out, %.1f m from the real root; %.1f m long, slope %.1f%%, waits %.1f m back" % (
+            np.linalg.norm(anchor - hub), np.linalg.norm(anchor - root), far, 100 * (hub_floor - door_floor) / (np.linalg.norm(door - hub) - 3.5), np.linalg.norm(rest - door)))
         built += 1
     if missed:
         say("no room for a bridge at gates", " ".join(missed))
     with open(f"{REPO}/assets/buildings/bridges.tsv", "w") as file:
-        file.write("# The jet bridges: where each leaves the wall, its round joint, the middle its cab turns on and the way the cab looks. The cab's first "
-                   "place is at\n# the aircraft where docked is 1, the last one is where it waits. `tunnel` is the length of one of its three tunnels. "
-                   "Made by build_buildings.py; do not edit.\n")
+        file.write("# The jet bridges: where each leaves the wall, its round joint, the middle its cab turns on at the aircraft's door and the way the cab looks, "
+                   "and where it\n# waits. One with the same place twice never moves. `tunnel` is the length of one of its three tunnels, `smooth` is 1 for the "
+                   "newest kind with white\n# walls. bridge_way.py knows the way between both places. Made by build_buildings.py; do not edit.\n")
         file.write("gate\twall_east [m]\twall_north [m]\twall_floor [m]\thub_east [m]\thub_north [m]\thub_floor [m]\thub_ground [m]\t"
                    "cab_east [m]\tcab_north [m]\tcab_floor [m]\tcab_ground [m]\tcab_heading [deg]\tdocked\t"
-                   "rest_east [m]\trest_north [m]\trest_floor [m]\trest_ground [m]\trest_heading [deg]\ttunnel [m]\n")
+                   "rest_east [m]\trest_north [m]\trest_floor [m]\trest_ground [m]\trest_heading [deg]\ttunnel [m]\tsmooth\n")
         for r in sorted(table):
             file.write("\t".join([r[0]] + [str(x) if isinstance(x, int) else f"{x:.3f}" for x in r[1:]]) + "\n")
     with open(f"{REPO}/assets/buildings/stands.tsv", "w") as file:
-        file.write("# Where aircraft park nose-in: a point on the wall and the direction the nose points. Made by build_buildings.py; do not edit.\n")
+        file.write("# Where aircraft park: the point 9.7 m ahead of a 737-800's nose and the direction the nose points. Made by build_buildings.py; do not edit.\n")
         file.write("gate\teast [m]\tnorth [m]\theading [deg]\n")
-        for name, at, normal in stands:
+        for name, at, normal, *_ in stands:
             file.write(f"{name}\t{at[0]:.2f}\t{at[1]:.2f}\t{np.degrees(np.arctan2(-normal[0], -normal[1])) % 360:.1f}\n")
-    return built, len(stands)
+    return (built, len(stands)), unary_union([*taken.values(), *(aircraft_plan(at, -normal) for _, at, normal, *_ in stands)])
 
 
 def write_walls():
@@ -706,15 +685,15 @@ def write_walls():
     return len(WALL_ROWS)
 
 
-def light_masts(terminal_shapes):
-    """High masts along the edge of the terminal apron, clear of taxiways, runways and buildings, and of the wings of all aircraft."""
+def light_masts(terminal_shapes, used, sweeps):
+    """High masts along the edge of the terminal apron, clear of taxiways, runways, buildings and stands, and of the wings of all aircraft."""
     outlines = json.load(open(f"{REPO}/data/airport/aprons.json"))["items"]
     aprons = [Polygon(np.array(i["points"]).reshape(-1, 2)).buffer(0) for i in outlines]
     ways = unary_union([LineString(np.array(i["points"]).reshape(-1, 2))
                         for i in json.load(open(f"{REPO}/data/airport/taxiways.json"))["items"]])
     buildings = unary_union(terminal_shapes)
     area = box(TERMINAL_AREA[0] - 150, TERMINAL_AREA[1] - 150, TERMINAL_AREA[2] + 100, TERMINAL_AREA[3] + 100)
-    placed, sweeps = [], Sweeps(REPO)
+    placed = []
     for apron in aprons:
         if not apron.intersects(area) or apron.area < 50000:
             continue
@@ -723,7 +702,9 @@ def light_masts(terminal_shapes):
             for aside in (0.0, 8.0, -8.0, 16.0, -16.0, 24.0, -24.0):
                 p = np.array(line.interpolate((d + aside) % line.length).coords[0])
                 point = Point(p)
-                if not area.contains(point) or ways.distance(point) < 24 or buildings.distance(point) < 8 or sweeps.hits(point.buffer(2.0)):
+                if not area.contains(point) or ways.distance(point) < 24 or buildings.distance(point) < 8 or used.distance(point) < 3:
+                    continue
+                if sweeps is not None and sweeps.hits(point.buffer(2.0)):
                     continue
                 if any(np.linalg.norm(p - q) < 55 for q in placed):
                     continue
@@ -907,9 +888,12 @@ def main():
                 floors[part.wkb] = pier.D_FLOOR if item["id"] == "b3367" else float(np.median(ground(np.array(part.exterior.coords))))
     say("buildings", built)
     control_tower(node("control_tower"))
-    say("jet bridges", "%d of %d gates" % jet_bridges(concourses, lambda shape: floors[shape.wkb], unary_union(terminal_shapes)))
+    # after the stands have moved, tools/ops/save_sweeps.gd has to run before the sweeps mean anything again
+    sweeps = None if "new-stands" in sys.argv else Sweeps(REPO)
+    count, used = jet_bridges(concourses, lambda shape: floors[shape.wkb], unary_union(terminal_shapes), sweeps)
+    say("jet bridges", "%d of %d gates" % count)
     say("pieces of concourse walls", write_walls())
-    say("light masts", light_masts(terminal_shapes))
+    say("light masts", light_masts(terminal_shapes, used, sweeps))
     triangles = write_glb(f"{REPO}/assets/buildings/buildings.glb")
     say("triangles", triangles, "nodes", len(NODES))
 
