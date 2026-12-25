@@ -97,8 +97,10 @@ curl.exe -L -o C:\BNA\godot.zip https://github.com/godotengine/godot/releases/do
 Expand-Archive C:\BNA\godot.zip C:\BNA\godot
 ```
 
-The third line must say `True`. Then open `C:\BNA\game` in Antigravity. Leave its permissions on "Default" or "Request Review", never "Turbo", and add
-these to the denied commands in its settings (telling it in the chat does not lock anything): `command(git push --force)`, `command(git push -f)`, `command(git reset --hard)`, `command(git clean)`.
+The third line must say `True`. Then open `C:\BNA\game` in Antigravity. Leave its permissions on "Request Review",
+never "Turbo". Do not approve a command that contains `git push --force`, `git push -f`, `git reset --hard` or `git clean`. A list of denied commands is
+no real lock on Windows: there a rule fits only when the whole line is the same
+([permissions](https://antigravity.google/docs/permissions?app=antigravity)), so `git clean` would not stop `git clean -fd`.
 
 ## What Peter says
 
