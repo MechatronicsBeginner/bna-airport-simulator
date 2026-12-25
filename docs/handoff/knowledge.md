@@ -97,6 +97,9 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - `taxi.json` comes from `tools/ops/build_taxi.py`, `taxi_routes.json` from `tools/ops/save_routes.gd`.
 
 - In `taxi.json` the numbers of ways inside `stands` count from 1, because a negative number means that the way is driven backwards.
+- The line into a stand must stay one way. Its first metres lie on the taxilane, so one of its corners can fall on a node there. In version 4.1 the line of C22 was
+  cut in two that way: half of it counted as a push of its own, and the aircraft jumped 67 m when the tug began. `tests/test_taxi.gd` now follows every push to
+  its stand. One-hour runs do not find such a thing, because only one side of one gate was wrong. Whole random days do.
 - Vehicles that wait for aircraft (`give_way.gd`) must not forget what made them back up. When they did, they came forward again as soon as it was out of
   sight, and dithered until the aircraft was there.
 

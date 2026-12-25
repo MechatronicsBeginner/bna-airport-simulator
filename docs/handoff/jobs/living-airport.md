@@ -10,10 +10,14 @@ through anybody. Peter plays it and decides about milestone 3 (business). `docs/
 
 ## Right now
 
-**Version 4.1 is in Peter's Drive folder since December 25** (commit `5417479`). It repairs the four bugs that Peter found in version 4: jet bridges that did not
-reach the door and crossed each other, a tug that stood in the plane's way, a plane in a wall at C1 and its wrong gate name. The reason for most of it: planes
-stood at the doors of the airport's map instead of where they really stand. All 50 stands are measured anew. See "Stands and jet bridges" in
-`docs/handoff/knowledge.md`. New bugs from Peter come before everything else.
+**Version 4.2** (December 25) repairs a fault of version 4.1: aircraft pushed back from C22 on one of its two sides jumped 67 m, because half of the line into that
+stand counted as a way of its own (`tools/ops/build_taxi.py`, `graph`). It also changes `ui/speed_guard.gd`: until 4.1 three slow moments in 40 minutes cost Peter's
+laptop a fifth of the resolution for good. Now it takes a longer reason, every camera has its own steps, and a camera gets a step back when the player returns to it.
+The report says why a step was taken.
+
+Version 4.1 repaired the four bugs that Peter found in version 4: jet bridges that did not reach the door and crossed each other, a tug that stood in the plane's
+way, a plane in a wall at C1 and its wrong gate name. The reason for most of it: planes stood at the doors of the airport's map instead of where they really
+stand. All 50 stands are measured anew. See "Stands and jet bridges" in `docs/handoff/knowledge.md`. New bugs from Peter come before everything else.
 
 Now in work, on this branch: **the satellite concourse and its raised bus stop**, from Peter's six pictures. The building, the raised lane with its ramps and the
 canopy are made by `tools/terminal/satellite.py` (new). It is not in the game yet: `tools/terminal/make.py` must take it in, and `tools/ground/build_buildings.py`

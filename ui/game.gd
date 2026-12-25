@@ -113,7 +113,7 @@ func _ready() -> void:
 	if _options.has("report"):
 		var report: SpeedLog = SpeedLog.new(_options["report"], self, (Time.get_ticks_msec() - began) / 1000.0)
 		add_child(report)
-		guard.simplified.connect(report.note_simpler)
+		guard.changed.connect(report.note_picture)
 		picture_test.switched.connect(report.note_test)
 
 

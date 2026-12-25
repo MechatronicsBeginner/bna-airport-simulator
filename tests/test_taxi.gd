@@ -5,6 +5,10 @@ extends TestCase
 const LONGEST_IN: float = 3700.0
 const LONGEST_OUT: float = 3700.0
 
+## Metres that two neighbouring samples of a way may lie farther apart than the line between them is long. Where a line is smoothed they
+## shift a little against each other.
+const JUMP: float = 0.8
+
 var errors: PackedStringArray = []
 var ops: OpsModule = OpsModule.new(FlightModule.at_airport(errors), errors)
 
@@ -20,6 +24,33 @@ func test_every_gate_can_be_reached_and_left() -> void:
 					var ways_out: Array[OpsModule.Choice] = ops.ways_out(gate, end, place)
 					check(not ways_out.is_empty() and ops.net.length_of(ways_out[0].way) < LONGEST_OUT,
 							"%s can be left for place %d at %s" % [gate, place, end])
+
+
+## A push that does not lead to its stand throws the aircraft across the airport when the tug begins. This happened at C22 in version 4.1: a
+## corner of the line into the stand lay on a node of the taxilane, and half of the line counted as a way of its own.
+func test_every_push_is_one_chain_that_ends_at_its_stand() -> void:
+	for stand: TaxiNet.Stand in ops.net.stands.values():
+		for side: int in stand.sides.size():
+			var name: String = "side %d of %s" % [side, stand.name]
+			var push: PackedInt32Array = stand.sides[side].push
+			for index: int in range(1, push.size()):
+				equal(ops.net.start_of(push[index]), ops.net.end_of(push[index - 1]), "node where step %d of the push on %s begins" % [index, name])
+			equal(ops.net.end_of(push[-1]), stand.node, "node where the push on %s ends" % name)
+			equal(push[-1], stand.sides[side].step, "last step of the push on %s" % name)
+
+
+func test_nobody_jumps_on_the_way_from_a_gate() -> void:
+	for airline: Airline in ops.airlines:
+		for gate: String in airline.gates:
+			var node: int = ops.net.stands[gate].node
+			for end: String in ops.runways:
+				for choice: OpsModule.Choice in ops.ways_out(gate, end, 0):
+					var path: TaxiPath = TaxiPath.leaving(ops.net, ops.rules, gate, choice.side, choice.way, ops.net.queues[end].headings[0])
+					var widest: float = Vector2(path.east[0] - ops.net.node_east[node], path.north[0] - ops.net.node_north[node]).length()
+					for index: int in range(1, path.east.size()):
+						var moved: float = Vector2(path.east[index] - path.east[index - 1], path.north[index] - path.north[index - 1]).length()
+						widest = maxf(widest, moved - (path.at[index] - path.at[index - 1]))
+					check(widest < JUMP, "jump of %.1f m on the way from %s, side %d, to %s" % [widest, gate, choice.side, end])
 
 
 ## Without the table of all ways the search would stop the picture for a moment whenever somebody asks for a way.

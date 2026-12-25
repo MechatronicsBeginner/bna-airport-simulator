@@ -115,24 +115,37 @@ func test_a_replay_ends_where_the_landing_ended() -> void:
 			tape.flight(tape.index_at(replay.first() + 5000.0)).aircraft[0].north, 1.5, "a jump goes where it should")
 
 
-func test_the_guard_acts_only_when_the_chip_is_slow_for_seconds() -> void:
+func test_the_picture_gets_simpler_only_when_the_chip_is_slow_for_long() -> void:
 	var guard := SpeedGuard.new(null, null)
-	var acted: int = 0
-	for frame: int in 600:
-		acted += int(guard.too_slow(1.0 / 60.0, 400.0 if frame == 200 else 9.0, &"chase"))
-	equal(acted, 0, "one stutter in ten quick seconds")
-	for frame: int in 600:
-		acted += int(guard.too_slow(1.0 / 60.0, 16.0, &"chase"))
-	equal(acted, 0, "every picture in time, though the chip takes it easy")
-	for frame: int in 400:
-		acted += int(guard.too_slow(1.0 / 40.0, 9.0, &"chase"))
-	equal(acted, 0, "late pictures that are not the chip's fault")
-	var first: float = -1.0
-	for frame: int in 400:
-		if guard.too_slow(1.0 / 40.0, 22.0, &"tower") and first < 0.0:
-			first = frame / 40.0
-	near(first, SpeedGuard.SETTLE + SpeedGuard.WATCH, 0.1, "seconds until it acts after a change to a slow camera")
+	equal(_steps_after(guard, 5.0, 9.0, 60.0, &"chase"), 0, "quick pictures")
+	equal(_steps_after(guard, 1.0 / 60.0, 400.0, 60.0, &"chase"), 0, "one stutter")
+	equal(_steps_after(guard, 20.0, 16.0, 60.0, &"chase"), 0, "every picture in time, though the chip takes it easy")
+	equal(_steps_after(guard, 40.0, 9.0, 40.0, &"chase"), 0, "late pictures that are not the chip's fault")
+	for _i: int in 6:
+		_steps_after(guard, SpeedGuard.WATCH, 18.0, 50.0, &"chase")
+		equal(_steps_after(guard, SpeedGuard.WATCH * SpeedGuard.REMEMBERED, 9.0, 60.0, &"chase"), 0, "a slow moment now and then")
+	equal(_steps_after(guard, SpeedGuard.SETTLE + SpeedGuard.WATCH * (SpeedGuard.REASONS - 1), 18.0, 50.0, &"tower"), 0, "late for a while")
+	equal(_steps_after(guard, SpeedGuard.WATCH + 0.1, 18.0, 50.0, &"tower"), 1, "late for long")
+	equal(_steps_after(guard, SpeedGuard.SETTLE + SpeedGuard.WATCH * SpeedGuard.REASONS / 2.0 + 0.1, 30.0, 30.0, &"orbit"), 1, "far too late")
 	guard.free()
+
+
+func test_every_camera_has_its_own_picture() -> void:
+	var guard := SpeedGuard.new(null, null)
+	equal(_steps_after(guard, 40.0, 30.0, 30.0, &"orbit"), SpeedGuard.STEPS.size() - 1, "steps of a camera that stays too slow")
+	equal(_steps_after(guard, 10.0, 9.0, 60.0, &"tower"), 0, "steps of a quick camera")
+	equal(_steps_after(guard, 10.0, 9.0, 60.0, &"orbit"), SpeedGuard.STEPS.size() - 1, "steps of the slow camera a little later")
+	_steps_after(guard, SpeedGuard.FORGIVEN, 9.0, 60.0, &"tower")
+	equal(_steps_after(guard, 1.0, 9.0, 60.0, &"orbit"), SpeedGuard.STEPS.size() - 2, "steps of the slow camera much later")
+	guard.free()
+
+
+## Shows the guard so many `seconds` of play with `rate` pictures a second, on which the chip works for `took` milliseconds each.
+func _steps_after(guard: SpeedGuard, seconds: float, took: float, rate: float, view: StringName) -> int:
+	var steps: int = 0
+	for _i: int in maxi(roundi(seconds * rate), 1):
+		steps = guard.steps_after(1.0 / rate, took, view)
+	return steps
 
 
 func test_no_more_pictures_than_the_eye_needs() -> void:
