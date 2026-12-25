@@ -1,6 +1,6 @@
 # Job: windsocks that Peter can find and that move like cloth
 
-Holder: nobody
+Holder: gemini
 Branch: job/windsocks
 
 This is a trial job: small on purpose, to try out the handover. Do not make it bigger.
