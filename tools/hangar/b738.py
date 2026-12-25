@@ -188,6 +188,11 @@ def build_wipers(body):
 
 
 # ---------------------------------------------------------------- wingtip
+def winglet_edges(s):
+    """Front and rear edge `s` metres along the winglet from the wing."""
+    return 3.535 + np.interp(s, [0, 0.3, 1.1, 2.62], [0, 0.17, 0.78, 1.88]), 4.712 + np.interp(s, [0, 0.5, 1.1, 2.62], [0, 0.10, 0.26, 0.90])
+
+
 def build_winglet():
     """The curved-up wingtip of most 737-800s, 2.4 m tall."""
     part = Part("winglet_l", (3.54, 1.02, 16.95))
@@ -196,8 +201,7 @@ def build_winglet():
     step = np.diff(s, prepend=0)
     z = 16.95 + np.cumsum(np.cos(tilt) * step)
     y = 1.02 + np.cumsum(np.sin(tilt) * step)
-    lead = 3.535 + np.interp(s, [0, 0.3, 1.1, 2.62], [0, 0.17, 0.78, 1.88])
-    trail = 4.712 + np.interp(s, [0, 0.5, 1.1, 2.62], [0, 0.10, 0.26, 0.90])
+    lead, trail = winglet_edges(s)
     lead[-3:] += [0.02, 0.07, 0.20]
     size = trail - lead
     c = spread(0, 1, 26, 2.0)
@@ -456,6 +460,9 @@ def build():
     for part in left:
         copy = part.mirrored(other_side(part.name))
         copy.parent = other_side(part.parent)
+        if "pod" in copy.surfaces:
+            # the cowl's picture has one half for each side that people see, and on this engine they have to change places for words to read right
+            copy.surfaces["pod"] = [(p, n, np.stack([uv[:, 0], 1 - uv[:, 1]], -1), f) for p, n, uv, f in copy.surfaces["pod"]]
         parts.append(copy)
     return parts
 
