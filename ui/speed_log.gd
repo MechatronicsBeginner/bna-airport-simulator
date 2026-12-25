@@ -68,9 +68,9 @@ func _process(_delta: float) -> void:
 		_write()
 
 
-## Adds a line about a picture that had to become simpler.
-func note_simpler(what: String) -> void:
-	_note("made simpler, %s" % what)
+## Adds a line about a picture that had to become simpler, or got something back.
+func note_picture(what: String) -> void:
+	_note(what)
 
 
 ## Adds a line about a part of the picture that the player switched off to find a fault, with the broken pixels until then.

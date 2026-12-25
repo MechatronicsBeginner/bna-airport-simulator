@@ -10,26 +10,26 @@ through anybody. Peter plays it and decides about milestone 3 (business). `docs/
 
 ## Right now
 
-Version 4 is in Peter's Drive folder since December 24. Peter played it and sent four bugs, and **these come first**:
+**Version 4.2** (December 25) repairs a fault of version 4.1: aircraft pushed back from C22 on one of its two sides jumped 67 m, because half of the line into that
+stand counted as a way of its own (`tools/ops/build_taxi.py`, `graph`). It also changes `ui/speed_guard.gd`: until 4.1 three slow moments in 40 minutes cost Peter's
+laptop a fifth of the resolution for good. Now it takes a longer reason, every camera has its own steps, and a camera gets a step back when the player returns to it.
+The report says why a step was taken.
 
-1. "the walkway isn't actually touching the plane door, nor does the plane door open, and when it moves, the wheels don't turn or spin so it just drags to it's
-   spot, and the lights on top don't illuminate spinning yellow nor does the alarm ring sound when they move into position either. and these two are actually
-   clipping each other" (B7 and B8)
-2. "tug gets clipped by plane after moving it, and it also isn't hooking into the landing gear either."
-3. "this gate appears positioned wrong" (the plane at C1, whose tail stood in the wall)
-4. The same plane has no flight and stood beside the paint of D1.
+Version 4.1 repaired the four bugs that Peter found in version 4: jet bridges that did not reach the door and crossed each other, a tug that stood in the plane's
+way, a plane in a wall at C1 and its wrong gate name. The reason for most of it: planes stood at the doors of the airport's map instead of where they really
+stand. All 50 stands are measured anew. See "Stands and jet bridges" in `docs/handoff/knowledge.md`. New bugs from Peter come before everything else.
 
-All four are repaired on this branch. The reason for 1, 3 and 4 was the same: planes stood at the doors of the airport's map instead of where they really stand.
-All 50 stands are measured anew, and bridges, taxi lines, pushback, vehicles, crews, paint and wear are built again from them. See "Stands and jet bridges" in
-`docs/handoff/knowledge.md`. The quick tests pass. What is left of this step: pictures of the game from Peter's views, then a build named "Version 4.1".
+Now in work, on this branch: **the satellite concourse and its raised bus stop**, from Peter's six pictures. The building, the raised lane with its ramps and the
+canopy are made by `tools/terminal/satellite.py` (new). It is not in the game yet: `tools/terminal/make.py` must take it in, and `tools/ground/build_buildings.py`
+must leave out the old building. Peter's words: "The area where he busses drop passengers off at the satellite concourse is raised up so you walk in at the
+correct height. it's like a ramp with the turning loop being down and the exit also going down".
 
 ## Next steps
 
-1. **Claude** looks at pictures, builds "Version 4.1" (`tools/deliver/build.sh`), checks the packed game and sends it to Peter.
-2. **Claude** rebuilds the area around the satellite from Peter's six pictures: ground, raised lane for the buses with ramps, platform, canopy, building, walkways to
-   C4 and C11, bus colours, bus round with the turning loop, the bus stop at Concourse C.
-3. Random days on the present network, towards 1,000 (`tools/ops/many_days.gd`, job `random-days`). They start at zero, because all ways changed.
-4. Version 5: saves, skipping ahead, delays, crews from pools, gate chart, other aircraft types.
+1. **Claude** finishes the satellite: the new building in the game, ground around it (concrete under C4 and C11, the ditch beside taxiway L, turning loop, lawn),
+   doors and signs of the bus stop, bus colours, bus round with the turning loop, riders, the bus stop at Concourse C after Peter's picture. Then a new version.
+2. Random days on the present network, towards 1,000 (`tools/ops/many_days.gd`, job `random-days`). They start at zero, because all ways changed.
+3. Version 5: saves, skipping ahead, delays, crews from pools, gate chart, other aircraft types.
 
 ## Done
 
@@ -46,7 +46,7 @@ All 50 stands are measured anew, and bridges, taxi lines, pushback, vehicles, cr
 - Every airline gets its share of the flights in turn, and an aircraft with special colours is there only once.
 - Aircraft on the ground beyond 600 m are drawn as one simple shape. No blades of grass are planted where none grows.
 - Orbit and chase views see the aircraft over roofs and jet bridges at every gate from 12 sides (`tests/test_cameras.gd`).
-- Ramp traffic waits for aircraft (`tests/test_give_way.gd`).
+- Ramp traffic waits for aircraft and keeps the way home of a push tug free (`tests/test_give_way.gd`).
 
 ## Decided, do not reopen
 

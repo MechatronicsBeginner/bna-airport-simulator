@@ -248,17 +248,22 @@ def entry(lane, stop, ahead):
 
 
 def graph(net):
-    """Nodes where lines end or meet, and the ways between them."""
+    """Nodes where lines end or meet, and the ways between them.
+
+    The line into a stand always stays one way. Its first metres lie on the taxilane, so one of its corners can fall on a node there. Cut in two,
+    its first half would count as a way into the stand although it ends on the lane."""
     count = {place: 2 for place in net.marks}
-    for points, _, _ in net.lines:
+    for points, kind, _ in net.lines:
         for k, point in enumerate(points):
-            key = tuple(np.round(point, 2))
-            count[key] = count.get(key, 0) + (2 if k in (0, len(points) - 1) else 1)
+            end = k in (0, len(points) - 1)
+            if end or kind != "stand":
+                key = tuple(np.round(point, 2))
+                count[key] = count.get(key, 0) + (2 if end else 1)
     nodes, ways = {}, []
     for points, kind, name in net.lines:
         begin = 0
         for k in range(1, len(points)):
-            if count[tuple(np.round(points[k], 2))] > 1 or k == len(points) - 1:
+            if k == len(points) - 1 or kind != "stand" and count[tuple(np.round(points[k], 2))] > 1:
                 piece = points[begin:k + 1]
                 if np.hypot(*np.diff(piece, axis=0).T).sum() > 0.05:
                     a, b = (nodes.setdefault(tuple(np.round(p, 2)), len(nodes)) for p in (piece[0], piece[-1]))
@@ -521,6 +526,10 @@ def check(network, stands, exits, queues, parked):
         if not stand.get("sides"):
             problems.append(f"{gate}: no way for an aircraft")
             continue
+        for side in stand["sides"]:
+            ends = [network.end(-side["push"][0])] + [network.end(step) for step in side["push"]]
+            if ends[1:-1] != [network.end(-step) for step in side["push"][1:]] or ends[-1] != stand["node"]:
+                problems.append(f"{gate}: the push over the ways {side['push']} does not end at the stand")
         for runway, places in exits.items():
             for node, place in places if runway in queues else []:
                 steps = network.route(node, math.radians(queues[runway]["line_up"][1]), {stand["node"]: None}, closed)

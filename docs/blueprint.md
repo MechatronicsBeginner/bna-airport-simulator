@@ -271,7 +271,7 @@ Every camera is a small object with a position, a target and a zoom, and one con
 
 | Limit | Value |
 | --- | --- |
-| Frame rate at 2560 × 1600 | 60 plugged in, 30 on battery. `SpeedGuard` simplifies shadows, edges and then resolution when the chip needs more than 15 ms. |
+| Frame rate at 2560 × 1600 | 60 plugged in, 30 on battery. `SpeedGuard` simplifies shadows, edges and then resolution of a camera whose pictures come late again and again because of the chip. |
 | Simulation time per frame | 4 ms |
 | Triangles on screen | 12 million |
 | Graphics memory | 5 GB |
