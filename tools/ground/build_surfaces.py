@@ -874,32 +874,18 @@ ENVELOPE = [(-3.0, 0.9), (-3.0, 3.2), (15.6, 20.9), (27.4, 20.9), (31.5, 10.8), 
 # where nose wheels stop so that the front door meets the bridge: metres behind a 737-800's, and the side its number is painted on
 STOPS = {"738": (0.0, 1), "320": (0.57, -1)}
 NOSE_WHEEL = 4.33
-NAMED = 40.0  # metres behind the nose wheel where the gate's name stands on the line, as at BNA
+NAMED = 38.0  # metres behind the nose wheel where a gate's name stands on the ground if nobody has measured it
 NAME, FRAME = 1.4, 0.10  # height of its letters and width of the frame around it, metres
 RED_LINE, STRIPE = 0.15, 0.13
 
 
-def lead_in(name, stop, ahead, network):
-    """The lines on which aircraft roll to a stand, from every side that the taxi network knows, each ending where the nose wheel stops."""
-    ways = [network["ways"][side["way"] - 1][4] for side in network["stands"].get(name, {"sides": []})["sides"]]  # counted from 1
-    lines = [np.array(way).reshape(-1, 2) for way in ways] or [np.array([stop - ahead * 62.0, stop])]
-    return [LineString(np.vstack([line, stop + ahead])) for line in lines]
-
-
-def name_box(name, lines, stop, ahead):
-    """The gate's name in a frame on its line, for the crew that taxis in: the field, the frame and the letters."""
-    line = shapely.reverse(lines[0])
-    at = line.project(Point(stop)) + NAMED
-    if len(lines) > 1:
-        # before the lines part
-        apart = shapely.get_parts(line.difference(lines[1].buffer(0.5)))
-        at = min(at, line.project(Point(stop)) + max(min((line.project(Point(p.coords[0])) for p in apart), default=at) - 3.0, 30.0))
-    middle = np.array(line.interpolate(at).coords[0])
-    up = np.array(line.interpolate(at - 0.5).coords[0]) - np.array(line.interpolate(at + 0.5).coords[0])
-    letters, half = written(name, NAME, middle - up * NAME / 2, up)
-    right = np.array([up[1], -up[0]])
-    box = lambda more: Polygon([middle + right * x * (half + more) + up * y * (NAME / 2 + more) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])  # noqa: E731
-    return box(0.45 + FRAME), box(0.35 + FRAME).difference(box(0.35)), letters
+def lead_in(name, stop, ahead, behind):
+    """The line on which the nose wheel rolls to a stand, straight as at BNA, and at its beginning the gate's name in a frame for the crew:
+    the line, the black field, the frame and the letters."""
+    middle, right = stop - ahead * behind, np.array([ahead[1], -ahead[0]])
+    letters, half = written(name, NAME, middle - ahead * NAME / 2, ahead)
+    box = lambda more: Polygon([middle + right * x * (half + more) + ahead * y * (NAME / 2 + more) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])  # noqa: E731
+    return LineString([middle, stop + ahead]), box(0.45 + FRAME), box(0.35 + FRAME).difference(box(0.35)), letters
 
 
 def stand_paint(free):
@@ -907,12 +893,12 @@ def stand_paint(free):
     needs, red stripes where the bridge drives, yellow ones before doors, and white stalls for equipment. Common practice in the United
     States, not copied from BNA."""
     out = {"yellow": [], "black": [], "red": [], "white": []}
-    network = json.load(open(f"{REPO}/data/airport/taxi.json"))
+    names = {row["gate"]: row["name"] for row in table("data/airport/measured_stands.tsv")}
     found, lead, zones, boxes = stands(), [], [], []
     for name, stop, ahead in found:
         right = np.array([ahead[1], -ahead[0]])
-        lines = lead_in(name, stop, ahead, network)
-        box, frame, letters = name_box(name, lines, stop, ahead)
+        line, box, frame, letters = lead_in(name, stop, ahead, NAMED if names[name] == "-" else float(names[name]))
+        lines = [line]
         boxes.append(box)
         out["yellow"] += letters + [frame]
         for sign, (behind, side) in STOPS.items():

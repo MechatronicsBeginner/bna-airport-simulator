@@ -16,7 +16,8 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 from skimage.graph import MCP_Geometric
 
-sys.path[:0] = [__file__.rsplit("/", 2)[0] + "/ops"]
+sys.path[:0] = [__file__.rsplit("/", 2)[0] + "/ops", __file__.rsplit("/", 2)[0] + "/ground"]
+import bridge_way  # noqa: E402
 from sweeps import OUTLINE, Sweeps  # noqa: E402
 
 # the grid: metres behind the nose and to the right, and the size of a cell
@@ -28,10 +29,7 @@ SHORT = 7.0         # the longest straight stretch, so that feet stay on the gro
 STAY = 2280.0       # the shortest time at the gate, s. The order of all jobs is the same when an aircraft stays longer
 COMES, GOES = 25.0, 65.0  # vehicles are at their place so long after they set off, s
 HURRY = 45.0        # nobody walks longer than this to their work, s
-# what the jet bridge covers on the ground (world/buildings/jet_bridge_view.gd): from and to metres before the cab's middle, left, right:
-# its wheels and the stairs. The foot of the stairs, and the column at the round joint
-BRIDGE = ((4.4, 2.2, 1.9, 1.9), (10.0, 4.1, 0.0, 2.6))
-STAIRS, COLUMN = (9.9, 1.9), 1.7
+DRIVES = 50.0       # so long after it sets off the jet bridge stands still for sure, s
 # where people wait: metres to the right of the aircraft, and what they do there
 WAITS = {"loader_front": (7.0, "talk"), "loader_rear": (8.0, "talk"), "lead_rear": (10.5, "folded"), "lead_nose": (-4.0, "phone")}
 OTHERWISE = ["stand", "folded", "phone", "hips", "look", "shift"]
@@ -86,34 +84,23 @@ class Gate:
         self.vehicles = {row["job"]: Vehicle(row, crews.step, crews.sizes, crews.moments(row["job"])) for row in about["ways"]}
         homes = [Vehicle(row, crews.step, crews.sizes, (0.0, 0.0)) for row in about["homes"]]
         near = Point(axes.at(18, 0)).buffer(60)
-        self.always = [shape.intersection(near) for shape in (*crews.standing, *crews.walls, crews.roads) if shape.intersects(near)]
+        others = [shape for gate, bridge in crews.bridges.items() if gate != name for share in bridge.shares(5) for shape in bridge.on_ground(share)]
+        self.always = [shape.intersection(near) for shape in (*crews.standing, *crews.walls, *others, crews.roads) if shape.intersects(near)]
         self.plane = [Polygon([axes.at(b, s) for b, s in points]) for points, clear in OUTLINE if clear < TALL]
-        self.foot, self.docked = self.under_bridge(crews.bridges[name], 0.0)
-        self.swings = [shape for share in np.linspace(0, 1, 7) for shape in self.under_bridge(crews.bridges[name], share)[1]]
+        bridge = crews.bridges[name]
+        self.foot, self.docked = bridge.foot(1.0), bridge.on_ground(1.0)
+        self.swings = [shape for share in bridge.shares(9) for shape in bridge.on_ground(share)]
         anything = [shape for way in (*self.vehicles.values(), *homes) for shape in way.at(0, len(way.poses[0]))]
         self.unsafe = prepared(self.always + self.swings + anything)
         self.taken = []
         backs, sides = np.arange(*BACK, CELL), np.arange(*SIDE, CELL)
         self.spots = axes.spot - axes.ahead * backs[:, None, None] + axes.right * sides[None, :, None]
 
-    @staticmethod
-    def under_bridge(row, share):
-        """The foot of its stairs and what it covers on the ground, at the door (0) or on the way to where it waits (1)."""
-        hub, cab, rest = (np.array([float(row[f"{part}_east"]), float(row[f"{part}_north"])]) for part in ("hub", "cab", "rest"))
-        a, b = cab - hub, rest - hub
-        turn = np.angle(complex(*b) / complex(*a)) * share + np.angle(complex(*a))
-        far = np.hypot(*a) + (np.hypot(*b) - np.hypot(*a)) * share
-        way = np.array([math.cos(turn), math.sin(turn)])
-        side, out = np.array([way[1], -way[0]]), [Point(hub).buffer(COLUMN)]
-        for first, last, left, right in BRIDGE:
-            out.append(Polygon([hub + way * (far - s) + side * x for s, x in ((first, -left), (last, -left), (last, right), (first, right))]))
-        return hub + way * (far - STAIRS[0]) + side * STAIRS[1], out
-
     def there(self, begins, ends):
         """Everything that can be in the way between two moments, in seconds after docking."""
         docks, leaves = self.crews.moments("bridge")
         shapes = self.always + self.plane + [shape for vehicle in self.vehicles.values() for shape in vehicle.during(begins, ends)]
-        return shapes + (self.docked if begins > docks + 50 and ends < leaves else self.swings)
+        return shapes + (self.docked if begins > docks + DRIVES and ends < leaves else self.swings)
 
     def cells(self, spots):
         back, side = self.axes.seen_all(np.atleast_2d(spots))
@@ -173,7 +160,7 @@ class Crews:
         self.gates, self.step, self.ground, self.Axes, self.standing, self.roads = service["gates"], service["step"], ground, axes, standing, roads
         self.sizes = {row["model"]: (float(row["front"]), float(row["back"]), max(float(row["left"]), float(row["right"]))) for row in table("assets/kit/sizes.tsv")}
         self.times = {row["job"]: (float(row["begins"]), float(row["ends"])) for row in table("data/ops/gate_jobs.tsv")}
-        self.bridges = {row["gate"]: row for row in table("assets/buildings/bridges.tsv")}
+        self.bridges = {bridge.gate: bridge for bridge in bridge_way.bridges()}
         walls = json.load(open(f"{repository}/data/airport/buildings.json"))["items"]
         self.walls = [Polygon(np.reshape(one["points"], (-1, 2))).buffer(0.3) for one in walls]
         self.sweeps, self.steps = Sweeps(repository), {}

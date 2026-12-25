@@ -19,6 +19,12 @@ BUMPER, HOOD_RIGHT, STEP = 2.60, 0.18, 0.12
 WHEELS = 3.3
 # length of one tunnel, then the shortest and the longest way from the round joint to the cab's middle that three of them can reach
 SETS = ((7.6, 12.3, 20.4), (13.0, 17.7, 36.6))
+# the view (world/buildings/jet_bridge_view.gd): the round joint ends and the outer tunnel ends so far from the middles of joint and cab, a walkway
+# has a column every so many metres, the feet of columns are twice FOOT wide, and somebody steps from the stairs so far behind the cab and to its right
+ROTUNDA, TUNNEL_END, POST_EVERY, FOOT, STAIR_FOOT = 1.9, 1.6, 8.0, 1.55, (9.9, 1.9)
+# metres that parts reach below the walking height: walkway, tunnels with their cables, the cab, and the air unit under the outer tunnel, which hangs
+# between so many metres from that tunnel's inner end. Its outlet from there: ahead, aside, up
+WALK_LOW, TUNNEL_LOW, CAB_LOW, UNIT_LOW, UNIT, OUTLET = 0.35, 1.0, 0.75, 1.95, (2.0, 5.4), (3.75, 0.72, -1.70)
 
 
 def unit(v):
@@ -118,6 +124,48 @@ class Bridge:
     def shares(self, count):
         """Shares that show its whole way."""
         return np.linspace(0.0, 1.0, count) if self.moves else (1.0,)
+
+    def columns(self):
+        """The feet of the column below the round joint and of those below a long walkway."""
+        way = unit(self.wall - self.hub)
+        inner = self.hub + way * ROTUNDA
+        count = int(np.linalg.norm(self.wall - inner) // POST_EVERY)
+        return [_box(spot, way, -FOOT, FOOT, FOOT, FOOT) for spot in [self.hub, *(self.wall + (inner - self.wall) * (k + 1) / (count + 1) for k in range(count))]]
+
+    def on_ground(self, share):
+        """Everything of it that stands on the ground: columns, driven wheels and stairs."""
+        return [*self.columns(), wheels(self.hub, self.cab(share)), stairs(self.hub, self.cab(share))]
+
+    def foot(self, share):
+        """Where somebody steps from its stairs."""
+        cab = self.cab(share)
+        way = unit(cab - self.hub)
+        return cab - way * STAIR_FOOT[0] + right_of(way) * STAIR_FOOT[1]
+
+    def below(self, shares):
+        """What it leaves free below itself at these shares of its way: pairs of metres above the ground and the shape seen from above."""
+        near = self.floors["hub"] - self.grounds["hub"]
+        far = min(self.floors[end] - self.grounds[end] for end in ("cab", "rest"))
+        out = [(near - WALK_LOW, walkway(self.wall, self.hub))] + [(0.0, foot) for foot in self.columns()]
+        for share in shares:
+            cab = self.cab(share)
+            way, long = unit(cab - self.hub), float(np.linalg.norm(cab - self.hub))
+            middle, hangs = (near + far) / 2, long - TUNNEL_END - self.tunnel
+            out += [(min(near, middle) - TUNNEL_LOW, _box(self.hub, way, ROTUNDA, long / 2, 1.45, 1.45)),
+                    (min(far, middle) - TUNNEL_LOW, _box(self.hub, way, long / 2, long, 1.45, 1.45)),
+                    (min(near, far) - UNIT_LOW, _box(self.hub, way, hangs + UNIT[0], hangs + UNIT[1], 1.05, 1.05)),
+                    (0.0, wheels(self.hub, cab)), (0.0, stairs(self.hub, cab)), (far - CAB_LOW, cabin(cab, self.look, 0.5))]
+        return out
+
+    def air_outlet(self, ahead):
+        """At the aircraft's door: where the air unit's hose begins, as east, north and height, and the way to the side it leaves on, which is the
+        one that looks towards the tail of an aircraft whose nose points `ahead`."""
+        flat = unit(self.door - self.hub)
+        start = np.append(self.hub + flat * ROTUNDA, self.floors["hub"])
+        stop = np.append(self.door - flat * TUNNEL_END, self.floors["cab"])
+        side = right_of(flat)
+        side = -side if side @ ahead > 0 else side
+        return stop - unit(stop - start) * (self.tunnel - OUTLET[0]) + np.append(side * OUTLET[1], OUTLET[2]), side
 
 
 def bridges():

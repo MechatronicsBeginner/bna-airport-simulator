@@ -1,9 +1,2 @@
 # Doors of parked aircraft that stand open, because something stands in front of them. Made by place_vehicles.py; do not edit.
 gate	door
-C20	hold_front
-C20	hold_rear
-C20	galley_front
-C20	galley_rear
-T6	hold_front
-T6	hold_rear
-T6	galley_front

@@ -18,7 +18,8 @@ from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-sys.path[:0] = [__file__.rsplit("/", 1)[0], __file__.rsplit("/", 2)[0] + "/terminal", __file__.rsplit("/", 2)[0] + "/ops"]
+sys.path[:0] = [__file__.rsplit("/", 1)[0], __file__.rsplit("/", 2)[0] + "/terminal", __file__.rsplit("/", 2)[0] + "/ops", __file__.rsplit("/", 2)[0] + "/ground"]
+import bridge_way  # noqa: E402
 import curbs  # noqa: E402
 import flight_crews  # noqa: E402
 from clothes import PERSONS, dressed  # noqa: E402
@@ -325,7 +326,7 @@ def main():
         doors.setdefault(row["gate"], set()).add(row["door"])
     parked = {row["gate"]: row["apu"] == "1" for row in table("data/airport/parked.tsv")}
     everything, roads = standing(ramp), driven()
-    things = unary_union(everything)
+    things = unary_union(everything + [shape for bridge in bridge_way.bridges() for share in bridge.shares(5) for shape in bridge.on_ground(share)])
     both = unary_union([things, roads])
     flights = flight_crews.Crews(REPO, table, ground, Axes, everything, roads)
     for gate, axes in stands():

@@ -55,6 +55,20 @@ TUG_WAITS, TUG_WORKS, BAR, TUG_AHEAD, BACKS_OFF, TUG_BEND = (-6.2, -5.9, -5.6, -
 SHUNTS = tuple((ahead, side) for ahead in (2.0, 4.0, 6.0, 9.0, 12.0, 16.0, 20.0, 25.0) for side in (-1, 1))
 
 
+class Things:
+    """Shapes among which somebody looks for a way. They are prepared, because some have thousands of corners and are asked very often."""
+
+    def __init__(self, shapes):
+        self.tree = shapely.STRtree(shapes)
+        shapely.prepare(self.tree.geometries)
+
+    def touch(self, shapes):
+        """Whether any of some shapes touches any of these."""
+        shapes = np.atleast_1d(shapes)
+        asks, answers = self.tree.query(shapes)
+        return bool(shapely.intersects(self.tree.geometries[answers], shapes[asks]).any())
+
+
 class Way:
     """What one job brings to the aircraft: units one behind the other, and where each is at every STEP metres of the first one's way."""
 
@@ -64,7 +78,7 @@ class Way:
         self.job, self.units, self.poses, self.there, self.closed, self.backs = job, units, poses, there, closed, backs or []
 
     def shapes(self, kit, margin, start=0, stop=None):
-        return [kit.footprint(unit, *pose[:2], pose[2], margin) for unit, row in zip(self.units, self.poses) for pose in row[start:stop]]
+        return np.concatenate([kit.footprints(unit, row[start:stop], margin) for unit, row in zip(self.units, self.poses)])
 
     def at(self, kit, index, margin=0.0):
         return unary_union([kit.footprint(unit, *row[index][:2], row[index][2], margin) for unit, row in zip(self.units, self.poses)])
@@ -135,8 +149,8 @@ class Gates:
         """Whether nothing is in the way that always stands there, and no other aircraft can come by."""
         for unit, row in zip(way.units, way.poses):
             height = self.kit.SIZES[unit][2]
-            shapes = [self.kit.footprint(unit, *pose[:2], pose[2], MARGIN) for pose in row]
-            if len(self.tree.query(shapes, predicate="intersects")[0]):
+            shapes = self.kit.footprints(unit, row, MARGIN)
+            if self.tree.touch(shapes):
                 return False
             if any(self.ramp.sweeps.hits(shape, stand.gate) or not self.ramp.obstacles.free(shape, height) for shape in shapes):
                 return False
@@ -148,7 +162,7 @@ class Gates:
         top = max(self.kit.SIZES[unit][2] for unit in way.units)
         parts = [part for part, clear in stand.aircraft() if top > clear]
         shapes = way.shapes(self.kit, 0.1, 0, None if way.closed else -3)
-        return not any(shape.intersects(part) for shape in shapes for part in parts)
+        return not any(shapely.intersects(shapes, part).any() for part in parts)
 
     def turns_in(self, stand, kind, job, spot, lane, begin, radius):
         """Away from the wall along a lane, then a right turn towards the aircraft, until the middle stands at the spot."""
@@ -186,9 +200,9 @@ class Gates:
         there = ways.nearest(rows[0][:, :2], stand.at(near + 0.9, side))
         return Way("rear_train", ["tug", *carts], rows, there * STEP, True, [(len(way) - 1, len(rows[0]) - 1)])
 
-    def ways_home(self, stand, pushes):
+    def ways_home(self, stand, bridges, pushes):
         """How the push tug comes back from each place where it lets go: away from the aircraft, round to the stand, and backwards into its place.
-        `pushes` holds the nose wheel and the aircraft's heading at the end of each push."""
+        The bridge of its own gate waits by then. `pushes` holds the nose wheel and the aircraft's heading at the end of each push."""
         kit, wall = self.kit, stand.heading + 180
         own = {id(shape) for shape in self.ground[stand.gate]}
         # everything that stands, the ways of the vehicles at other gates, and the aircraft that may stand there
@@ -197,7 +211,9 @@ class Gates:
         for other in self.stands:
             if other is not stand:
                 still += [part for part, _ in other.aircraft()]
-        tree, out = shapely.STRtree(still), []
+        top = kit.SIZES["pushback"][2] + self.ramp.obstacles.SPARE
+        still += [shape for bridge in bridges.values() for low, shape in bridge.below((0.0,) if bridge.gate == stand.gate else bridge.shares(9)) if low < top]
+        tree, out = Things(still), []
         into = []
         for ahead, side in SHUNTS:
             a = stand.at(self.waits[stand.gate] - REAR["pushback"], 0.0)
@@ -235,17 +251,18 @@ class Gates:
         return Way("tug", ["pushback", "towbar"], rows, (len(backs) - 1) * STEP, False)
 
     def clear(self, way, tree):
-        """Whether nothing of a tree of shapes and no building is in the way. Two poses are half a metre apart, so every second one is enough."""
+        """Whether nothing of a tree of shapes and no building is in the way. Two poses are half a metre apart, so every second one is enough.
+        Bridges must be among the shapes."""
         for unit, row in zip(way.units, way.poses):
-            shapes = [self.kit.footprint(unit, *pose[:2], pose[2], 0.1) for pose in row[::2]]
-            if len(tree.query(shapes, predicate="intersects")[0]) or not all(self.ramp.obstacles.free(shape, self.kit.SIZES[unit][2]) for shape in shapes):
+            shapes = self.kit.footprints(unit, row[::2], 0.1)
+            if tree.touch(shapes) or not all(self.ramp.obstacles.free(shape, self.kit.SIZES[unit][2], False) for shape in shapes):
                 return False
         return True
 
     def find_ways(self, stand):
         """All ways of one gate, or as many as there is room for."""
         kit, found, fuel = self.kit, {}, self.fuel[stand.gate]
-        self.tree = shapely.STRtree(self.ramp.taken)
+        self.tree = Things(self.ramp.taken)
 
         def first(options, fits=lambda way: True):
             for way in options:
@@ -263,7 +280,7 @@ class Gates:
                 # the loader drives while the train waits, and the train drives while the loader stands at the hold
                 if first((self.train(stand, strip, behind, side, carts, turns) for carts in (("cart_empty", "cart"), ("cart",)) for turns in TURNS for side in TRAIN_SIDES
                           if strip - side >= 2 * OVAL),
-                         lambda way: not any(way.at(kit, 0).intersects(shape) for shape in (rests, drives)) and not way.swept(kit, 0.1).intersects(works)):
+                         lambda way: not any(way.at(kit, 0).intersects(shape) for shape in (rests, drives)) and not shapely.intersects(way.shapes(kit, 0.1), works).any()):
                     break
         others = [way.swept(kit, 0.1) for job, way in found.items() if job != "front_loader"]
         if "front_loader" in found:
@@ -288,25 +305,25 @@ class Gates:
             # a cone in the lane of a vehicle goes closer to the wing tip
             for closer in (0.0, 0.3, 0.6, 0.9, 1.2, 1.5):
                 spot = stand.at(float(back), float(side) - math.copysign(closer, float(side))) + rng.uniform(-1, 1, 2) * float(spread)
-                if kind != "cone" or len(self.tree.query(kit.footprint(kind, *spot, heading, 0.05), predicate="intersects")) == 0:
+                if kind != "cone" or not self.tree.touch(kit.footprint(kind, *spot, heading, 0.05)):
                     out.append((job, kind, spot, heading))
                     break
         return out
 
-    def lay_out(self, docked, pushes):
+    def lay_out(self, bridges, pushes):
         self.first = len(self.ramp.taken)
         for number, stand in enumerate(self.stands):
             # every second gate is one where aircraft get fuel, at the others they get meals. If its truck finds no room, the other one may
             wanted = number % 2 == 0
             if not self.arrange(stand, wanted) and not self.arrange(stand, not wanted):
                 self.arrange(stand, wanted)
-        self.tree = shapely.STRtree(self.ramp.taken)
+        self.tree = Things(self.ramp.taken)
         for stand in self.stands:
             if stand.gate in self.waits:
-                self.ways_home(stand, pushes[stand.gate])
+                self.ways_home(stand, bridges, pushes[stand.gate])
             rng, found = self.chance(stand, 53), self.ways[stand.gate]
             self.things[stand.gate] = self.lay_things(stand, rng)
-            self.kit.hoses.append((stand.gate, "air", self.kit.air_hose(stand, docked[stand.gate], rng)))
+            self.kit.hoses.append((stand.gate, "air", self.kit.air_hose(stand, bridges[stand.gate], rng)))
             if "fuel_truck" in found:
                 truck = found["fuel_truck"].poses[0][-1]
                 turn = math.radians(truck[2])

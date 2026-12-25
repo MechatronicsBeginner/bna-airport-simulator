@@ -50,9 +50,10 @@ const BOARD: Vector3 = Vector3(0.0, 2.90, -0.55)
 const BOARD_LETTERS: Vector3 = Vector3(0.0, 0.82, 0.121)
 const BOARD_LETTER: float = 0.56
 const WHITE_INK: Color = Color(0.93, 0.94, 0.95)
-## The rubber that the driven wheels leave, and the ground its picture covers.
+## The rubber that the driven wheels leave on their way to the aircraft, the ground its picture covers, and how far its middle lies behind their stop.
 const SCUFFS: String = "res://assets/ground/bridge_wear.png"
-const SCUFFED: Vector3 = Vector3(14.0, 2.0, 10.0)
+const SCUFFED: Vector3 = Vector3(10.0, 2.0, 14.0)
+const SCUFFS_BACK: float = 4.0
 const REACH: float = 2500.0
 const SIGN_REACH: float = 300.0
 
@@ -222,7 +223,7 @@ func _add(row: Dictionary) -> void:
 	# the driven wheels left their rubber where they stand most of the time, at the aircraft
 	_arrange(bridge, _steps.takes)
 	var scuffs: Decal = StandWearView.lay(load(SCUFFS) as Texture2D, SCUFFED)
-	scuffs.transform = bridge.carriage.drawing.transform
+	scuffs.transform = bridge.bogie.drawing.transform.translated_local(Vector3(0.0, 0.0, SCUFFS_BACK))
 	gate.add_child(scuffs)
 	if bridge.way.moves():
 		_bridges[str(row["gate"])] = bridge
@@ -279,7 +280,7 @@ func _warn(bridge: Bridge, warns: bool, now: float) -> void:
 		drawing.set_instance_shader_parameter("beacon", fposmod(turn, TAU) if warns else -1.0)
 	for glow: Node3D in bridge.glows:
 		glow.visible = warns
-		glow.global_basis = Basis(Vector3.UP, -turn)
+		glow.basis = (glow.get_parent() as Node3D).basis.inverse() * Basis(Vector3.UP, -turn)
 
 
 func _add_glow(carrier: Node3D, place: Vector3) -> Node3D:
