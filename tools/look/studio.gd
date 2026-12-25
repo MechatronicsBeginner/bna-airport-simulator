@@ -1,7 +1,8 @@
 extends Node3D
 ## One thing on a plain floor under the game's sky, for a quick look while it is being made.
 ## Arguments after --: out=FOLDER what=plane eyes=NAME:X,Y,Z,X,Y,Z,LENS;... (where the camera stands, what it looks at, degrees)
-## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE[,UP];...
+## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE[,UP[,BOX]];...
+## (BOX from 0 to 1: how far the box of a catering truck is raised)
 ## rolling=METRES,DEGREES turns their wheels that far and steers the front ones to the left
 ## simple=8 draws every model with the detail it has eight times farther away
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
@@ -94,6 +95,10 @@ func _kit() -> Node3D:
 			var vehicle: MeshInstance3D = models.driving(entry.get_slice(":", 0), place, look)
 			vehicle.set_instance_shader_parameter("rolling", Vector2(turned[0], deg_to_rad(turned[1])))
 			all.add_child(vehicle)
+		elif numbers.size() > 8:
+			var truck: MeshInstance3D = models.lifting(entry.get_slice(":", 0), place, look)
+			truck.set_instance_shader_parameter("lifted", numbers[8])
+			all.add_child(truck)
 		else:
 			all.add_child(models.copy(entry.get_slice(":", 0), place, look))
 	return all

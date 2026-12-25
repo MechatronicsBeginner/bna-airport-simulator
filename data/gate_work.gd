@@ -13,8 +13,9 @@ var jobs: Dictionary[String, Vector2] = {}
 ## When the tug begins to push, and when its bar is off again. NEVER while nobody knows.
 var pushed: float = NEVER
 var let_go: float = NEVER
-## The nose wheel: east, north and the heading in which it rolls forward. Now, and where the tug lets go of it.
+## The nose wheel: east, north and the heading in which it rolls forward. Now, where the push begins, and where the tug lets go of it.
 var nose: Vector3
+var nose_at_start: Vector3
 var nose_at_end: Vector3
 ## For what drives beside the aircraft.
 var ground: GroundMap

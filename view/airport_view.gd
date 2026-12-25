@@ -20,6 +20,8 @@ var _riders: RidersView
 var _stations: BusStationView
 var _buildings: BuildingView
 var _bridges: JetBridgeView
+var _gates: GateView
+var _hoses: HoseView
 ## Finished models and people are loaded once and shared by everything that shows them.
 var _kit: KitModels = KitModels.new()
 var _people: PeopleModels = PeopleModels.new()
@@ -44,7 +46,7 @@ func build(with_grass: bool) -> void:
 		["lights and signs", func() -> void: _add_airfield()],
 		["cars and trucks", func() -> void: _add_vehicles()],
 		["people", func() -> void: _crews = CrewView.new(_people, _kit); add_child(_crews)],
-		["ramp traffic", func() -> void: _ramp = RampTrafficView.new(_kit, _people); add_child(_ramp)],
+		["ramp traffic", func() -> void: _add_ramp_traffic()],
 		["bus passengers", func() -> void: _riders = RidersView.new(_people, _ramp); add_child(_riders)],
 	]
 	if with_grass:
@@ -93,6 +95,8 @@ func follow(camera: Camera3D, moment: float) -> void:
 ## Shows the work at the gates: bridges and vehicles that drive to the aircraft and away again. `now` in seconds of game time.
 func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 	_bridges.show_work(works, now)
+	_gates.show_work(works, now)
+	_hoses.show_work(works, now)
 
 
 func _add_airfield() -> void:
@@ -117,10 +121,18 @@ func _add_stations() -> void:
 	add_child(_stations)
 
 
+func _add_ramp_traffic() -> void:
+	_ramp = RampTrafficView.new(_kit, _people)
+	add_child(_ramp)
+	_gates = GateView.new(_kit, _people)
+	add_child(_gates)
+
+
 func _add_vehicles() -> void:
 	add_child(CarParkView.new())
 	add_child(VehicleView.new(_kit))
-	add_child(HoseView.new(_kit))
+	_hoses = HoseView.new(_kit)
+	add_child(_hoses)
 	_traffic = TrafficView.new(_kit)
 	_traffic.set_process(false)
 	add_child(_traffic)

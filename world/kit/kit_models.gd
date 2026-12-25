@@ -15,6 +15,7 @@ var _tinted: ShaderMaterial = ShaderMaterial.new()
 var _window: ShaderMaterial = ShaderMaterial.new()
 var _meshes: Dictionary[String, Mesh] = {}
 var _rolling: Dictionary[String, ShaderMaterial] = {}
+var _lifting: Dictionary[String, ShaderMaterial] = {}
 var _shade: GroundShade = GroundShade.common()
 
 
@@ -59,9 +60,26 @@ func copy(model: String, place: Transform3D, look: Color, stands: bool = true) -
 ## the front ones are turned to the left in radians. Vehicles that stand do without, because a mesh that changes costs more shadow time.
 func driving(model: String, place: Transform3D, look: Color) -> MeshInstance3D:
 	var drawing: MeshInstance3D = copy(model, place, look)
+	roll(drawing, model, true)
+	return drawing
+
+
+## Lets the wheels of a copy turn from now on, or not any more.
+func roll(drawing: MeshInstance3D, model: String, turns: bool) -> void:
 	for surface: int in drawing.mesh.get_surface_count():
 		if (drawing.mesh as ArrayMesh).surface_get_name(surface) == "body":
-			drawing.set_surface_override_material(surface, _rolling_body(model))
+			drawing.set_surface_override_material(surface, _rolling_body(model) if turns else null)
+
+
+## One copy of a catering truck that drives and raises its box: `rolling` as above, and `lifted` from 0 to 1.
+func lifting(model: String, place: Transform3D, look: Color) -> MeshInstance3D:
+	var drawing: MeshInstance3D = copy(model, place, look)
+	if _lifting.is_empty():
+		_lifting = {"body": _body(model, preload("res://world/kit/kit_rolling.gdshader")), "label": _label.duplicate(), "glass": _glass.duplicate()}
+		for part: String in _lifting:
+			_lifting[part].set_shader_parameter("lifts", true)
+	for surface: int in drawing.mesh.get_surface_count():
+		drawing.set_surface_override_material(surface, _lifting[(drawing.mesh as ArrayMesh).surface_get_name(surface)])
 	return drawing
 
 

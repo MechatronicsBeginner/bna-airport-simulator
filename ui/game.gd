@@ -138,7 +138,9 @@ func show_now(passed: float, delta: float) -> void:
 	var after: Snapshot = replay.after() if replay.active else clock.after
 	var everybody: Array[AircraftState] = stage.everybody(replay.before() if replay.active else clock.before, after, moment)
 	aircraft.show_all(everybody, passed)
-	airport.show_work(stage.works(after, moment), seconds_on_screen())
+	var works: Dictionary[String, GateWork] = stage.works(after, moment)
+	airport.show_work(works, seconds_on_screen())
+	aircraft.show_work(works, seconds_on_screen())
 	_keep_following()
 	if replay.active:
 		_replay_bar.show_moment()

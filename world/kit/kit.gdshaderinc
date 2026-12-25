@@ -14,6 +14,7 @@ uniform float polish = 0.0;
 #ifdef ROLLING
 // metres the wheels have rolled, and how far the front ones are turned to the left, in radians
 instance uniform vec2 rolling = vec2(0.0);
+#include "lift.gdshaderinc"
 #endif
 
 // red daylight, green rubbed edges, blue dirt in corners, alpha closeness to the upper edge of a wall
@@ -71,6 +72,8 @@ void vertex() {
 		mat3 steer = mat3(vec3(cos(left), 0.0, -sin(left)), vec3(0.0, 1.0, 0.0), vec3(sin(left), 0.0, cos(left)));
 		VERTEX = CUSTOM0.xyz + steer * roll * (VERTEX - CUSTOM0.xyz);
 		NORMAL = steer * roll * NORMAL;
+	} else if (lifts) {
+		lower_box(VERTEX, NORMAL);
 	}
 #endif
 	out_way = NORMAL;

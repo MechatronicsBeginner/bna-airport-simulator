@@ -6,10 +6,13 @@ extends Node
 ## who= names what the followed aircraft does: approach, rollout, taxi_in, parked, taxi_out, waiting, line_up or takeoff. The clock runs on
 ## until somebody does. It also takes a gate or the number of a flight. for=SECONDS waits until it has done so for that long.
 ## A camera also takes zoom=, turn= and drag=X,Y as one wish before the picture. replay=SECONDS shows the replay at this many
-## seconds after the touchdown.
+## seconds after the touchdown. beside=BACK,SIDE,UP,BACK,SIDE,UP,LENS puts the eye somewhere beside the followed aircraft and looks at another
+## spot there: metres behind the nose, to its right and above the ground.
 
 ## Seconds of game time after which nobody is looked for any more.
 const LONGEST_SEARCH: float = 5400.0
+## Metres from the aircraft's middle to its nose.
+const NOSE: float = 19.83
 
 var _game: Game
 
@@ -28,7 +31,7 @@ func _ready() -> void:
 		shot[key] = argument.substr(key.length() + 1)
 		if key == "out":
 			await _take(shot, began)
-			for once: String in ["zoom", "turn", "drag", "who", "for", "replay"]:
+			for once: String in ["zoom", "turn", "drag", "who", "for", "replay", "beside"]:
 				shot.erase(once)
 	# Godot 4.8 hangs for ever if it quits while shaders still compile in the background
 	OS.kill(OS.get_process_id())
@@ -53,6 +56,8 @@ func _take(shot: Dictionary[String, String], began: int) -> void:
 	wishes.look = Vector2(float(drag[0]), float(drag[1]))
 	_game.rig.advance(1.0, wishes)
 	_game.rig.advance(1.0, CameraWishes.new())
+	if shot.has("beside"):
+		_stand_beside(shot["beside"].split_floats(","))
 	for _i: int in 3:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -63,6 +68,18 @@ func _take(shot: Dictionary[String, String], began: int) -> void:
 	print("%s: number %d %s, camera %s, lens %.1f, game time %.0f s" % [file, _game.number,
 		"%s %s at gate %s" % [visit.callsign, Visit.NAMES[visit.phase], visit.gate] if visit != null else "", _game.rig.position, _game.rig.fov,
 		SimTime.to_seconds(_game.sim.now)])
+
+
+func _stand_beside(numbers: PackedFloat64Array) -> void:
+	var aircraft: Transform3D = _game.aircraft.view_of(_game.number).global_transform
+	var type: AircraftType = _game.flights.types[Game.TYPE]
+	var spots: Array[Vector3] = []
+	for first: int in [0, 3]:
+		spots.append(aircraft * Vector3(numbers[first + 1], numbers[first + 2] - type.cg_height, numbers[first] - NOSE))
+	_game.rig.look_at_from_position(spots[0], spots[1])
+	_game.rig.fov = numbers[6]
+	_game.rig.near = 0.3
+	_game.airport.follow(_game.rig, _game.seconds_on_screen())
 
 
 ## Lets the airport run until somebody does what is wanted, and follows them.

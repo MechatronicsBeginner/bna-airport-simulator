@@ -16,6 +16,8 @@ const PARKED: String = "res://data/airport/parked.tsv"
 const DOORS: String = "res://assets/vehicles/doors.tsv"
 ## From the point on the wall that a stand is named for back to the middle of a parked 737, metres. Its nose is 9.7 m from the wall.
 const STAND_DEPTH: float = 28.4
+## The doors that open for the work at a gate, named like the jobs, and the seconds that each of them needs.
+const DOORS_TAKE: Dictionary[String, float] = {"hold_front": 9.0, "hold_rear": 9.0, "galley_front": 5.0}
 
 ## Every aircraft that can be selected: first those that come and go, in the order in which they were given, then the scenery.
 var nodes: Array[Node3D] = []
@@ -67,6 +69,19 @@ func show_all(states: Array[AircraftState], delta: float) -> void:
 			nodes.append(_taken[state.number])
 		nodes.append_array(_scenery)
 		changed.emit()
+
+
+## Opens and closes the doors of the aircraft at their gates. `now` is in seconds of game time.
+func show_work(works: Dictionary[String, GateWork], now: float) -> void:
+	for gate: String in works:
+		var work: GateWork = works[gate]
+		var shares: Dictionary[String, float] = {}
+		for door: String in DOORS_TAKE:
+			var share: float = work.share(door, now, DOORS_TAKE[door])
+			if share > 0.0:
+				shares[door] = smoothstep(0.0, 1.0, share)
+		if _taken.has(work.number):
+			_taken[work.number].show_doors(shares, _kit)
 
 
 func view_of(number: int) -> AircraftView:
@@ -167,6 +182,7 @@ func _create(type_id: String) -> AircraftView:
 
 func _put_away(view: AircraftView) -> void:
 	view.visible = false
+	view.show_doors({}, _kit)
 	_spare.get_or_add(view.type_id(), []).append(view)
 
 

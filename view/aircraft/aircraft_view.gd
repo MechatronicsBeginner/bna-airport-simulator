@@ -71,6 +71,9 @@ var _hazes: Dictionary[String, HeatHaze] = {}
 var _shown: AircraftState
 var _shade: Decal
 var _shade_middle: Vector3
+## How far each door is open, and what stands behind those that were open once.
+var _doors: Dictionary[String, float] = {}
+var _rooms: Dictionary[String, Node3D] = {}
 
 
 ## `folder` holds the model and its pictures, for example "res://assets/aircraft/b738".
@@ -210,29 +213,56 @@ func _shade_ground(ground: float, clearance: float) -> void:
 
 ## Opens doors on the right side, by their names in the joints file. Behind them stand finished models of the same names.
 func open_doors(doors: PackedStringArray, models: KitModels) -> void:
+	var shares: Dictionary[String, float] = {}
+	for door: String in doors:
+		shares[door] = 1.0
+	show_doors(shares, models)
+
+
+## How far each door is open, from 0 to 1. A door that is not named is closed. The doors of the holds rise from their lower edge, those of the
+## galleys swing forward from their rear edge.
+func show_doors(shares: Dictionary[String, float], models: KitModels) -> void:
+	if shares == _doors:
+		return
+	_doors = shares.duplicate()
 	var rows: Dictionary = _joints.get("_openings", {}) as Dictionary
 	var edges: PackedVector4Array = []
 	var corners: PackedFloat32Array = []
-	for door: String in doors:
+	for door: String in _rooms:
+		_rooms[door].visible = shares.get(door, 0.0) > 0.0
+	for door: String in shares:
+		if shares[door] <= 0.0:
+			continue
 		var row: Array = rows[door] as Array
 		var edge: Vector4 = Vector4(float(row[0]), float(row[1]), float(row[2]), float(row[3]))
+		if not _rooms.has(door):
+			_rooms[door] = _add_room(door, edge, models)
+		if door.begins_with("hold"):
+			edge.w = lerpf(edge.y, edge.w, shares[door])
+		else:
+			edge.x = lerpf(edge.z, edge.x, shares[door])
 		edges.append(edge)
 		corners.append(float(row[4]))
-		var inside: MeshInstance3D = models.copy(door, Transform3D.IDENTITY, Color(0.80, 0.81, 0.82, 0.35), false)
-		inside.layers |= INSIDE_LAYER
-		add_child(inside)
-		var lamp: OmniLight3D = OmniLight3D.new()
-		lamp.position = Vector3(0.0, edge.w - DOOR_LAMP_DROP, (edge.x + edge.z) / 2.0)
-		lamp.omni_range = DOOR_LAMP_REACH
-		lamp.light_energy = DOOR_LAMP
-		lamp.light_color = DOOR_LAMP_COLOUR
-		lamp.light_cull_mask = INSIDE_LAYER
-		add_child(lamp)
+	_skin.set_shader_parameter("openings", edges.size())
 	edges.resize(MOST_DOORS)
 	corners.resize(MOST_DOORS)
 	_skin.set_shader_parameter("opening", edges)
 	_skin.set_shader_parameter("opening_corner", corners)
-	_skin.set_shader_parameter("openings", doors.size())
+
+
+## What is seen behind an open door, with the lamp in its ceiling.
+func _add_room(door: String, edge: Vector4, models: KitModels) -> Node3D:
+	var room: MeshInstance3D = models.copy(door, Transform3D.IDENTITY, Color(0.80, 0.81, 0.82, 0.35), false)
+	room.layers |= INSIDE_LAYER
+	add_child(room)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.position = Vector3(0.0, edge.w - DOOR_LAMP_DROP, (edge.x + edge.z) / 2.0)
+	lamp.omni_range = DOOR_LAMP_REACH
+	lamp.light_energy = DOOR_LAMP
+	lamp.light_color = DOOR_LAMP_COLOUR
+	lamp.light_cull_mask = INSIDE_LAYER
+	room.add_child(lamp)
+	return room
 
 
 ## Moves one part. Slide and turn run from 0 (at rest) to 1 (fully out); some parts also turn the other way below 0.

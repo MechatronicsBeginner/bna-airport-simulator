@@ -16,6 +16,10 @@ const SIDEWAYS: float = 1.1
 ## Seconds between stopping and driving the other way.
 const SHIFTS: float = 1.4
 const TUG: String = "tug"
+const CATERING: String = "catering"
+## Seconds in which the catering truck raises its box or brings it down, and those that it stands still before and after.
+const LIFTS: float = 20.0
+const WAITS: float = 4.0
 ## The middle of the push tug and of its bar ahead of the nose wheel, in metres.
 const TUG_AHEAD: float = 7.7
 const BAR_AHEAD: float = 2.75
@@ -207,6 +211,14 @@ static func going_home(work: GateWork, way: Way, unit: int, metres: float) -> Tr
 		return place
 	var off: Transform3D = way.place(unit, 0.0).affine_inverse() * _beside_nose(work, work.nose_at_end, TUG_AHEAD if unit == 0 else BAR_AHEAD)
 	return place * off.interpolate_with(Transform3D.IDENTITY, smoothstep(0.0, SETTLES, metres))
+
+
+## How far the box of the catering truck is up, from 0 as it drives to 1 at the aircraft's door.
+static func lifted(way: Way, work: GateWork, now: float) -> float:
+	if work == null or not work.jobs.has(way.job):
+		return 0.0
+	var time: Vector2 = work.jobs[way.job]
+	return clampf(minf(now - time.x - takes(way.comes) - WAITS, time.y - WAITS - now) / LIFTS, 0.0, 1.0)
 
 
 ## Seconds until everything on a way has come to the aircraft, or is back at its place.

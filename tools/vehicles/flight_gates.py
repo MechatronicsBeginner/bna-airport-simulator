@@ -364,6 +364,11 @@ class Gates:
             things = [{"job": job, "model": kind, "place": [*map(number, spot), number(kit.ground(spot)[0]), number(heading % 360)]}
                       for job, kind, spot, heading in self.things[stand.gate]]
             out[stand.gate] = {"ways": rows, "homes": homes, "things": things}
+        with open(path.replace("assets/vehicles/service.json", "data/ops/gate_offers.tsv"), "w") as file:
+            print("# Which vehicles have room to come to an aircraft at each gate with flights. Made by tools/vehicles/place_vehicles.py; do not edit.", file=file)
+            print("gate", "vehicles", sep="\t", file=file)
+            for gate, about in out.items():
+                print(gate, " ".join(row["job"] for row in about["ways"]), sep="\t", file=file)
         with open(path, "w") as file:
             json.dump({"about": "What comes and goes with the flights at each gate. Made by tools/vehicles/place_vehicles.py; do not edit. A pose on a "
                                 "way: east [m], north [m], height [m], heading [deg], climb [m/m]; one every `step` metres.",
