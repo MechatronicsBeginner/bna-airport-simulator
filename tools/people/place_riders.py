@@ -33,7 +33,11 @@ FOOT, SLOPE, HEAD = 3.55, 5.15, 14.10
 SLOPE_SPEED = 0.5  # metres a second along the slope
 OPENING = 1.34
 KEEP_RIGHT = 0.75
-OFF, ON = 106.625, 137.625
+# at the satellite: the middle of a bus that lets people out and in, along the wall; where people stand in front of the wall; and how far the
+# road there lies below the platform, which is that place's zero height
+OFF, ON = 117.4, 151.4
+IN_FRONT = (1.3, 3.3)
+KERB = 0.15
 # of the bus: the lanes through its doors, metres ahead of its middle (a pole stands in the middle of the front door), and its floor
 LANES = {"front": (1.05, 1.93), "rear": (-1.50, -0.98)}
 ABOARD, DOORWAY, CURBSIDE = 0.345, -1.12, -1.78
@@ -92,6 +96,8 @@ class Bus:
         turn = np.r_[turn, turn[-1] + np.angle(np.exp(1j * (turn[0] - turn[-1])))]
         self.middle = np.stack([np.interp(metres % len(way), loop, np.r_[middle[:, k], middle[0, k]]) for k in (0, 1)], 1)
         self.heading = np.interp(metres % len(way), loop, turn)
+        up = np.array(about["places"]).reshape(-1, 3)[:, 2]
+        self.up = np.interp(metres % len(way), loop, np.r_[up, up[0]])
         self.stops = {halt["what"]: halt["from"] for halt in about["halts"]}
         self.leaves = {halt["what"]: halt["to"] for halt in about["halts"]}
         self.starts = [float(row["start"]) for row in table("assets/vehicles/movers.tsv") if row["units"] == "cobus"]
@@ -169,22 +175,27 @@ def up_from_hall(ride, now, place, rng):
     return now
 
 
+def paving(stop):
+    """How high people stand at a stop, and how far that is above the road."""
+    return (HALL.height + FLOOR, FLOOR) if stop.endswith("main") else (SATELLITE.height, KERB)
+
+
 def doors(stop):
     """The openings that lie across from the front and the rear door of the bus: their middles, and the way out through them."""
     if stop.endswith("main"):
         side = 1 if stop == "on_main" else -1
         return {door: [HALL.at(x * side, y * side, FLOOR) for y in (5.9, 8.1)] for door, x in (("front", -OPENING), ("rear", OPENING))}
     middle = ON if stop == "on_satellite" else OFF
-    return {door: [SATELLITE.at(-(middle + x), y, FLOOR) for y in (-0.9, 1.5)] for door, x in (("front", OPENING), ("rear", -OPENING))}
+    return {door: [SATELLITE.at(-(middle + x), y) for y in (-0.9, 1.5)] for door, x in (("front", OPENING), ("rear", -OPENING))}
 
 
 def get_in(ride, now, places, stop, door, spot, seat, rng):
     """From a place outside through a door of the bus to a place in it."""
     lane = rng.choice(LANES[door]) + rng.uniform(-0.04, 0.04)
     bus = BUS.standing(stop)
-    height = (HALL if stop.endswith("main") else SATELLITE).height + FLOOR
+    height, kerb = paving(stop)
     curb = np.array([*bus.at(CURBSIDE, lane)[:2], height])
-    step = np.array([*bus.at(DOORWAY, lane)[:2], height + ABOARD - FLOOR])
+    step = np.array([*bus.at(DOORWAY, lane)[:2], height + ABOARD - kerb])
     now = ride.walk(now, [*places, curb, step], ride.walking)
     aisle = [np.array([x, y, ABOARD]) for x, y in inside(lane, spot, seat)]
     now = ride.walk(now, [np.array([DOORWAY, lane, ABOARD]), *aisle], ride.walking, aboard=True)
@@ -199,13 +210,13 @@ def get_out(ride, now, stop, door, spot, seat, rng):
     """From the place in the bus to the curb. Returns when, and the place."""
     lane = rng.choice(LANES[door]) + rng.uniform(-0.04, 0.04)
     bus = BUS.standing(stop)
-    height = (HALL if stop.endswith("main") else SATELLITE).height + FLOOR
+    height, kerb = paving(stop)
     aisle = [np.array([x, y, ABOARD]) for x, y in inside(lane, spot, seat)][::-1]
     if seat:
         ride.rows.append([now, True, np.array([*spot, ABOARD + SEAT_UP[ride.sex]]), ride.facing, ride.standing(rng)])
         now += 0.9
     now = ride.walk(now, [*aisle, np.array([DOORWAY, lane, ABOARD])], ride.walking, aboard=True)
-    step = np.array([*bus.at(DOORWAY, lane)[:2], height + ABOARD - FLOOR])
+    step = np.array([*bus.at(DOORWAY, lane)[:2], height + ABOARD - kerb])
     curb = np.array([*bus.at(CURBSIDE, lane)[:2], height])
     now = ride.walk(now, [step, curb], ride.walking)
     return now, curb
@@ -265,7 +276,7 @@ def try_ride(rng, way, seat, spot, waits):
         goes = begins + (OPEN + rng.uniform(0.0, 12.0) if waits else rng.uniform(OPEN + 10, LAST_IN))
         if rng.random() < 0.2:
             # a look at the telephone on the platform first
-            stands = SATELLITE.at(-(ON + rng.choice([-1, 1]) * rng.uniform(3.2, 6.5)), rng.uniform(2.2, 5.6), FLOOR)
+            stands = SATELLITE.at(-(ON + rng.choice([-1, 1]) * rng.uniform(3.2, 6.5)), rng.uniform(*IN_FRONT))
             there = ride.walk(goes, [*out, stands], ride.walking)
             ride.stay(there, stands, SATELLITE.heading + rng.uniform(-70, 70), "wait" if ride.case else "phone")
             goes = min(there + rng.uniform(8.0, 40.0), begins + LAST_IN)
@@ -277,7 +288,7 @@ def try_ride(rng, way, seat, spot, waits):
     back = doors(off)[door][::-1]
     if way == "out":
         if rng.random() < 0.2:
-            stands = SATELLITE.at(-(OFF + rng.choice([-1, 1]) * rng.uniform(3.2, 6.5)), rng.uniform(2.2, 5.6), FLOOR)
+            stands = SATELLITE.at(-(OFF + rng.choice([-1, 1]) * rng.uniform(3.2, 6.5)), rng.uniform(*IN_FRONT))
             now = ride.walk(now, [curb, stands], ride.walking)
             ride.stay(now, stands, SATELLITE.heading + rng.uniform(0, 360), "wait" if ride.case else str(rng.choice(["phone", "look", "stand"])))
             now += rng.uniform(6.0, 25.0)
@@ -312,7 +323,7 @@ def traced(ride, start):
     def world(which):
         p = place[which]
         inside_ = BUS.middle[n] + right * p[:, :1] + ahead * p[:, 1:2]
-        return np.where(aboard[which][:, None], np.c_[inside_, p[:, 2] - 13.4], p)
+        return np.where(aboard[which][:, None], np.c_[inside_, BUS.up[n] + p[:, 2]], p)
 
     here = world(k) * (1 - share) + world(k + 1) * share
     out = np.full((BUS.ticks, 6), np.nan)

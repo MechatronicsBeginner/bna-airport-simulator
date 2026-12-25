@@ -1,5 +1,5 @@
-"""The two stops of the bus to the satellite: a glass hall between two curbs beside Concourse C with a bridge up to the concourse, and a raised
-platform with canopies in front of the satellite.
+"""The two stops of the bus to the satellite: a glass hall between two curbs beside Concourse C with a bridge up to the concourse, and what
+stands at the raised road in front of the satellite. That road itself with its canopy belongs to the building (tools/terminal/satellite.py).
 
 Outlines are measured on the airport's own map; how the buses use them comes from an article in Airport Improvement (May 2024). The look is
 drawn after its description: large panes, light walls, long canopies, curbs without a step up. x runs along a wall, y looks out, z is up.
@@ -10,8 +10,7 @@ stop_leaf   one leaf of a sliding door, stop_bench five seats, stop_stairs two e
 stop_low    the closed wall under the upper floor, stop_low_door the same with a door
 stop_upper  a bay of the upper floor. Like those of the concourse it counts its heights so that its floor lies at 4.10 m
 stop_tower, stop_lobby  roofs and undersides of the two upper rooms, stop_bridge  the walkway between them, stop_cap  the end of a canopy
-dock_deck, dock_ramp    7.75 m of the platform with both lanes, and of the ramps that lead up to it. Zero is the satellite's wall at road height
-dock_canopy, dock_front, dock_door, dock_end, dock_queue, dock_charger  what stands on the platform
+dock_door, dock_charger  doors at the satellite's platform, and what charges a parked bus
 stop_sign_on, stop_sign_off  signs over the doors: to the satellite's gates, and to the concourse
 """
 import math
@@ -50,8 +49,7 @@ HAND = (0.02, 0.02, 0.022)
 
 def build():
     return [half_bay("stop_glass"), half_bay("stop_door", True), end(), leaf(), bench(), stairs(), low("stop_low"), low("stop_low_door", True), upper(),
-            tower(), lobby(), bridge(), deck(), ramp(), canopy(), front("dock_front"), front("dock_door", True), dock_end(), queue(), charger(), cap(),
-            sign("stop_sign_on", "gates_satellite"), sign("stop_sign_off", "gates_main")]
+            tower(), lobby(), bridge(), dock_door(), charger(), cap(), sign("stop_sign_on", "gates_satellite"), sign("stop_sign_off", "gates_main")]
 
 
 def glass(m, x0, x1, y, z0, z1):
@@ -387,173 +385,35 @@ def bridge():
     return m
 
 
-# ---- the platform at the satellite ----
+# ---- what stands on the platform at the satellite ----
 
-LANES = (6.50, 13.35)
-PARAPET = (13.35, 13.62)
-FOOT = -5.6
-
-
-def outer_wall(m, y, z0, wide=SECTION, inner=False):
-    """Precast panels down into the ground under the edge of the road, with the parapet and its railing on top."""
-    half, sign_ = wide / 2, -1 if inner else 1
-    lo, hi = sorted((y - sign_ * 0.27, y))
-    for z, z1 in ((FOOT, -2.42), (-2.42, -0.62)):
-        for k in range(2):
-            x = -half + half * k
-            # wide bevels, so that the joints still read as lines from the ramp
-            m.box("precast", STONE, x + 0.006, x + half - 0.006, lo, hi, z + 0.006, z1 - 0.006, 0.018, 1)
-            if inner:
-                continue
-            # broad and deep, because fine ribs break up in the simpler versions for the distance
-            ribs = [x + 0.24 + (half - 0.48) * (i + 0.5) / 5 for i in range(5)]
-            m.add(block((half - 0.48) / 10, 0.12, z1 - z - 0.44, 0.014, 1), "precast", STONE, copies=[at(r, hi, (z + z1) / 2) for r in ribs], density=0.5)
-    m.box("rubber", SEAL, -half, half, lo + 0.04, hi - 0.03, FOOT, -0.6, 0.0, 1, density=0.2)
-    out = hi if sign_ > 0 else lo
-    m.box("precast", STONE, -half + 0.004, half - 0.004, lo - (0 if sign_ > 0 else 0.07), hi + (0.07 if sign_ > 0 else 0), -0.61, 0.62, 0.018, 2)
-    middle = (lo + hi) / 2 + sign_ * 0.03
-    posts = [-half + wide * (k + 0.5) / 4 for k in range(4)]
-    for x in posts:
-        m.pipe("zinc", ZINC, [(x, middle, 0.60), (x, middle, 1.10)], 0.021, 10)
-        m.box("zinc", ZINC, x - 0.06, x + 0.06, middle - 0.06, middle + 0.06, 0.612, 0.628, 0.002, 1, density=0.5)
-    for z in (0.86, 1.10):
-        m.pipe("zinc", ZINC, [(-half, middle, z), (half, middle, z)], 0.021, 10)
-    # water runs out through the parapet
-    m.box("dark", SOOT, -0.16, 0.16, out + sign_ * 0.066, out + sign_ * 0.072, -0.06, 0.03, 0.0, 1, density=0.3)
-
-
-def roadway(m, y0, y1, wide=SECTION):
-    """Two lanes of concrete with joints and a broken white line between them."""
-    half = wide / 2
-    m.box("concrete", (0.64, 0.635, 0.61), -half, half, y0, y1, -0.60, 0.0, 0.0, 1)
-    for x in (-half + 0.004, 0.0):
-        m.box("rubber", SEAL, x - 0.006, x + 0.006, y0, y1, -0.01, 0.0015, 0.0, 1, density=0.2)
-    m.box("vinyl", (0.86, 0.86, 0.84), -2.28, 2.28, 9.95, 10.10, -0.01, 0.003, 0.0, 1, density=0.4)
-    m.box("vinyl", (0.86, 0.86, 0.84), -half, half, y1 - 0.50, y1 - 0.35, -0.01, 0.003, 0.0, 1, density=0.4)
-
-
-def deck():
-    m = Model("dock_deck", 1024)
+def dock_door():
+    """Two sliding doors between panes, set before the satellite's wall, low enough for the canopy over them. Zero is that wall.
+    Its floor lies at 4.10 m, which the pictures of the room behind the glass count on."""
+    m = Model("dock_door", 1024)
     m.stands = False
-    half = SECTION / 2
-    roadway(m, *LANES)
-    m.box("concrete", (0.60, 0.595, 0.575), -half, half, 0.0, LANES[0] - 0.10, -0.60, -0.02, 0.0, 1)
-    with m.frame(at(0, 0, 0)):
-        m.box("concrete", PAVING, -half, half, 0.0, LANES[0] - 0.80, -0.02, FLOOR, 0.0, 1)
-        for k in range(5):
-            x = -half + SECTION * (k + 0.5) / 5
-            m.box("rubber", SEAL, x - 0.006, x + 0.006, 0.0, LANES[0] - 0.80, FLOOR - 0.01, FLOOR + 0.0025, 0.0, 1, density=0.2)
-        for y in (1.9, 3.8):
-            m.box("rubber", SEAL, -half, half, y - 0.006, y + 0.006, FLOOR - 0.01, FLOOR + 0.0025, 0.0, 1, density=0.2)
-        m.box("tread", CURB, -half, half, LANES[0] - 0.80, LANES[0] - 0.20, -0.02, FLOOR + 0.005, 0.0, 1)
-        m.box("coat", CURB, -half, half, LANES[0] - 0.20, LANES[0], -0.10, FLOOR, 0.025, 2)
-    outer_wall(m, PARAPET[1], 0.0)
-    # the beams under the deck and the columns that carry them
-    m.box("concrete", (0.60, 0.595, 0.575), -0.25, 0.25, 0.0, LANES[1], -1.15, -0.58, 0.01, 1)
-    return m
-
-
-def ramp():
-    m = Model("dock_ramp", 1024)
-    m.stands = False
-    roadway(m, 6.10, LANES[1])
-    m.box("vinyl", (0.86, 0.86, 0.84), -SECTION / 2, SECTION / 2, 6.45, 6.60, -0.01, 0.003, 0.0, 1, density=0.4)
-    outer_wall(m, PARAPET[1], 0.0)
-    outer_wall(m, 5.84, 0.0, inner=True)
-    return m
-
-
-def canopy():
-    """A metal roof on tapered beams that starts at the wall and reaches 1.9 m over the bus lane, rising a little on its way out."""
-    m = Model("dock_canopy", 1024)
-    m.stands = False
-    half, z0, z1, out = SECTION / 2, 3.95, 4.45, 8.40
-    slope = (z1 - z0) / out
-    tilt = math.degrees(math.atan(slope))
-    with m.frame(at(0, 0, z0, (tilt, 0, 0))):
-        long = out / math.cos(math.radians(tilt))
-        soffit(m, -half, half, 0.05, long - 0.12, 0.10, 1.29, 1.65)
-        roofing(m, -half, half, 0.05, long - 0.12, 0.14, 0.30, 0.455)
-        m.box("coat", CLAD, -half + 0.004, half - 0.004, long - 0.12, long, 0.02, 0.42, 0.012, 2)
-        for x in (-2.4, 0.4, 3.0):
-            strip_light(m, x, 5.55, 0.10, 1.5)
-        strip_light(m, 0.0, 2.2, 0.10, 3.4)
-    # the beam is deep over the column and thin at its ends
-    beam = polygon((0.05, z0 + 0.10), (0.05, z0 - 0.12), (4.35, z0 + 4.35 * slope - 0.42), (4.85, z0 + 4.85 * slope - 0.42), (8.15, z0 + 8.15 * slope - 0.04), (8.15, z0 + 8.15 * slope + 0.10))
-    m.add(slab(beam, 0.16, 0.008, 1), "coat", (0.86, 0.87, 0.87), seen(-half - 0.08))
-    column(m, -half, 4.60, FLOOR, z0 + 4.6 * slope - 0.38, 0.13)
-    # rain runs down inside the column
-    m.box("zinc", ZINC, -half - 0.13, -half + 0.13, 4.70, 4.78, FLOOR + 0.02, FLOOR + 0.30, 0.004, 1, density=0.5)
-    return m
-
-
-def front(name, doors=False):
-    """Glass doors and panes set before the satellite's wall. Its floor lies at 4.10 m, which the pictures of the room behind the glass count on."""
-    m = Model(name, 1024)
-    m.stands = False
-    half, z0, high, y = SECTION / 2, LEVEL, LEVEL + 3.72, 0.20
+    half, z0, high, y = SECTION / 2, LEVEL, LEVEL + 3.18, 0.20
     def pane(x0, x1, low, up, seed, deep=y):
         m.add(Raw([(x1, deep, low), (x0, deep, low), (x0, deep, up), (x1, deep, up)], [[0, 1, 2, 3]], [[(1, 0), (0, 0), (0, 1), (1, 1)]]),
               "paint", ((seed * 0.37) % 0.8, (seed * 0.61) % 1.0, (seed * 0.83) % 1.0), node="window")
-    m.box("coat", CLAD, -half + 0.004, half - 0.004, 0.0, 0.34, high, high + 0.36, 0.010, 2)
+    m.box("coat", CLAD, -half + 0.004, half - 0.004, 0.0, 0.34, high, high + 0.34, 0.010, 2)
     flat_bar(m, -half, half, y, high - 0.07, 0.09, 0.14)
     head = z0 + HEAD - FLOOR
-    if doors:
-        edges = [-half, -HALF - 0.005, HALF + 0.005, half]
-        xs = [-half + 0.03, -HALF + 0.055, -0.46, 0.46, HALF - 0.055, half - 0.03]
-        upright(m, xs, y, z0, high - 0.05, 0.07)
-        m.box("alloy", (0.70, 0.71, 0.72), -3.06, 3.06, y + 0.045, y + 0.17, head - 0.01, head + 0.17, 0.008, 2)
-        flat_bar(m, -half, half, y, head, 0.14)
-        for x0, x1 in DOORS:
-            m.box("alloy", (0.55, 0.56, 0.56), x0, x1, 0.05, y + 0.16, z0 - 0.005, z0 + 0.006, 0.002, 1, density=0.5)
-            m.box("plastic", BLACK, (x0 + x1) / 2 - 0.10, (x0 + x1) / 2 + 0.10, y + 0.165, y + 0.20, head + 0.05, head + 0.10, 0.008)
-            pane(x0, x1, z0, head, 3 + x0, 0.03)
-        for k, (x0, x1) in enumerate(((edges[0] + 0.06, edges[1] + 0.02), (-0.43, 0.43), (edges[2] - 0.02, edges[3] - 0.06))):
-            pane(x0, x1, z0 + 0.10, head, k + 1)
-            flat_bar(m, x0, x1, y, z0, 0.12)
-        for k in range(5):
-            x0, x1 = xs[k] + 0.03, xs[k + 1] - 0.03
-            pane(x0, x1, head + 0.13, high - 0.05, k + 6)
-        m.label("door_hands", (0.0, y + 0.004, z0 + 1.35), (0, 1, 0), 0.20)
-    else:
-        count = 5
-        xs = [-half + SECTION * k / count for k in range(count + 1)]
-        upright(m, [xs[0] + 0.03, *xs[1:-1], xs[-1] - 0.03], y, z0, high - 0.05)
-        flat_bar(m, -half, half, y, z0, 0.12)
-        flat_bar(m, -half, half, y, head + 0.06, 0.07)
-        for k, (x0, x1) in enumerate(zip(xs, xs[1:])):
-            pane(x0 + 0.02, x1 - 0.02, z0 + 0.10, head + 0.08, k + 1)
-            pane(x0 + 0.02, x1 - 0.02, head + 0.11, high - 0.05, k + 11)
-    return m
-
-
-def dock_end():
-    """The end of the raised platform, 5.84 m wide: a wall down to the ground and a railing. y looks away from the platform."""
-    m = Model("dock_end", 512)
-    m.stands = False
-    half = 2.92
-    for k in range(2):
-        x = -half + half * k
-        m.box("precast", STONE, x + 0.008, x + half - 0.008, -0.20, 0.0, FOOT, -0.62, 0.010, 1)
-    m.box("precast", STONE, -half + 0.004, half - 0.004, -0.22, 0.05, -0.61, FLOOR + 0.12, 0.012, 2)
-    posts = [-half + 0.12 + (2 * half - 0.24) * k / 4 for k in range(5)]
-    for x in posts:
-        m.pipe("steel", STEEL, [(x, -0.085, FLOOR + 0.11), (x, -0.085, FLOOR + 1.10)], 0.024, 12)
-    m.pipe("steel", STEEL, [(posts[0], -0.085, FLOOR + 1.10), (posts[-1], -0.085, FLOOR + 1.10)], 0.026, 12)
-    for x0, x1 in zip(posts, posts[1:]):
-        m.add(slab(rectangle(x0 + 0.05, FLOOR + 0.20, x1 - 0.05, FLOOR + 1.02), 0.010, 0.0), "coat", (0, 0, 0), at(0, -0.080, 0, (90, 0, 0)), node="glass")
-    return m
-
-
-def queue():
-    """A partition that parts those who come from those who go: 3 m of glass between steel posts."""
-    m = Model("dock_queue", 512)
-    for x in (-1.5, 0.0, 1.5):
-        m.box("steel", STEEL, x - 0.03, x + 0.03, -0.03, 0.03, 0.0, 1.22, 0.004)
-        m.add(turned([(0, 0.014), (0.09, 0.012, 0.004), (0.095, 0)], 18), "steel", STEEL, at(x, 0, 0), density=0.6)
-    for s in (-0.75, 0.75):
-        glass(m, s - 0.71, s + 0.71, 0.0, 0.16, 1.14)
-    m.box("steel", STEEL, -1.53, 1.53, -0.025, 0.025, 1.20, 1.24, 0.006)
+    edges = [-half, -HALF - 0.005, HALF + 0.005, half]
+    xs = [-half + 0.03, -HALF + 0.055, -0.46, 0.46, HALF - 0.055, half - 0.03]
+    upright(m, xs, y, z0, high - 0.05, 0.07)
+    m.box("alloy", (0.70, 0.71, 0.72), -3.06, 3.06, y + 0.045, y + 0.17, head - 0.01, head + 0.17, 0.008, 2)
+    flat_bar(m, -half, half, y, head, 0.14)
+    for x0, x1 in DOORS:
+        m.box("alloy", (0.55, 0.56, 0.56), x0, x1, 0.05, y + 0.16, z0 - 0.005, z0 + 0.006, 0.002, 1, density=0.5)
+        m.box("plastic", BLACK, (x0 + x1) / 2 - 0.10, (x0 + x1) / 2 + 0.10, y + 0.165, y + 0.20, head + 0.05, head + 0.10, 0.008)
+        pane(x0, x1, z0, head, 3 + x0, 0.03)
+    for k, (x0, x1) in enumerate(((edges[0] + 0.06, edges[1] + 0.02), (-0.43, 0.43), (edges[2] - 0.02, edges[3] - 0.06))):
+        pane(x0, x1, z0 + 0.10, head, k + 1)
+        flat_bar(m, x0, x1, y, z0, 0.12)
+    for k in range(5):
+        pane(xs[k] + 0.03, xs[k + 1] - 0.03, head + 0.13, high - 0.05, k + 6)
+    m.label("door_hands", (0.0, y + 0.004, z0 + 1.35), (0, 1, 0), 0.20)
     return m
 
 

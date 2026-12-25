@@ -769,15 +769,16 @@ def driven():
 
 
 def stations():
-    """The ground under both stops of the bus to the satellite, with the raised road there."""
+    """The ground under both stops of the bus to the satellite, with the raised road there, its loop, and the buses that wait beside it."""
     # how far each reaches in the axes of data/airport/bus_stations.tsv: to its left, right, back and front
-    reach = {"hall": (-17.4, 23.8, -11.2, 11.2), "walkway": (-9.6, 9.6, -2.7, 2.7), "lobby": (-4.3, 4.3, -0.5, 5.5), "satellite": (-215.0, -40.0, -0.5, 13.9)}
+    reach = {"hall": [(-17.4, 23.8, -11.2, 11.2)], "walkway": [(-9.6, 9.6, -2.7, 2.7)], "lobby": [(-4.3, 4.3, -0.5, 5.5)],
+             "satellite": [(-317.0, 14.0, -0.5, 18.6), (34.0, 57.0, -24.0, 18.6)]}
     out = []
     for place, east, north, _, heading in table("data/airport/bus_stations.tsv"):
         turn = np.radians(float(heading))
         right, front = np.array([np.cos(turn), -np.sin(turn)]), np.array([np.sin(turn), np.cos(turn)])
-        x0, x1, y0, y1 = reach[place]
-        out.append(Polygon([np.array([float(east), float(north)]) + right * x + front * y for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]))
+        for x0, x1, y0, y1 in reach[place]:
+            out.append(Polygon([np.array([float(east), float(north)]) + right * x + front * y for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]))
     return out
 
 

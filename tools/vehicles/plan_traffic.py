@@ -17,8 +17,9 @@ import numpy as np
 from scipy import ndimage as nd
 
 HERE, REPO = __file__.rsplit("/", 1)[0], sys.argv[1]
-sys.path.insert(0, HERE)
+sys.path[:0] = [HERE, HERE + "/../ground"]
 import ways  # noqa: E402
+from bus_lane import BusLane  # noqa: E402
 
 LANE = 3.7          # width of a lane, m
 BEAT = 180          # every round lasts a multiple of this, s
@@ -29,6 +30,8 @@ TICK = 0.5          # between two times in rounds.json, s
 PAINTS = "white black grey silver red blue brown yellow company lime green".split()  # as in VehicleModels.PAINTS
 CARTS = ("grey", "company", "silver")
 FOLLOWING, CROSSING, PASSING = 4.0, 4.5, 0.6  # free metres between vehicles one behind the other, across each other's way, side by side
+MIRRORS = 0.3       # free metres between the mirrors of two buses that pass each other
+BUS = ("bus", "cobus")
 
 
 def say(*words):
@@ -68,20 +71,10 @@ def read_roads():
 
 
 def raised(way):
-    """Heights along a closed way: the ground, or the raised lane at the satellite."""
-    up = ground(way)
-    rows = table("data/airport/bus_ramp.tsv")
-    lane = np.array([[float(r["east"]), float(r["north"])] for r in rows])
-    top = np.array([number(r["height"], np.nan) for r in rows])
-    top = np.where(np.isnan(top), ground(lane), top)
-    run = np.r_[0.0, np.cumsum(np.hypot(*np.diff(lane, axis=0).T))]
-    fine = np.linspace(0.0, run[-1], int(run[-1] / 0.25))
-    spots = np.c_[np.interp(fine, run, lane[:, 0]), np.interp(fine, run, lane[:, 1])]
-    for i, spot in enumerate(way):
-        away = np.hypot(*(spots - spot).T)
-        k = int(np.argmin(away))
-        if away[k] < 1.0:
-            up[i] = np.interp(fine[k], run, top)
+    """Heights along a closed way: the ground, or the raised road at the satellite."""
+    up, lane = ground(way), BusLane(REPO)
+    over = lane.is_on(*way.T)
+    up[over] = np.maximum(lane.height(lane.own(*way.T)[0]), up + 0.03)[over]
     return nd.gaussian_filter1d(up, 2.0 / ways.STEP, mode="wrap")
 
 
@@ -192,7 +185,7 @@ def at_times(one_round, train):
     return train.spots[i], train.looks[i], train.wide
 
 
-def clashes(a, b, ta, tb):
+def clashes(a, b, ta, tb, passing):
     """For every shift of one train against the other whether they ever come too close."""
     common = math.gcd(ta, tb)
     bad = np.zeros(common, bool)
@@ -203,7 +196,7 @@ def clashes(a, b, ta, tb):
         p, q = a[0][i[some]], b[0][j[some]]
         gap = np.hypot(p[:, :, None, 0] - q[:, None, :, 0], p[:, :, None, 1] - q[:, None, :, 1]) - a[2][None, :, None] - b[2][None, None, :]
         same = np.einsum("nik,njk->nij", a[1][i[some]], b[1][j[some]])
-        need = np.where(same > 0.8, FOLLOWING, np.where(same < -0.8, PASSING, CROSSING))
+        need = np.where(same > 0.8, FOLLOWING, np.where(same < -0.8, passing, CROSSING))
         bad[shift[some][(gap < need).any(axis=(1, 2))]] = True
     return bad
 
@@ -214,11 +207,13 @@ def find_starts(movers, rounds, outlines):
     known = {}
     for i, a in enumerate(kinds):
         for b in kinds[i:]:
-            bad = clashes(outlines[a], outlines[b], rounds[a[0]].time, rounds[b[0]].time)
+            bad = clashes(outlines[a], outlines[b], rounds[a[0]].time, rounds[b[0]].time, MIRRORS if a == b == BUS else PASSING)
             known[a, b] = bad
             known[b, a] = np.roll(bad[::-1], 1)
     rng = np.random.default_rng(7)
     buses = [k for k, m in enumerate(movers) if m["round"] == "bus"]
+    if known[BUS, BUS][[n * BEAT for n in range(1, len(buses))]].any():
+        sys.exit("two buses are in each other's way")
     others = [k for k in range(len(movers)) if k not in buses]
     best = None
     for attempt in range(400):

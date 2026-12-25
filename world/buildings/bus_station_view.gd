@@ -6,7 +6,7 @@ extends Node3D
 const TABLE: String = "res://assets/buildings/stations.tsv"
 ## Metres up to which doors, seats and signs are drawn.
 const SMALL_REACH: float = 600.0
-const SMALL: PackedStringArray = ["stop_leaf", "stop_bench", "dock_queue"]
+const SMALL: PackedStringArray = ["stop_leaf", "stop_bench", "dock_charger"]
 const BUS: String = "cobus"
 
 
@@ -29,16 +29,15 @@ func _init(models: KitModels = null) -> void:
 	var columns: Array[Tables.Column] = [
 		Tables.text("piece"), Tables.number("east", "m", -5000.0, 5000.0), Tables.number("north", "m", -5000.0, 5000.0),
 		Tables.number("height", "m", -100.0, 500.0), Tables.number("heading", "deg", 0.0, 360.0), Tables.number("stretch", "-", 0.05, 3.0),
-		Tables.number("rise", "-", -0.2, 0.2), Tables.number("red", "-", 0.0, 1.0), Tables.number("green", "-", 0.0, 1.0),
-		Tables.number("blue", "-", 0.0, 1.0), Tables.number("age", "-", 0.0, 1.0), Tables.text("stop"), Tables.number("slide", "m", -3.0, 3.0),
+		Tables.number("red", "-", 0.0, 1.0), Tables.number("green", "-", 0.0, 1.0), Tables.number("blue", "-", 0.0, 1.0),
+		Tables.number("age", "-", 0.0, 1.0), Tables.text("stop"), Tables.number("slide", "m", -3.0, 3.0),
 	]
 	var errors: PackedStringArray = PackedStringArray()
 	for row: Dictionary in Tables.load_table(TABLE, columns, errors):
 		var piece: String = str(row["piece"])
 		var turn: Basis = Basis(Vector3.UP, -deg_to_rad(float(row["heading"])))
 		var along: Vector3 = turn.x
-		# a piece of a slope is pushed up along its length, so that what stands on it stays upright
-		turn.x = (along + Vector3.UP * float(row["rise"])) * float(row["stretch"])
+		turn.x = along * float(row["stretch"])
 		var place: Transform3D = Transform3D(turn, Vector3(float(row["east"]), float(row["height"]), -float(row["north"])))
 		var look: Color = Color(float(row["red"]), float(row["green"]), float(row["blue"]), float(row["age"]))
 		var drawing: MeshInstance3D = kit.copy(piece, place, look, piece == BUS)

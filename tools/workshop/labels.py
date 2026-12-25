@@ -3,6 +3,7 @@
 Run: python labels.py REPOSITORY writes assets/kit/labels.png. `place(name)` tells where a label is on the sheet.
 New labels go at the end of the list, so that the ones before keep their places and finished models stay right.
 """
+import math
 import sys
 from pathlib import Path
 
@@ -204,6 +205,115 @@ SHEET |= {
     "shuttle_name": (_text(420, 52, ["PARKING SHUTTLE"], (244, 244, 240, 255)), 1),
     "shuttle_sign": (_text(260, 52, ["TERMINAL"], (255, 150, 20, 255), (6, 6, 7, 255), None, False), 1),
     "number_plate": (_plates(112, 56, 6), 6),
+}
+
+
+GOLD = (232, 176, 24, 255)
+NAVY = (22, 44, 96, 255)
+
+
+def _strokes(field, paths, ink, thick, scale):
+    """Round-ended lines, drawn four times as large and then made small, which leaves smooth edges."""
+    wide, high = field.size
+    mask = Image.new("L", (wide * 4, high * 4), 0)
+    pen = ImageDraw.Draw(mask)
+    half = thick * scale * 2
+    for path in paths:
+        spots = [(x * scale * 4, y * scale * 4) for x, y in path]
+        pen.line(spots, fill=255, width=round(half * 2), joint="curve")
+        for x, y in spots:
+            pen.ellipse((x - half, y - half, x + half, y + half), fill=255)
+    layer = Image.new("RGBA", (wide, high), ink)
+    layer.putalpha(mask.resize((wide, high), Image.LANCZOS))
+    field.alpha_composite(layer)
+
+
+def _bow(x, y0, y1, reach, count=10):
+    """The round side of a B: from its upper to its lower end."""
+    radius = (y1 - y0) / 2
+    turn = [math.pi * (k / count - 0.5) for k in range(count + 1)]
+    return [(x, y0), *[(x + reach + math.cos(t) * radius, (y0 + y1) / 2 + math.sin(t) * radius) for t in turn], (x, y1)]
+
+
+def _airport_letters(high, letters, words=None, wide=None):
+    """BNA as on its buses: a gold B of open double lines, narrow N and A, and the full name in three small lines."""
+    wide = wide or round(high * 1.72)
+
+    def draw():
+        field = Image.new("RGBA", (wide, high), letters[:3] + (0,))
+        unit = high / 1.08
+        top, foot = 0.06, 1.02
+        outer = [_bow(0.10, top, 0.50, 0.17), _bow(0.10, 0.50, foot, 0.21), [(0.10, top), (0.10, 0.36)], [(0.10, 0.62), (0.10, foot)]]
+        inner = [_bow(0.20, top + 0.10, 0.42, 0.08), _bow(0.20, 0.60, foot - 0.10, 0.10)]
+        _strokes(field, outer, GOLD, 0.042, unit)
+        _strokes(field, inner, GOLD, 0.030, unit)
+        _strokes(field, [[(0.68, foot), (0.68, top), (1.08, foot), (1.08, top)], [(1.16, foot), (1.38, top), (1.60, foot)], [(1.245, 0.72), (1.515, 0.72)]],
+                 letters, 0.050, unit)
+        if words:
+            pen = ImageDraw.Draw(field)
+            font = _font(round(unit * 0.27))
+            for k, word in enumerate(words):
+                pen.text((unit * 1.92, unit * (0.20 + 0.34 * k)), word, font=font, fill=letters, anchor="lm")
+        return field
+    return wide, high, draw
+
+
+def _abm(wide, high):
+    """The company that runs the buses: slanted blue letters under an orange ball."""
+    def draw():
+        big = Image.new("RGBA", (wide * 2, high * 2), (44, 42, 150, 0))
+        font = ImageFont.truetype(str(FONTS / "FiraSans-ExtraBold.ttf"), round(high * 1.72))
+        ImageDraw.Draw(big).text((wide * 0.88, high * 2 * 0.985), "ABM", font=font, fill=(44, 42, 150, 255), anchor="ms")
+        # leaning letters: every row is moved to the right by its height over the foot
+        lean = 0.20
+        big = big.transform(big.size, Image.AFFINE, (1, lean, -lean * high * 2, 0, 1, 0), Image.BICUBIC)
+        pen = ImageDraw.Draw(big)
+        ball = high * 0.24
+        x, y = wide * 2 * 0.80, high * 0.30
+        pen.ellipse((x - ball, y - ball, x + ball, y + ball), fill=(226, 104, 28, 255))
+        return big.resize((wide, high), Image.LANCZOS)
+    return wide, high, draw
+
+
+def _maker(wide, high):
+    """The maker's name and its small square sign."""
+    def draw():
+        field = Image.new("RGBA", (wide, high), PAPER[:3] + (0,))
+        pen = ImageDraw.Draw(field)
+        size = 300
+        while pen.textlength("COBUS", font=_font(size)) > wide - high * 1.10 or size * 0.72 > high * 0.80:
+            size -= 1
+        pen.text((2, high * 0.52), "COBUS", font=_font(size), fill=PAPER, anchor="lm")
+        x, y, a = wide - high * 0.80, high * 0.17, high * 0.68
+        pen.line([(x, y), (x, y + a), (x + a, y + a)], fill=PAPER, width=round(high * 0.13))
+        pen.rectangle((x + a * 0.42, y, x + a, y + a * 0.58), fill=PAPER)
+        pen.rectangle((x + a * 0.60, y + a * 0.18, x + a * 0.82, y + a * 0.40), fill=(12, 12, 14, 255))
+        return field
+    return wide, high, draw
+
+
+def _warning_tape(wide, high):
+    """Two slanting red bars in a white field with a thin edge, as on the corners of long vehicles."""
+    def draw():
+        field = Image.new("RGBA", (wide, high), PAPER)
+        pen = ImageDraw.Draw(field)
+        for k in range(2):
+            x = wide * (0.10 + 0.46 * k)
+            pen.polygon([(x, high * 0.88), (x + wide * 0.20, high * 0.12), (x + wide * 0.40, high * 0.12), (x + wide * 0.20, high * 0.88)], fill=(178, 26, 26, 255))
+        pen.rectangle((0, 0, wide - 1, high - 1), outline=(126, 60, 60, 255), width=2)
+        return field
+    return wide, high, draw
+
+
+# the airport's own buses, after pictures of numbers 03 and 09
+SHEET |= {
+    "unit_shuttle": (_numbers("0", 2, 1, 8, 84, 46), 8),
+    "shuttle_bna": (_airport_letters(176, NAVY, ["Nashville", "International", "Airport"], 640), 1),
+    "shuttle_abm": (_abm(420, 180), 1),
+    "shuttle_front": (_airport_letters(150, (238, 238, 236, 255)), 1),
+    "shuttle_maker": (_maker(320, 74), 1),
+    "shuttle_type": (_text(330, 46, ["e.COBUS 2700S"], PAPER), 1),
+    "shuttle_stripes": (_warning_tape(170, 62), 1),
 }
 
 
