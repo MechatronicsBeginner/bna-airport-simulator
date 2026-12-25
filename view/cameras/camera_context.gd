@@ -6,6 +6,8 @@ extends RefCounted
 var ground: Callable
 ## East and north in metres give the height of the roof above the ground, 0 in the open.
 var roof: Callable
+## The same with jet bridges: the height of whatever can hide an aircraft.
+var screen: Callable
 var delta: float = 0.0
 ## Picture width divided by height.
 var aspect: float = 1.6

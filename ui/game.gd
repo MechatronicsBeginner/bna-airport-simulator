@@ -376,7 +376,8 @@ func _build_world(loading: LoadingScreen) -> void:
 	limiter.ceiling_db = LOUDEST
 	AudioServer.add_bus_effect(0, limiter)
 	_roofs = RoofMap.new()
-	rig = CameraRig.new(flights.ground.height_at, _roofs.height_at)
+	rig = CameraRig.new(flights.ground.height_at, _roofs.height_at, _roofs.screen_at)
+	rig.others = aircraft.nodes
 	rig.near = 1.0
 	add_child(rig)
 	rig.current = true

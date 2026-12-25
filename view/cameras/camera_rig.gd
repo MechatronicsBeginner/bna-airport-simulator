@@ -14,11 +14,15 @@ const FEEL_STEPS: int = 6
 const FEEL_STEP: float = 2.0
 ## Seconds of easing for the climb over roofs.
 const CLIMB_TIME: float = 0.05
+## Aircraft whose middle is within this share of their length are looked at for being in the way.
+const NEAR_BY: float = 0.6
 const FAR: float = 30000.0
 
 var view: StringName = &"chase"
 ## What repairs broken pixels in the camera's picture. There is none where nothing is drawn, as in the tests.
 var clean: CleanPicture = CleanPicture.new() if CleanPicture.is_possible() else null
+## All aircraft of the followed one's length, which the camera stays out of. The list may change at any time.
+var others: Array[Node3D] = []
 
 var _views: Dictionary[StringName, CameraView] = {
 	&"chase": ChaseCamera.new(), &"orbit": OrbitCamera.new(), &"gear": GearCamera.new(),
@@ -38,11 +42,13 @@ var _climb: float = 0.0
 
 
 ## `ground` gives the height of the ground, `roof` the height of roofs above it, both from east and north.
-## Whoever makes the rig keeps the objects behind the two alive, for example the RoofMap.
-func _init(ground: Callable, roof: Callable) -> void:
+## `screen` is `roof` with whatever else can hide an aircraft, but lets a camera pass below; without it only roofs count.
+## Whoever makes the rig keeps the objects behind these alive, for example the RoofMap.
+func _init(ground: Callable, roof: Callable, screen: Callable = roof) -> void:
 	name = "CameraRig"
 	_context.ground = ground
 	_context.roof = roof
+	_context.screen = screen
 	far = FAR
 	if clean != null:
 		compositor = Compositor.new()
@@ -153,9 +159,16 @@ func _keep_clear(place: Vector3, room: float, delta: float) -> Vector3:
 func _leave_aircraft(place: Vector3) -> Vector3:
 	if not _context.has_target:
 		return place
-	var own: Vector3 = _context.place.affine_inverse() * place
+	for other: Node3D in others:
+		if other != _target and other.position.distance_to(place) < _context.length * NEAR_BY:
+			place = _leave_one(place, other.transform)
+	return _leave_one(place, _context.place)
+
+
+func _leave_one(place: Vector3, aircraft: Transform3D) -> Vector3:
+	var own: Vector3 = aircraft.affine_inverse() * place
 	var out: Vector3 = AircraftShape.outside(own, _context.length)
-	return place if out.is_equal_approx(own) else _context.place * out
+	return place if out.is_equal_approx(own) else aircraft * out
 
 
 ## The least height of the lens over a roof at east and north; far below ground in the open.

@@ -2,6 +2,8 @@ extends TestCase
 ## The cameras and the trackpad, without graphics.
 
 const PICTURE: Vector2 = Vector2(1600.0, 1000.0)
+## Between Concourses C and D, with walls on three sides at less than the length of a 737.
+const TIGHT_GATES: Array[String] = ["C1", "D1"]
 ## The rates the game may run at.
 const RATES: Array[int] = [30, 60, 165]
 
@@ -13,8 +15,8 @@ class Desk:
 	var bar: CameraBar = CameraBar.new()
 	var aircraft: Node3D = Node3D.new()
 
-	func _init(ground: Callable, roof: Callable) -> void:
-		rig = CameraRig.new(ground, roof)
+	func _init(ground: Callable, roof: Callable, screen: Callable = roof) -> void:
+		rig = CameraRig.new(ground, roof, screen)
 		bar.size = PICTURE
 		gestures.picture = PICTURE
 		bar.chosen.connect(rig.choose)
@@ -220,6 +222,8 @@ func test_no_camera_gets_into_the_ground_a_building_or_the_aircraft() -> void:
 	var chance: RandomNumberGenerator = RandomNumberGenerator.new()
 	chance.seed = 5
 	var desk: Desk = Desk.new(_hills, _town)
+	var neighbour: Node3D = Node3D.new()
+	desk.rig.others = [desk.aircraft, neighbour]
 	var lowest: Dictionary[StringName, float] = {&"chase": 1.5, &"orbit": 1.5, &"gear": 0.3, &"runway": 2.5, &"tower": 0.0, &"free": 2.0}
 	var worst: int = 0
 	for index: int in 2000:
@@ -230,6 +234,7 @@ func test_no_camera_gets_into_the_ground_a_building_or_the_aircraft() -> void:
 			var north: float = chance.randf_range(-800.0, 800.0)
 			var up: float = _hills(east, north) + (3.07 if chance.randf() < 0.5 else chance.randf_range(40.0, 300.0))
 			desk.aircraft.transform = Transform3D(Basis(Vector3.UP, chance.randf_range(-PI, PI)), Vector3(east, up, -north))
+			neighbour.transform = desk.aircraft.transform.translated_local(Vector3(38.0, 0.0, 0.0))
 		var wishes: CameraWishes = CameraWishes.new()
 		wishes.zoom = chance.randf_range(-1.0, 1.0)
 		wishes.turn = chance.randf_range(-1.0, 1.0)
@@ -245,11 +250,14 @@ func test_no_camera_gets_into_the_ground_a_building_or_the_aircraft() -> void:
 		var roof: float = _town(place.x, -place.z)
 		var own: Vector3 = desk.aircraft.transform.affine_inverse() * place
 		var inside: float = AircraftShape.outside(own, 39.5).distance_to(own)
+		var beside: Vector3 = neighbour.transform.affine_inverse() * place
+		inside = maxf(inside, AircraftShape.outside(beside, 39.5).distance_to(beside))
 		if over < lowest[view] - 0.01 or (roof > 0.0 and over < roof + CameraRig.ROOF_ROOM - 0.01) or inside > 0.05:
 			worst += 1
 			check(worst > 3, "%s at wish %d: %.2f m over the ground, roof %.1f m, %.2f m inside the aircraft" % [view, index, over, roof, inside])
 	equal(worst, 0, "wishes that ended in something")
 	desk.free_nodes()
+	neighbour.free()
 
 
 ## The real runways have humps that hid the wheels of a far aircraft in version 1.
@@ -284,8 +292,63 @@ func test_the_runway_camera_sees_the_wheels_on_every_runway() -> void:
 
 func test_roofs_are_where_the_buildings_are() -> void:
 	var roofs: RoofMap = RoofMap.new()
-	within(roofs.height_at(935.0, 744.0), 60.0, 75.0, "the hotel at the terminal")
+	within(roofs.height_at(953.0, 772.0), 58.0, 64.0, "the hotel at the terminal")
+	equal(roofs.height_at(680.0, 1160.0), 0.0, "where Concourse A stood")
 	equal(roofs.height_at(-200.0, 960.0), 0.0, "open ground beside runway 20R")
+	for row: Dictionary in _rows("res://assets/buildings/bridges.tsv", ["hub_east", "hub_north"]):
+		check(roofs.screen_at(float(row["hub_east"]), float(row["hub_north"])) > 4.0, "no bridge at %s" % row["gate"])
+
+
+static func _rows(path: String, numbers: Array[String]) -> Array[Dictionary]:
+	var columns: Array[Tables.Column] = [Tables.text("gate")]
+	for name: String in numbers:
+		columns.append(Tables.number(name, "deg" if name == "heading" else "m", -5000.0, 5000.0))
+	return Tables.load_table(path, columns, PackedStringArray())
+
+
+## The camera of version 4.0 stood over a jet bridge beside gate D8 and saw nothing but its roof.
+func test_orbit_and_chase_see_the_aircraft_at_every_gate() -> void:
+	var errors: PackedStringArray = []
+	var ground: GroundMap = GroundMap.at_airport(AirportMap.load_runway_ends(errors), errors)
+	var roofs: RoofMap = RoofMap.new()
+	check(errors.is_empty(), "\n".join(errors))
+	var turn: CameraWishes = CameraWishes.new()
+	turn.turn = TAU / 12.0
+	for row: Dictionary in _rows("res://assets/buildings/stands.tsv", ["east", "north", "heading"]):
+		if str(row["gate"]) in TIGHT_GATES:
+			continue
+		var heading: float = deg_to_rad(float(row["heading"]))
+		var middle: Vector3 = Vector3(float(row["east"]), 0.0, -float(row["north"])) - CameraView.direction(heading, 0.0) * 29.5
+		middle.y = ground.height_at(middle.x, -middle.z) + 3.07
+		var desk: Desk = Desk.new(ground.height_at, roofs.height_at, roofs.screen_at)
+		desk.aircraft.transform = Transform3D(Basis(Vector3.UP, -heading), middle)
+		for view: StringName in [&"orbit", &"chase"]:
+			desk.rig.choose(view)
+			desk.run(1.0, 10)
+			var up: float = -CameraView.pitch_of(_facing(desk.rig))
+			check(up < 0.36, "%s at %s looks down by %.0f degrees at first" % [view, row["gate"], rad_to_deg(up)])
+			for way: int in 12:
+				desk.rig.advance(0.05, turn)
+				desk.run(2.0, 5)
+				for share: float in [0.45, 0.0, -0.45]:
+					var spot: Vector3 = middle + CameraView.direction(heading, 0.0) * 39.5 * share
+					var hidden: float = _hidden(desk.rig.position, spot, ground, roofs)
+					check(hidden < 0.5, "%s at %s, side %d: a roof hides %.1f m of the aircraft at %.2f" % [view, row["gate"], way, hidden, share])
+		desk.free_nodes()
+
+
+## How far roofs stick up into the line from an eye to a point, in metres. The map's roofs are 2 m wider than the real ones,
+## so one that only a single step finds is not in the way.
+static func _hidden(eye: Vector3, spot: Vector3, ground: GroundMap, roofs: RoofMap) -> float:
+	var worst: float = 0.0
+	var before: float = 0.0
+	for step: int in 40:
+		var on_line: Vector3 = spot.lerp(eye, step / 40.0)
+		var roof: float = roofs.height_at(on_line.x, -on_line.z)
+		var over: float = ground.height_at(on_line.x, -on_line.z) + roof - on_line.y if roof > 0.0 else 0.0
+		worst = maxf(worst, minf(over, before))
+		before = over
+	return worst
 
 
 func test_a_pinch_zooms_evenly() -> void:
