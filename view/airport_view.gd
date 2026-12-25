@@ -100,6 +100,11 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 	_crews.show_work(works)
 
 
+## Lets the vehicles on the ramp wait for aircraft that go these ways.
+func let_pass(ways: Array[GiveWay.Way]) -> void:
+	_ramp.let_pass(ways, _gates.tugs_on_their_way())
+
+
 func _add_airfield() -> void:
 	add_child(FixtureView.new(_ground))
 	add_child(ApproachLightView.new())

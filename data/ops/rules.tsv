@@ -11,6 +11,7 @@ slow_down	0.5	m/s2	Estimate: a braking that passengers hardly feel
 slow_down_most	1.5	m/s2	Estimate: a firm braking after the runway
 tug_speed	1.4	m/s	Walking pace: the ramp agents walk beside the wings
 tug_speed_up	0.15	m/s2	Estimate
+push_notice	15	s	Estimate: from the clearance until the tug pushes; the beacon goes on, the wing walkers stop the traffic behind the aircraft
 start_up_least	60	s	Estimate: tug and bar off, both engines running, wave-off
 start_up_most	100	s	Estimate, as above
 apart	10	s	Design: time between two aircraft on the same piece of taxiway

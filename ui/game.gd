@@ -28,6 +28,8 @@ const WARM_UP: int = 12
 const LOUDEST: float = -1.0
 ## How much of the wind along the aircraft a camera hears. Cameras that stand on the ground hear none.
 const RIDING: Dictionary[StringName, float] = {&"chase": 0.35, &"orbit": 0.35, &"gear": 1.0}
+## Milliseconds of game time after which the vehicles on the ramp hear again which ways aircraft go.
+const WAYS_EVERY: float = 250.0
 
 var sim: Sim
 var flights: FlightModule
@@ -71,6 +73,7 @@ var _waits_for_landing: bool = false
 var _panels: Control
 var _ready_to_play: bool = false
 var _spent: int = 0
+var _told_ways: float = -INF
 
 
 func _ready() -> void:
@@ -141,6 +144,9 @@ func show_now(passed: float, delta: float) -> void:
 	var works: Dictionary[String, GateWork] = stage.works(after, moment)
 	airport.show_work(works, seconds_on_screen())
 	aircraft.show_work(works, seconds_on_screen())
+	if not replay.active and absf(moment - _told_ways) > WAYS_EVERY:
+		_told_ways = moment
+		airport.let_pass(stage.ways(after))
 	_keep_following()
 	if replay.active:
 		_replay_bar.show_moment()

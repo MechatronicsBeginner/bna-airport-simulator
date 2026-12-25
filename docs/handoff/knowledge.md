@@ -82,6 +82,12 @@ blurred cars and tree shadows on parking lots under the northern approach.
 - `tools/ground/build_buildings.py` gives every gate with flights a bridge place at the door and one to wait. It reads `airlines.tsv` and `parked.tsv`, so run
   it again when an airline gets other gates.
 - Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
+- Everything at a gate follows from the visit and the time (`ops/turnaround.gd`, `data/ops/gate_jobs.tsv`), so replays and saves need nothing extra.
+  `tools/vehicles/flight_gates.py` lays the ways of vehicles and tug, `tools/people/flight_crews.py` those of the crews around them. People carry their
+  shift in `assets/people/shifts.tsv`: rest near the wall, way in, a round that repeats, way out.
+- Ramp traffic is the only scenery with a memory (`world/vehicles/give_way.gd`). Each aircraft reserves the places of the rounds that it will sweep, with
+  times. A vehicle stops where nothing is reserved under its whole length. Rules that only looked some seconds ahead did not work: vehicles stopped
+  beside a pushed aircraft, exactly where its wing passes a minute later.
 - `taxi.json` comes from `tools/ops/build_taxi.py`, `taxi_routes.json` from `tools/ops/save_routes.gd`.
 
 ## Airlines and gates

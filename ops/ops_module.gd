@@ -493,7 +493,8 @@ func _try_departure(sim: Sim, visit: Visit) -> void:
 	var path: TaxiPath = _kept_path(choice.key)
 	if path == null:
 		path = _keep(choice.key, TaxiPath.leaving(net, rules, visit.gate, choice.side, choice.way, net.queues[choice.end].headings[place]))
-	var trip: GroundTrip = _planner.find(visit.number, path, sim.now, sim.now, PATIENCE[calm], LONGEST[calm], 0.0, visit.pause)
+	var earliest: int = sim.now + int(rules.push_notice * SECOND)
+	var trip: GroundTrip = _planner.find(visit.number, path, sim.now, earliest, PATIENCE[calm], LONGEST[calm], 0.0, visit.pause)
 	if trip == null:
 		return
 	visit.place = place

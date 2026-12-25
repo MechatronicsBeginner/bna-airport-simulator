@@ -18,6 +18,7 @@ var slow_down: float = NAN
 var slow_down_most: float = NAN
 var tug_speed: float = NAN
 var tug_speed_up: float = NAN
+var push_notice: float = NAN
 var start_up_least: float = NAN
 var start_up_most: float = NAN
 

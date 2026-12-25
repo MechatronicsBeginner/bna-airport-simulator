@@ -59,6 +59,8 @@ class Task:
 		if work == null or not work.jobs.has(job):
 			return Vector2.ZERO
 		var time: Vector2 = work.jobs[job]
+		if not is_finite(time.x):
+			return Vector2.ZERO  # after the push nobody knows any more when this began, and it is long over
 		var first: float = time.x + parts["in"].long
 		return Vector2(first, maxf(floorf((time.y - first) / parts["round"].long), 0.0))
 

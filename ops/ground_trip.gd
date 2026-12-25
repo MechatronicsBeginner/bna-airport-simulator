@@ -112,6 +112,15 @@ func seconds_at(metres: float, after_wait: bool = false) -> float:
 	return lerpf(_goes[index], _comes[index + 1], share)
 
 
+## Seconds after the beginning when the nose wheel gets to a sample of the path, and when it goes on from there.
+func comes_to(sample: int) -> float:
+	return _comes[sample]
+
+
+func goes_from(sample: int) -> float:
+	return _goes[sample]
+
+
 ## Speed where the nose wheel passes this sample.
 func speed_at(sample: int) -> float:
 	return _speed[sample]

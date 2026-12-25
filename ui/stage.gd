@@ -3,11 +3,18 @@ extends RefCounted
 ## Everybody who can be seen at one moment between two snapshots: those that fly, mixed between the two, and those on the ground, worked out
 ## from their trips. Both come from the later snapshot, so nobody is missing while one part of the game hands an aircraft to the other.
 
+const ON_THE_WAY: Array[Visit.Phase] = [Visit.Phase.TAXI_IN, Visit.Phase.TAXI_OUT, Visit.Phase.WAITING, Visit.Phase.LINE_UP]
+## Every so many samples of a taxi path, which are 2 m apart, become a place of the way that vehicles on the ramp know.
+const WAY_STEP: int = 2
+
 var _pose: GroundPose
 var _turnaround: Turnaround
 ## The work at each aircraft's gate by its number, and how often the visit had changed when it was worked out.
 var _works: Dictionary[int, GateWork] = {}
 var _known: Dictionary[int, int] = {}
+## The way of each aircraft that is on the move, and the trip from which it was made.
+var _ways: Dictionary[int, GiveWay.Way] = {}
+var _trips: Dictionary[int, GroundTrip] = {}
 
 
 func _init(pose: GroundPose, turnaround: Turnaround) -> void:
@@ -29,6 +36,39 @@ func everybody(before: Snapshot, after: Snapshot, moment: float) -> Array[Aircra
 		if visit.is_on_ground():
 			out.append(_pose.of(visit, moment))
 	return out
+
+
+## The ways of all aircraft that move over the ground, or will as soon as the tug begins.
+func ways(after: Snapshot) -> Array[GiveWay.Way]:
+	var out: Array[GiveWay.Way] = []
+	var known: Dictionary[int, GiveWay.Way] = {}
+	for visit: Visit in (after.parts[&"ops"] as OpsPicture).visits:
+		if visit.phase in ON_THE_WAY:
+			var way: GiveWay.Way = _ways.get(visit.number)
+			if way == null or _trips[visit.number] != visit.trip:
+				way = _way_of(visit)
+				_trips[visit.number] = visit.trip
+			known[visit.number] = way
+			out.append(way)
+	_ways = known
+	return out
+
+
+static func _way_of(visit: Visit) -> GiveWay.Way:
+	var way: GiveWay.Way = GiveWay.Way.new()
+	way.number = visit.number
+	var path: TaxiPath = visit.trip.path
+	var last: int = path.at.size() - 1
+	var begin: float = visit.trip.begin / float(SimTime.SECOND)
+	for index: int in range(0, last + WAY_STEP, WAY_STEP):
+		var sample: int = mini(index, last)
+		way.east.append(path.east[sample])
+		way.north.append(path.north[sample])
+		way.heading.append(path.heading[sample])
+		way.comes.append(begin + visit.trip.comes_to(sample))
+		way.goes.append(begin + visit.trip.goes_from(sample))
+	way.goes[-1] = INF
+	return way
 
 
 ## The work at every gate where an aircraft stands or has just been pushed back, by the gate's name.

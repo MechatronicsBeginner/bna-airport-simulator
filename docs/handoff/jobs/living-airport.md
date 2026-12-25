@@ -10,24 +10,23 @@ and without anybody driving through anybody. Peter plays it and decides about mi
 
 ## Right now
 
-Gates that follow the flights. The timetable (`data/ops/gate_jobs.tsv`, `ops/turnaround.gd`) turns a visit into a `GateWork` (`data/gate_work.gd`): when each job at
-the gate begins and ends. `ui/stage.gd` hands it to the views in every picture through `AirportView.show_work`. The jet bridges use it already
-(`world/buildings/jet_bridge_view.gd`), but no picture of a moving bridge has been looked at yet.
+Everything at a gate follows the flight now: `ops/turnaround.gd` turns a visit into a `GateWork` (`data/gate_work.gd`) from the timetable
+`data/ops/gate_jobs.tsv`, and `ui/stage.gd` hands it to the views in every picture through `AirportView.show_work`. Jet bridges, doors, hoses, chocks, cones, loaders,
+bag trains, fuel and catering trucks, the push tug and the crews all move by it. Pictures of them have been looked at.
 
-The ways of the vehicles are laid out: `tools/vehicles/flight_gates.py` writes `assets/vehicles/service.json` (loaders, bag train, fuel or catering truck, push tug, and
-the chocks, cones and cable that people put down). `world/vehicles/gate_service.gd` says where each of them is at any moment. **Nothing draws them yet**: the view
-`world/vehicles/gate_view.gd` comes next. Doors, hoses and crews around the aircraft still do not follow the flights.
+Vehicles that drive rounds on the ramp wait for aircraft (`world/vehicles/give_way.gd`). `ui/stage.gd` tells them the way of every aircraft with its times. The tower
+gives 15 s notice before a push (`push_notice` in `data/ops/rules.tsv`), so that they can clear the road behind it.
+
+Nothing is half done at this commit.
 
 ## Next steps
 
-1. A view that drives them by the timetable (`world/vehicles/gate_view.gd`), with the tug that pushes the aircraft back and drives home again.
-2. Doors of the holds and the galley open and close by the timetable (`AircraftView.open_doors` can only open them once so far).
-3. Hoses, cable, chocks and cones only during their job, crews only while they work (`world/people/crew_view.gd`; **Claude** for `tools/people/place_people.py`).
-4. **Claude** Gates where a vehicle finds no way: B7 and C17 front loader, C14 bag train, C24 and D3 rear loader and bag train, C15 push tug.
-5. **Claude** Liveries for Southwest, American, United, SkyTeam and New Mexico One: `docs/jobs/11-liveries.md`.
-6. Moving ramp traffic (`world/vehicles/ramp_traffic_view.gd`) stops for aircraft that cross its road.
-7. First picture of the game: the flight list is taller than its room for a moment (`ui/game.gd`, `_arrange`).
-8. A quick test of the tower with real flights. All quick tests side by side, motion test, then **Claude** builds version 4 (`project.godot` to 0.4.0).
+1. **Claude** Liveries for Southwest, American, United, SkyTeam and New Mexico One: `docs/jobs/11-liveries.md`. All aircraft still wear Delta's colours.
+2. `tests/test_gates.gd`: through whole turnarounds the order of the timetable is right and no vehicle, bridge or aircraft touches another one.
+3. **Claude** Gates where a vehicle finds no way: B7 and C17 front loader, C14 bag train, C24 and D3 rear loader and bag train, C15 push tug.
+4. First picture of the game: the flight list is taller than its room for a moment (`ui/game.gd`, `_arrange`).
+5. A quick test of the tower with real flights. Random days on the present network, towards 1,000 (`tests/ops_days.gd`).
+6. Lighter drawing. All quick tests side by side, motion test, then **Claude** builds version 4 (`project.godot` to 0.4.0).
 
 ## Done
 
@@ -36,6 +35,8 @@ the chocks, cones and cable that people put down). `world/vehicles/gate_service.
 - Crews choose takeoff power and mass for the runway (`flight/takeoff_plan.gd`), brake late for a far exit, keep a windy approach.
 - Game screen: every aircraft drawn from its plan, flight list, weather panel, camera on any aircraft, lamps and sounds.
 - An hour with real physics: 19 landings, 13 takeoffs, no go-around, nobody touched anybody.
+- Turnaround at 24 gates: vehicles, tug, bridge, doors, hoses and crews (see "Right now").
+- Ramp traffic waits for aircraft: no touch in 150 minutes with flights, nobody more than 3 minutes late (`tests/test_give_way.gd`).
 
 ## Decided, do not reopen
 

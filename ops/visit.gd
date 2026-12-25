@@ -71,7 +71,7 @@ func is_behind_tug(time: float) -> bool:
 func doing(time: float) -> String:
 	if phase == Phase.TAXI_IN or phase == Phase.TAXI_OUT:
 		if time < trip.begin:
-			return "waits for a free way"
+			return "about to be pushed back"
 		if is_behind_tug(time):
 			return "pushing back"
 		if phase == Phase.TAXI_OUT and trip.path.from_stand != "" and time < trip.time_at(trip.path.at[trip.path.pushed], true):

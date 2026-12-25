@@ -75,6 +75,17 @@ func places() -> Array[Place]:
 	return _places
 
 
+## Where the push tugs are that push an aircraft or drive home from it.
+func tugs_on_their_way() -> PackedVector3Array:
+	var out: PackedVector3Array = []
+	for place: Place in _places:
+		if place.work != null and is_finite(place.work.pushed):
+			for row: Row in place.rows:
+				if row.way.job == GateService.TUG and row.rolls:
+					out.append(row.drawings[0].position)
+	return out
+
+
 func _show(place: Place, work: GateWork, now: float) -> void:
 	place.work = work
 	place.quiet_from = now
