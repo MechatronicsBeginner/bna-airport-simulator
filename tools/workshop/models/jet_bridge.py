@@ -4,6 +4,7 @@ Parts and where their origin lies (x right, y towards the aircraft, z up):
 bridge_foot      the column's concrete foot, on the ground under the rotunda
 bridge_rotunda   the round joint, at floor height in its middle; its column reaches 6.5 m down
 bridge_walk      two metres of the fixed walkway, at floor height at its back end
+bridge_post      the column below a long walkway, at floor height; its foot is the same as the rotunda's
 bridge_tunnel_a, _b, _c   the telescoping tunnels from the inner to the outer one, at floor height in the middle of the back end
 bridge_reach_a, _b, _c    the same for the stands that are farther away, with longer tunnels
 bridge_lift      the frame that carries the outer tunnel, at floor height; its legs slide on the posts of the carriage
@@ -45,7 +46,7 @@ SEAT = (0.0, -0.10, -0.20)  # how far the floor frame of each tunnel lies below 
 
 
 def build():
-    return [foot(), rotunda(), curtain(), jamb(), walk(), *(tunnel(k) for k in range(3)), *(tunnel(k, True) for k in range(3)), lift(), carriage(),
+    return [foot(), rotunda(), curtain(), jamb(), walk(), post(), *(tunnel(k) for k in range(3)), *(tunnel(k, True) for k in range(3)), lift(), carriage(),
             bogie(), driven_wheel(), cab(), hood(), landing(), stairs(), *(tunnel(k, True, True) for k in range(3)), walk(True), board()]
 
 
@@ -141,6 +142,17 @@ def rotunda():
     m.add(turned([(0, 3.33), (0.17, 3.32, 0.03), (0.19, 3.18)], 20), "zinc", ZINC)
     for t in (90, 270):
         lamp(m, (math.cos(math.radians(t)) * (r + 0.12), math.sin(math.radians(t)) * (r + 0.12), 2.70), (0, math.sin(math.radians(t)), -0.7), 0.26, 0.14)
+    return m
+
+
+def post():
+    """What carries a long walkway between the wall and the round joint: at floor height in its middle, the column reaches 6.5 m down."""
+    m = Model("bridge_post", 512)
+    m.stands = False
+    m.add(turned([(0.27, -6.5), (0.27, -0.75), (0.34, -0.70), (0.34, -0.58)], 28), "paint", SKIN)
+    m.box("coat", FRAME, -1.12, 1.12, -0.16, 0.16, -0.58, -0.25, 0.01)
+    for s in (-1, 1):
+        m.add(slab(polygon((s * 0.26, -0.58), (s * 0.95, -0.58), (s * 0.26, -1.15)), 0.02, 0.003, 1), "coat", FRAME, at(0, 0.01, 0, (90, 0, 0)))
     return m
 
 
@@ -285,7 +297,7 @@ def festoon(m, long, half, high):
 
 def unit_under(m, long, half):
     """The unit that heats and cools the parked aircraft, and the box that feeds it with current, hung under the outer tunnel."""
-    y0, y1, z1, z0 = 2.55, 4.95, -0.34, -1.62
+    y0, y1, z1, z0 = 2.10, 4.50, -0.34, -1.50
     for y in (y0 + 0.25, y1 - 0.25):
         for x in (-0.80, 0.80):
             m.box("coat", FRAME, x - 0.03, x + 0.03, y - 0.03, y + 0.03, z1 - 0.02, -0.18, 0.003)
@@ -305,11 +317,11 @@ def unit_under(m, long, half):
     # the hose's outlet, with the yellow hose hung up behind it
     m.add(turned([(0.20, 0.0), (0.21, 0.02), (0.19, 0.03), (0.19, 0.22), (0.17, 0.22)], 24), "zinc", ZINC, facing((-0.55, y0, z0 + 0.45), (0, -1, 0)))
     coil(m, (-0.55, y0 - 0.20, z0 + 0.45), 0.175)
-    m.box("coat", (0.62, 0.64, 0.66), -0.42, 0.42, 5.85, 6.65, -1.20, -0.34, 0.015, 2)
-    mesh_grille(m, (0.0, 6.652, -0.80), (0, 1, 0), 0.60, 0.40)
-    m.label("hz400", (0.4215, 6.25, -0.55), (1, 0, 0), 0.40)
-    m.label("voltage", (0.4215, 6.25, -0.85), (1, 0, 0), 0.24)
-    m.label("hz400", (-0.4215, 6.25, -0.55), (-1, 0, 0), 0.40)
+    m.box("coat", (0.62, 0.64, 0.66), -0.42, 0.42, 4.62, 5.30, -1.02, -0.34, 0.015, 2)
+    mesh_grille(m, (0.0, 5.302, -0.70), (0, 1, 0), 0.60, 0.40)
+    m.label("hz400", (0.4215, 4.96, -0.52), (1, 0, 0), 0.40)
+    m.label("voltage", (0.4215, 4.96, -0.80), (1, 0, 0), 0.24)
+    m.label("hz400", (-0.4215, 4.96, -0.52), (-1, 0, 0), 0.40)
 
 
 def fan(m, where, way, radius):
@@ -361,8 +373,8 @@ def lift():
     m.stands = False
     for s in (-1, 1):
         x = s * LIFT_X
-        m.add(pipe([(x, 0, -1.55), (x, 0, 3.35)], 0, section=square(0.30, 0.34)), "paint", SKIN)
-        m.box("coat", FRAME, x - 0.18, x + 0.18, -0.20, 0.20, -1.60, -1.50, 0.008)
+        m.add(pipe([(x, 0, -0.90), (x, 0, 3.35)], 0, section=square(0.30, 0.34)), "paint", SKIN)
+        m.box("coat", FRAME, x - 0.18, x + 0.18, -0.20, 0.20, -0.95, -0.86, 0.008)
         m.box("coat", FRAME, x - 0.19, x + 0.19, -0.21, 0.21, 3.33, 3.38, 0.008)
         # motor and gear on top, with a cover that opens
         m.add(turned([(0, 0.55), (0.11, 0.54, 0.03), (0.13, 0.48, 0.02), (0.13, 0.12), (0.16, 0.10), (0.16, 0.0)], 20), "coat", (0.20, 0.30, 0.45), at(x, 0.05, 3.38))
@@ -379,15 +391,15 @@ def lift():
             for y in (-0.24, 0.24):
                 for d in (-0.07, 0.07):
                     bolt(m, (s * 1.36, y, z + d), (s, 0, 0), 0.016)
-        m.label("tape_yellow", (x, -0.1715, -1.2), (0, -1, 0), 0.28)
-        m.label("tape_yellow", (x, 0.1715, -1.2), (0, 1, 0), 0.28)
-        m.label("stand_clear", (x + s * 0.1515, 0.05, -0.75), (s, 0, 0), 0.20)
+        m.label("tape_yellow", (x, -0.1715, -0.72), (0, -1, 0), 0.28)
+        m.label("tape_yellow", (x, 0.1715, -0.72), (0, 1, 0), 0.28)
+        m.label("stand_clear", (x + s * 0.1515, 0.05, -0.60), (s, 0, 0), 0.20)
         beacon(m, (x - s * 0.02, -0.12, 3.38), *BEACON)
     # the crossbeam under the tunnel and the light one over its roof
     for z0, z1, d in ((-0.80, -0.47, 0.15), (2.86, 3.02, 0.08)):
         m.box("coat", FRAME, -LIFT_X + 0.14, LIFT_X - 0.14, -d, d, z0, z1, 0.01)
     for s in (-1, 1):
-        web = polygon((s * 1.35, -0.80), (s * 1.35, -1.25), (s * 0.95, -0.80))
+        web = polygon((s * 1.35, -0.80), (s * 1.35, -0.93), (s * 1.15, -0.80))
         m.add(slab(web, 0.02, 0.003, 1), "coat", FRAME, at(0, 0.01, 0, (90, 0, 0)))
     return m
 
@@ -398,20 +410,21 @@ def carriage():
     # posts on which the columns slide, and the beam that joins them
     for s in (-1, 1):
         x = s * LIFT_X
-        m.add(pipe([(x, 0, 1.25), (x, 0, 4.6)], 0, section=square(0.215, 0.245)), "steel", (0.42, 0.41, 0.40), density=0.7)
-        m.box("coat", FRAME, x - 0.20, x + 0.20, -0.21, 0.21, 1.27, 1.31, 0.006)
+        m.add(pipe([(x, 0, 1.47), (x, 0, 4.6)], 0, section=square(0.215, 0.245)), "steel", (0.42, 0.41, 0.40), density=0.7)
+        m.box("coat", FRAME, x - 0.20, x + 0.20, -0.21, 0.21, 1.47, 1.51, 0.006)
         for a in (-0.15, 0.15):
             for b in (-0.16, 0.16):
-                bolt(m, (x + a, b, 1.31), (0, 0, 1), 0.018)
+                bolt(m, (x + a, b, 1.51), (0, 0, 1), 0.018)
         for y in (-0.03, 0.03):
-            rib = polygon((x + s * 0.11, 1.31), (x + s * 0.19, 1.31), (x + s * 0.11, 1.55))
+            rib = polygon((x + s * 0.11, 1.51), (x + s * 0.19, 1.51), (x + s * 0.11, 1.60))
             m.add(slab(rib, 0.012, 0.0), "coat", FRAME, at(0, y + 0.006, 0, (90, 0, 0)), density=0.5)
-    beam = polygon((-1.72, 1.27), (-1.72, 1.10), (-1.05, 0.93), (1.05, 0.93), (1.72, 1.10), (1.72, 1.27))
+    beam = polygon((-1.72, 1.47), (-1.72, 1.30), (-1.20, 1.18), (1.20, 1.18), (1.72, 1.30), (1.72, 1.47))
     m.add(slab(rounded(beam, 0.015), 0.36, 0.010, 2), "hazard", (1, 1, 1), at(0, 0.18, 0, (90, 0, 0)))
-    m.add(turned([(0.30, 0.93), (0.30, 0.875, 0.01), (0.34, 0.865), (0.34, 0.845), (0.0, 0.845)], 28), "steel", STEEL)
-    m.label("keep_clear", (0, 0.1815, 1.10), (0, 1, 0), 0.60)
-    m.label("keep_clear", (0, -0.1815, 1.10), (0, -1, 0), 0.60)
-    beacon(m, (1.60, 0.0, 1.27), *BEACON)
+    m.add(turned([(0.24, 1.20), (0.24, 0.93, 0.02), (0.34, 0.90, 0.01), (0.34, 0.845), (0.0, 0.845)], 28), "steel", STEEL)
+    m.label("keep_clear", (0, 0.1815, 1.33), (0, 1, 0), 0.60)
+    m.label("keep_clear", (0, -0.1815, 1.33), (0, -1, 0), 0.60)
+    m.box("coat", FRAME, 1.70, 1.92, -0.09, 0.09, 1.43, 1.47, 0.006)
+    beacon(m, (1.83, 0.0, 1.47), *BEACON)
     return m
 
 

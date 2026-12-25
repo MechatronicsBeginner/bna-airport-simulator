@@ -9,6 +9,10 @@
 instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 #define LOOK look
 #endif
+#ifndef MANY
+// where the mirror behind yellow lamps looks, in radians clockwise from north, while they burn. -1 while they are off
+instance uniform float beacon : instance_index(5) = -1.0;
+#endif
 // 1 for the smooth, clean paint of road cars, 0 for machines that work on a ramp
 uniform float polish = 0.0;
 #ifdef ROLLING
@@ -47,6 +51,10 @@ const float RUBS[KINDS] = {1.0, 1.0, 0.25, 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.
 const float SOILS[KINDS] = {1.0, 1.0, 1.0, 1.0, 0.8, 0.6, 0.2, 0.25, 0.3, 0.3, 0.7, 1.0, 1.0, 1.0, 0.2, 1.0, 0.5, 0.0, 0.0, 0.7};
 
 const float BURNING = 1.6;
+// a turning lamp: how much its glass glows all round and where the beam leaves it, and how narrow the beam is
+const float GLOWS = 0.5;
+const float BEAMS = 9.0;
+const float BEAM = 10.0;
 const vec3 DUST = vec3(0.150, 0.130, 0.105);
 const vec3 GREASE = vec3(0.022, 0.019, 0.016);
 const vec3 BARE = vec3(0.30, 0.29, 0.28);
@@ -158,6 +166,12 @@ void fragment() {
 		// the reflector behind the lens sends back some of what falls in
 		EMISSION = colour * (kind == LAMP ? 0.03 : 0.05);
 	}
+#ifndef MANY
+	if (kind == AMBER && beacon >= 0.0) {
+		vec3 way = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
+		EMISSION = colour * (GLOWS + BEAMS * pow(max(dot(way.xz, vec2(sin(beacon), -cos(beacon))), 0.0), BEAM));
+	}
+#endif
 	if (kind == BURNER) {
 		// a lamp that burns by day, as under a roof
 		EMISSION = colour * BURNING;
