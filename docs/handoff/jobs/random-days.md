@@ -12,6 +12,9 @@ This job finds faults. It does not repair them. The tower's code belongs to `liv
 
 ## Right now
 
+**On hold since December 24, 2026, 11:25 PM Central.** Claude is moving the stands at Satellite C, which changes the taxi network, so 1,000 days on the old one
+would not count. Do step 1 if you like, because it only measures the laptop's speed. Do not start step 2 before this paragraph is gone.
+
 Nothing has run on the laptop yet. The runner `tools/ops/many_days.gd` is written and was tried on 3 days (all good). It starts several programs without a window
 and adds up their results. It can be stopped and started again: it goes on after the last finished batch of 5 days.
 
