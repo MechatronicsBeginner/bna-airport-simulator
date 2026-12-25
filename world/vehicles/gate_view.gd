@@ -12,6 +12,9 @@ const LIFTING: String = "catering_truck"
 const DRIVERS: PackedStringArray = ["ramp_a", "ramp_b", "ramp_c", "ramp_d"]
 ## Seconds before a vehicle sets off and after it is back at its place in which somebody sits at its wheel.
 const SITS: float = 25.0
+## The push tug or its bar as metres ahead of its middle from and to, and half the width. Seconds between two places of its way home.
+const TUG_OUTLINE: Vector3 = Vector3(-2.8, 2.8, 1.3)
+const HOME_STEP: float = 0.5
 
 
 ## One way of a gate with the drawings of its vehicles.
@@ -33,6 +36,9 @@ class Place:
 	var work: GateWork
 	var quiet_from: float = INF
 	var quiet_until: float = -INF
+	## The way home of the push tug, after which work.
+	var home: GiveWay.Way
+	var home_after: GateWork
 
 
 var service: GateService = GateService.new()
@@ -84,6 +90,46 @@ func tugs_on_their_way() -> PackedVector3Array:
 				if row.way.job == GateService.TUG and row.rolls:
 					out.append(row.drawings[0].position)
 	return out
+
+
+## The ways of these tugs from where they let go of an aircraft to their places, for those who have to keep them free. As long as nothing
+## changes it is the same object.
+func ways_home() -> Array[GiveWay.Way]:
+	var out: Array[GiveWay.Way] = []
+	for index: int in _places.size():
+		var place: Place = _places[index]
+		if place.work == null or not is_finite(place.work.pushed) or place.gate.homes.is_empty():
+			place.home = null
+			continue
+		if place.home == null or place.home_after != place.work:
+			place.home_after = place.work
+			# the numbers of the aircraft are above zero
+			place.home = _way_home(place, -1 - index)
+		out.append(place.home)
+	return out
+
+
+func _way_home(place: Place, number: int) -> GiveWay.Way:
+	var way: GiveWay.Way = GiveWay.Way.new()
+	way.number = number
+	way.parts = [TUG_OUTLINE]
+	way.middle = 0.0
+	for row: Row in place.rows:
+		if row.way.job != GateService.TUG:
+			continue
+		var spot: GateService.Spot = null
+		var now: float = place.work.let_go
+		while spot == null or spot.is_on_way:
+			spot = service.spot_of(place.gate, row.way, place.work, now)
+			for unit: int in row.way.units.size():
+				var here: Transform3D = GateService.going_home(place.work, spot.way, unit, spot.metres)
+				way.east.append(here.origin.x)
+				way.north.append(-here.origin.z)
+				way.heading.append(atan2(-here.basis.z.x, here.basis.z.z))
+				way.comes.append(now)
+				way.goes.append(now)
+			now += HOME_STEP
+	return way
 
 
 func _show(place: Place, work: GateWork, now: float) -> void:

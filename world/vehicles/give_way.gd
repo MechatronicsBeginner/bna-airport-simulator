@@ -59,10 +59,12 @@ const RESERVES: float = 2500.0
 
 
 ## The way of one aircraft over the ground: its nose wheel and the heading of its body at places a few metres apart, and the seconds of game
-## time when it gets there and when it goes on from there.
+## time when it gets there and when it goes on from there. A push tug that drives home has one too, with its own outline.
 class Way:
 	extends RefCounted
 	var number: int
+	var parts: Array[Vector3] = PARTS
+	var middle: float = MIDDLE
 	var east: PackedFloat64Array = []
 	var north: PackedFloat64Array = []
 	var heading: PackedFloat64Array = []
@@ -105,7 +107,7 @@ class Lane:
 		var last: int = way.east.size() - 1
 		for index: int in range(first, mini(end, last + 1)):
 			var nose: Vector3 = Vector3(way.east[index], way.north[index], way.heading[index])
-			var middle: Vector3 = Vector3(nose.x + MIDDLE * sin(nose.z), 0.0, -nose.y - MIDDLE * cos(nose.z))
+			var middle: Vector3 = Vector3(nose.x + way.middle * sin(nose.z), 0.0, -nose.y - way.middle * cos(nose.z))
 			var square: Vector2i = square_of(middle.x, -middle.z)
 			if not near.has(square):
 				continue
@@ -113,7 +115,8 @@ class Lane:
 			var until: float = way.goes[mini(index + 1, last)]
 			for place: int in near[square]:
 				var spot: Vector3 = spots[place]
-				if absf(spot.x - middle.x) < SQUARE and absf(spot.z - middle.z) < SQUARE and GiveWay.covers(nose, spot, ROOM, ROOM_ALONG):
+				if absf(spot.x - middle.x) < SQUARE and absf(spot.z - middle.z) < SQUARE \
+						and GiveWay.covers(nose, spot, ROOM, ROOM_ALONG, way.parts):
 					var known: Vector2 = _found.get(place, Vector2(from, until))
 					_found[place] = Vector2(minf(known.x, from), maxf(known.y, until))
 		if end <= last:
@@ -411,13 +414,13 @@ static func _reserved_near(driver: Driver, axle: float, now: float) -> Sight:
 
 
 ## Whether an aircraft with its nose wheel at a place, given as east, north and heading, is less than `room` metres beside a spot and less
-## than `along` metres before or behind it.
-static func covers(nose: Vector3, spot: Vector3, room: float, along: float) -> bool:
+## than `along` metres before or behind it. Something else that moves gives its own `parts`.
+static func covers(nose: Vector3, spot: Vector3, room: float, along: float, parts: Array[Vector3] = PARTS) -> bool:
 	var east: float = spot.x - nose.x
 	var north: float = -spot.z - nose.y
 	var ahead: float = east * sin(nose.z) + north * cos(nose.z)
 	var aside: float = absf(east * cos(nose.z) - north * sin(nose.z))
-	for part: Vector3 in PARTS:
+	for part: Vector3 in parts:
 		if ahead > part.x - along and ahead < part.y + along and aside < part.z + room:
 			return true
 	return false
