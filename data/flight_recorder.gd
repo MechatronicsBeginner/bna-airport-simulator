@@ -6,23 +6,31 @@ extends RefCounted
 
 ## Milliseconds that are kept at least.
 const LONGEST: int = 3 * SimTime.MINUTE
+## Old snapshots that are let go with every new one. Thousands at once would stop the picture for a moment every three minutes.
+const AT_ONCE: int = 3
 
 var times: PackedInt64Array = []
 var snapshots: Array[Snapshot] = []
+
+## Those that are off the tape and still have to be let go.
+var _old: Array[Snapshot] = []
 
 
 func clear() -> void:
 	times.clear()
 	snapshots.clear()
+	_old.clear()
 
 
 func add(snapshot: Snapshot) -> void:
+	_old.resize(maxi(_old.size() - AT_ONCE, 0))
 	times.append(snapshot.time)
 	snapshots.append(snapshot)
 	if times[-1] - times[0] > 2 * LONGEST:
 		# cut half at once, because every cut moves the whole list
 		var keep: int = times.bsearch(times[-1] - LONGEST)
 		times = times.slice(keep)
+		_old = snapshots.slice(0, keep)
 		snapshots = snapshots.slice(keep)
 
 

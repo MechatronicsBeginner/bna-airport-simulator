@@ -23,6 +23,23 @@ func _shown(replay: Replay) -> AircraftState:
 			clampf((replay.moment - before.time) / (after.time - before.time), 0.0, 1.0))
 
 
+func test_the_tape_keeps_the_last_minutes_and_no_more() -> void:
+	var tape: FlightRecorder = FlightRecorder.new()
+	var first: WeakRef = null
+	for tick: int in 9 * SimTime.MINUTE / PlayClock.TICK:
+		var snapshot: Snapshot = Snapshot.new()
+		snapshot.time = tick * PlayClock.TICK
+		if first == null:
+			first = weakref(snapshot)
+		tape.add(snapshot)
+		if snapshot.time > FlightRecorder.LONGEST and tick % 500 == 0:
+			var kept: int = tape.times[-1] - tape.times[0]
+			check(kept >= FlightRecorder.LONGEST - PlayClock.TICK and kept <= 2 * FlightRecorder.LONGEST, "%d ms kept" % kept)
+			equal(tape.times.size(), tape.snapshots.size(), "a time for every snapshot")
+	check(first.get_ref() == null, "what is off the tape is let go")
+	equal(tape._old.size(), 0, "old snapshots still held after two more minutes")
+
+
 func test_the_clock_follows_real_time() -> void:
 	var clock := PlayClock.new(_landing())
 	var chance := RandomNumberGenerator.new()
