@@ -21,12 +21,11 @@ Nothing is half done at this commit.
 
 ## Next steps
 
-1. **Claude** Liveries for Southwest, American, United, SkyTeam and New Mexico One: `docs/jobs/11-liveries.md`. All aircraft still wear Delta's colours.
-2. `tests/test_gates.gd`: through whole turnarounds the order of the timetable is right and no vehicle, bridge or aircraft touches another one.
-3. **Claude** Gates where a vehicle finds no way: B7 and C17 front loader, C14 bag train, C24 and D3 rear loader and bag train, C15 push tug.
-4. First picture of the game: the flight list is taller than its room for a moment (`ui/game.gd`, `_arrange`).
-5. A quick test of the tower with real flights. Random days on the present network, towards 1,000 (`tests/ops_days.gd`).
-6. Lighter drawing. All quick tests side by side, motion test, then **Claude** builds version 4 (`project.godot` to 0.4.0).
+1. **Claude** Pictures of the running game with several airlines at their gates.
+2. **Claude** Gates where a vehicle finds no way: B7 and C17 front loader, C14 bag train, C24 and D3 rear loader and bag train, C15 push tug.
+3. First picture of the game: the flight list is taller than its room for a moment (`ui/game.gd`, `_arrange`).
+4. A quick test of the tower with real flights. Random days on the present network, towards 1,000 (`tests/ops_days.gd`).
+5. Lighter drawing. All quick tests side by side, motion test, then **Claude** builds version 4 (`project.godot` to 0.4.0).
 
 ## Done
 
@@ -36,6 +35,9 @@ Nothing is half done at this commit.
 - Game screen: every aircraft drawn from its plan, flight list, weather panel, camera on any aircraft, lamps and sounds.
 - An hour with real physics: 19 landings, 13 takeoffs, no go-around, nobody touched anybody.
 - Turnaround at 24 gates: vehicles, tug, bridge, doors, hoses and crews (see "Right now").
+- Whole turnarounds: 80 minutes with flights at all 24 gates, every vehicle is in time and home before the push, and no vehicle, bridge or aircraft
+  touches another one (`tests/test_gates.gd`, one minute).
+- Liveries for Southwest, American, United, SkyTeam and New Mexico One (`tools/hangar/liveries.py`), looked at from all sides on the model.
 - Ramp traffic waits for aircraft: no touch in 150 minutes with flights, nobody more than 3 minutes late (`tests/test_give_way.gd`).
 
 ## Decided, do not reopen

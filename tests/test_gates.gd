@@ -12,8 +12,7 @@ const SLACK: float = 0.06
 const BELOW: Array[Vector4] = [
 	Vector4(-10.2, -17.4, 1.15, 5.15), Vector4(-10.2, -17.4, 1.15, -5.15), Vector4(-15.0, -16.2, 0.75, 2.85), Vector4(-15.0, -16.2, 0.75, -2.85),
 ]
-## Seconds before the tug has hooked on and after it has let go in which its bar is below the nose.
-const HOOKS: float = 20.0
+const BAR: String = "towbar"
 
 
 ## The outline of one thing on the ground.
@@ -27,6 +26,9 @@ class Box:
 	var long: float
 	var wide: float
 	var moves: bool
+	## The body of an aircraft is so high above the ground that the bar of the tug fits below it, and the tug itself does not.
+	var is_body: bool = false
+	var is_bar: bool = false
 
 	func _init(p_name: String, p_group: String, place: Transform3D, size: Vector3) -> void:
 		name = p_name
@@ -116,8 +118,11 @@ func _planes(after: Snapshot, moment: float, works: Dictionary[String, GateWork]
 			for part: Vector4 in BELOW:
 				out.append(_plane_part(visit, nose, part, false))
 	for nose: Vector3 in GiveWayTest.noses(after, moment):
-		for part: Vector3 in GiveWay.PARTS:
-			out.append(_plane_part(null, nose, Vector4(part.y, part.x, part.z, 0.0), true))
+		for index: int in GiveWay.PARTS.size():
+			var part: Vector3 = GiveWay.PARTS[index]
+			var box: Box = _plane_part(null, nose, Vector4(part.y, part.x, part.z, 0.0), true)
+			box.is_body = index == 0
+			out.append(box)
 	return out
 
 
@@ -150,10 +155,9 @@ func _look_at(service: GateService, bridges: JetBridgeView, works: Dictionary[St
 				else:
 					place = spot.way.place(unit, spot.metres)
 				var model: String = way.units[unit].model
-				var is_hooked: bool = way.job == GateService.TUG and work != null and work.jobs.has(way.job) and now < work.let_go + HOOKS \
-						and now > work.jobs[way.job].x + GateService.takes(way.comes) - HOOKS
-				var box: Box = Box.new(key + " " + model, "aircraft" if is_hooked else group, place, _sizes[model])
+				var box: Box = Box.new(key + " " + model, group, place, _sizes[model])
 				box.moves = spot.moves
+				box.is_bar = model == BAR
 				all.append(box)
 		if bridges._bridges.has(key):
 			var bridge: JetBridgeView.Bridge = bridges._bridges[key]
@@ -168,6 +172,8 @@ func _look_at(service: GateService, bridges: JetBridgeView, works: Dictionary[St
 			continue
 		for other: Box in all:
 			if box.group == other.group or touches.has(box.name + other.name) or touches.has(other.name + box.name):
+				continue
+			if (box.is_bar and other.is_body) or (box.is_body and other.is_bar):
 				continue
 			var shared: float = box.shares(other)
 			if shared > SLACK:

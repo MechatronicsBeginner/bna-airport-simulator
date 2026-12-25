@@ -100,6 +100,15 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 - A is closed for rebuilding, due to reopen in 2028. Southwest flies about 54% of departures.
 - Peter checked: Southwest uses the regular C gates and also C8 and C9 at the satellite.
 
+## Liveries of the 737-800
+
+- `tools/hangar/liveries.py` holds one class per livery, `tools/hangar/paint.py` draws it below the doors, windows, joints and dirt that all share.
+  Inside `tools/hangar`: `/tmp/venv/bin/python paint.py OUT_FOLDER southwest`. Then `tools/hangar/import_liveries.py .` in the repository, then Godot's import.
+- Which airline wears what, and how often, stands in `data/ops/airlines.tsv`; the colours of small unpainted parts in `data/liveries/b738.tsv`.
+- Words read right on both sides. The right engine is a mirrored copy, so `b738.py` swaps the halves of its picture.
+- Guessed: the right side of every livery (the photos show one side), Southwest's number N8642E (the photo shows a MAX 8), New Mexico One's winglets.
+- Not made yet: American's World Cup and 100 years liveries. Independence One and Imua One are 737 MAX 8s and wait for that aircraft.
+
 ## Made from measurements, and guessed
 
 - `docs/bna-measurements.md` holds what was measured for the terminal, curbs, concourses and gate numbers.
