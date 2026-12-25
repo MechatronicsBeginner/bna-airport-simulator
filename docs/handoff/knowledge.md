@@ -18,7 +18,7 @@ Last full pass: December 24, 2026.
 Wishes for later, not in work unless a job says so:
 
 - The sky looks odd and needs repair.
-- Several windsocks around the airport.
+- Several windsocks around the airport. Nine exist (`world/airfield/wind_cone_view.gd`), but Peter had not noticed them.
 - Rain and night operations. The wet surface still looks strange.
 - The bus station at Satellite C is wrong. Peter will film the real one. Do not rebuild it before that.
 - Peter's trip may bring photos and video of the airport.
