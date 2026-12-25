@@ -12,7 +12,7 @@ done, they know where to look, the socks move believably, and a test proves that
 
 ## Right now
 
-Steps 1 and 2 are done (`tests/test_wind_cones.gd` passes: `2 tests, 0 failed`). Next step is step 3 (`world/airfield/wind_cone.gdshader`).
+Steps 1, 2 and 3 are done. All 74 quick tests pass (`74 tests, 0 failed`), and the updated shader rendered cleanly on the RTX 3500 Ada in both calm and strong wind. Next step is step 4: Peter checks one windsock in calm and in strong wind.
 Claude will move the `20R` windsock later, so its position is left alone.
 
 ## Next steps
@@ -45,6 +45,7 @@ on version 4 at the same time, in other files. Nothing here may touch `ui/`, `vi
   - **Summary**: From the tower cab, 5 windsocks (`20C` south, `2R`, `31`, `20C` north, `2L` at `629–1,091 m`) are clearly visible; `2C`, `20L` and `13` are distant/partially obstructed; `20R` is completely hidden by terrain. From the default `20R` chase camera (`45°`), none look large enough to jump out — only `2L` (`~179 m` at rollout end) and `20R` (`378 m` on flare / `187 m` off-screen on rollout) come close.
   - Pixel sizes above are scaled to 2560×1600 vertical height.
 - Step 2 (December 24, 2026): Added `tests/test_wind_cones.gd` (with `.uid`) verifying all 9 windsocks exist in `assets/airfield/aids.tsv` and in `WindConeView`, each concrete pad sits on the ground with its mast reaching the sock hoop and mouth at `ground + MAST`, and the tail points downwind for wind from north (`0°`), east (`90°`), south (`180°`), and west (`270°`). No heading/placement fault was found in `world/airfield/wind_cone_view.gd`. Because Godot 4.8 `--headless` (dummy renderer) does not store `MultiMesh` instance transforms, `WindConeView` now caches the exact `Transform3D` handed to `_cones.set_instance_transform` and exposes read-only `cone_transform(index: int) -> Transform3D`. `tests/run.gd -- wind_cones`: `2 tests, 0 failed`.
+- Step 3 (December 24, 2026): Added side-to-side swivel swing around the mast's vertical axis in `world/airfield/wind_cone.gdshader` next to the existing flutter, rotating both `VERTEX` and `NORMAL` so the cloth stays taut without distortion. All five swing parameters are `uniform` floats with units in comments (`swing_angle_light = 0.24` rad, `swing_angle_strong = 0.06` rad, `swing_rate_light = 0.45` rad/s, `swing_rate_strong = 1.4` rad/s, `swing_phase_step = 1.7` rad), interpolated by `filled` so light wind swings slowly and wider and strong wind swings faster and less far, with per-cone phase offset via `INSTANCE_ID`. Verified shader compilation/rendering in calm (`0 m/s`) and strong (`12.86 m/s`) wind on the RTX 3500 Ada. Full quick suite (`tests/run.gd`): `74 tests, 0 failed`.
 
 ## Decided, do not reopen
 
