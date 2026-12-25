@@ -12,9 +12,8 @@ This job finds faults. It does not repair them. The tower's code belongs to `liv
 
 ## Right now
 
-**On hold since December 25, 2026.** The new stands and routes (`5417479`) are in, but Claude tried 15 days on them and all 15 were bad: 0 squeezed, 480 touches
-and 280 jumps. Aircraft that leave C22 jump 67 m, because one of its ways ends on the lane (node 225) and not at the stand (node 707). It has to be
-repaired on `job/living-airport` first. Do step 1 if you like, because it only measures the laptop's speed. Do not start step 2 before this paragraph is gone.
+Ready to start since December 25, 2026, on the network of `21c75fb`. Claude tried 15 days on it (seeds 30001 to 30015), all good. Days on older networks do not
+count.
 
 Nothing has run on the laptop yet. The runner `tools/ops/many_days.gd` is written and was tried on 3 days (all good). It starts several programs without a window
 and adds up their results. It can be stopped and started again: it goes on after the last finished batch of 5 days.
