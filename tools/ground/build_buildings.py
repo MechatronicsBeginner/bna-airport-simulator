@@ -577,8 +577,8 @@ def measured_stands():
 
 def jet_bridges(concourses, ground_y_of, buildings, sweeps):
     """A bridge for every stand: one that drives between the aircraft's door and a place aside, or at a gate with an aircraft that never leaves one that
-    stays docked. `sweeps` is the ground under moving aircraft, or None while the stands have changed since it was written down. Returns how many
-    there are of how many, and the ground that they and the aircraft at the stands need."""
+    stays docked. `sweeps` is the ground under moving aircraft. Returns how many there are of how many, and the ground that they and the aircraft at the
+    stands need."""
     fixed = {r["gate"] for r in bridge_way.table("data/airport/parked.tsv")}
     flying = {gate for r in bridge_way.table("data/ops/airlines.tsv") for gate in r["gates"].split()}
     stands = measured_stands()
@@ -667,11 +667,6 @@ def jet_bridges(concourses, ground_y_of, buildings, sweeps):
                    "rest_east [m]\trest_north [m]\trest_floor [m]\trest_ground [m]\trest_heading [deg]\ttunnel [m]\tsmooth\n")
         for r in sorted(table):
             file.write("\t".join([r[0]] + [str(x) if isinstance(x, int) else f"{x:.3f}" for x in r[1:]]) + "\n")
-    with open(f"{REPO}/assets/buildings/stands.tsv", "w") as file:
-        file.write("# Where aircraft park: the point 9.7 m ahead of a 737-800's nose and the direction the nose points. Made by build_buildings.py; do not edit.\n")
-        file.write("gate\teast [m]\tnorth [m]\theading [deg]\n")
-        for name, at, normal, *_ in stands:
-            file.write(f"{name}\t{at[0]:.2f}\t{at[1]:.2f}\t{np.degrees(np.arctan2(-normal[0], -normal[1])) % 360:.1f}\n")
     return (built, len(stands)), unary_union([*taken.values(), *(aircraft_plan(at, -normal) for _, at, normal, *_ in stands)])
 
 
@@ -888,8 +883,7 @@ def main():
                 floors[part.wkb] = pier.D_FLOOR if item["id"] == "b3367" else float(np.median(ground(np.array(part.exterior.coords))))
     say("buildings", built)
     control_tower(node("control_tower"))
-    # after the stands have moved, tools/ops/save_sweeps.gd has to run before the sweeps mean anything again
-    sweeps = None if "new-stands" in sys.argv else Sweeps(REPO)
+    sweeps = Sweeps(REPO)  # after a change of the stands save_sweeps.gd has to run first
     count, used = jet_bridges(concourses, lambda shape: floors[shape.wkb], unary_union(terminal_shapes), sweeps)
     say("jet bridges", "%d of %d gates" % count)
     say("pieces of concourse walls", write_walls())

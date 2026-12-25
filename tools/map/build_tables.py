@@ -28,6 +28,8 @@ TO_METRES: Transformer = Transformer.from_crs("EPSG:4326", PROJECTION, always_xy
 # Differences to the airport's own map of December 2026. Concourse A was taken down. The buses to the satellite have had their station on
 # C12 and C13 since October 2023, T6 took the place of B4, B13 is the same stand as B11, and the source's D6 is a stair.
 CLOSED: tuple[str, ...] = ("B4", "B13", "C12", "C13", "D6")
+# Buildings of the source that are gone: a shed in the baggage yard, where aircraft park at gate D10 since July 2025
+GONE: tuple[str, ...] = ("b5501",)
 # Concourse B counts two lower there.
 BNA_NAMES: dict[str, str] = {"B3": "B1", "B5": "B3", "B7": "B5", "B9": "B7", "B6": "B4", "B8": "B6", "B10": "B8", "B12": "B10"}
 # Along the terminal's west wall, and at the extension of concourse D that opened in July 2025. Read from that map, good to about two metres.
@@ -356,7 +358,8 @@ def main(argv: list[str]) -> None:
 	write_layer("taxiways", "Taxiway centre lines.", number("t", 3, taxiways(infra)))
 	write_layer("aprons", "Apron outlines.", number("a", 1, aprons(infra)))
 	write_layer("boundary", "Airport boundary.", number("boundary", 1, boundaries(infra)))
-	write_layer("buildings", "Building outlines and roof heights.", number("b", 4, buildings(load(folder, "building"))))
+	houses = number("b", 4, buildings(load(folder, "building")))
+	write_layer("buildings", "Building outlines and roof heights.", [house for house in houses if house["id"] not in GONE])
 	write_layer("roads", "Road and rail centre lines.", number("r", 4, roads(load(folder, "segment"))))
 	write_layer("water", "Lake, river and pond outlines.", number("w", 2, water(load(folder, "water"))))
 

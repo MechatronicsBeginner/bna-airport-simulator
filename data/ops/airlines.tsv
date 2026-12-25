@@ -4,7 +4,7 @@
 # liveries: names of paints with their share of the flights in percent, and how many aircraft wear a special one, because these can only be in one
 # place. Special paints come more often than in reality. numbers: lowest and highest flight number. colour: for lists.
 airline	name	share [%]	liveries	number_low	number_high	colour	gates
-southwest	Southwest	53.7	southwest:92 newmexico:8:1	100	4999	f9b612	C19 C21 C22 C23 C24 C26 C8 C9 D2 D3 D4 D8 D9
+southwest	Southwest	53.7	southwest:92 newmexico:8:1	100	4999	f9b612	C19 C20 C21 C22 C23 C24 C26 C8 C9 D2 D3 D4 D8 D9 D11
 american	American	11.1	american:100	300	3199	9da6ab	C14 C15 C17 T1
 delta	Delta	10.2	delta:85 skyteam:15:1	300	2999	c8102e	B3 B5 B7 B8 B11
-united	United	5.9	united:100	200	2699	2a6fd6	B4 T5
+united	United	5.9	united:100	200	2699	2a6fd6	B4 T5 T6
