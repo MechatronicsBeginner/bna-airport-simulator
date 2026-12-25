@@ -23,6 +23,8 @@ const LENS: float = 45.0
 const BACK: float = 0.92
 ## The doors that open for the work at a gate, named like the jobs, and the seconds that each of them needs.
 const DOORS_TAKE: Dictionary[String, float] = {"hold_front": 9.0, "hold_rear": 9.0, "galley_front": 5.0}
+## The door that the jet bridge comes to. It opens and closes as the bridge's own work says.
+const ENTRY: String = "entry_front"
 
 ## Every aircraft that can be selected: first those that come and go, in the order in which they were given, then the scenery.
 var nodes: Array[Node3D] = []
@@ -39,6 +41,7 @@ var _kit: KitModels
 var _colours: Dictionary[String, Dictionary] = {}
 var _coats: Dictionary[String, Dictionary] = {}
 var _far_coats: Dictionary[String, Array] = {}
+var _bridge: BridgeSteps
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -46,6 +49,10 @@ func _init(ground: Callable, kit: KitModels = null) -> void:
 	name = "Flights"
 	_ground = ground
 	_kit = kit if kit != null else KitModels.new()
+	var errors: PackedStringArray = []
+	_bridge = BridgeSteps.new(errors)
+	for error: String in errors:
+		push_error(error)
 
 
 ## Draws everybody. `delta` is the game time since the last call. A state that is the very same object as last time is not drawn again.
@@ -86,6 +93,9 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 			var share: float = work.share(door, now, DOORS_TAKE[door])
 			if share > 0.0:
 				shares[door] = smoothstep(0.0, 1.0, share)
+		var entry: float = _bridge.share(BridgeSteps.DOOR, _bridge.clock(work, now))
+		if entry > 0.0:
+			shares[ENTRY] = smoothstep(0.0, 1.0, entry)
 		if _taken.has(work.number):
 			_taken[work.number].show_doors(shares, _kit)
 
@@ -169,8 +179,10 @@ func park() -> void:
 			state.leg_tyre[i] = pressed[1]
 		var view: AircraftView = _take(state)
 		view.show_state(state, 0.0, ground)
-		if doors.has(str(row["gate"])):
-			view.open_doors(doors[str(row["gate"])], _kit)
+		# their bridges stay at the door all the time
+		var open: PackedStringArray = doors.get(str(row["gate"]), PackedStringArray())
+		open.append(ENTRY)
+		view.open_doors(open, _kit)
 		_scenery.append(view)
 		nodes.append(view)
 	for error: String in errors:

@@ -41,6 +41,15 @@ const DOOR_LAMP_COLOUR: Color = Color(1.0, 0.97, 0.92)
 const INSIDE_LAYER: int = 4
 ## Room for open doors in the paint's shader.
 const MOST_DOORS: int = 4
+## Doors that people walk through swing on their front edge, out and forward until they lie against the body before the doorway: how far, in
+## degrees, and how far outside the skin their hinge stands, in metres. On their inside hangs the finished model of this name.
+const LININGS: Dictionary[String, String] = {"entry_front": "entry_lining"}
+const SWINGS: float = 170.0
+const HINGE_OUT: float = 0.05
+## The skin of such a door is cut from the body with this margin, in metres; the shader finds the exact edge.
+const LEAF_MARGIN: float = 0.25
+## Two rooms that share the space behind their doors: the first is not shown while the second is, whose doorway shows more of it.
+const SAME_ROOM: Dictionary[String, String] = {"entry_front": "galley_front"}
 ## Far away an aircraft on the ground may be drawn in its simple shape, which has its flaps in and wings that hang still: up to these
 ## flaps in degrees and this speed in m/s nobody can tell.
 const SIMPLE_FLAPS: float = 1.0
@@ -86,6 +95,10 @@ var _shade_middle: Vector3
 ## How far each door is open, and what stands behind those that were open once.
 var _doors: Dictionary[String, float] = {}
 var _rooms: Dictionary[String, Node3D] = {}
+## The doors that swing, each hanging on a node at its hinge.
+var _leaves: Dictionary[String, Node3D] = {}
+## Their pieces of skin, by the name of the model and the door, so that they are cut out only once.
+static var _cut: Dictionary[String, ArrayMesh] = {}
 
 
 ## `folder` holds the model and its pictures, for example "res://assets/aircraft/b738".
@@ -263,7 +276,7 @@ func _shade_ground() -> void:
 	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + _clearance) * (1.0 - _clearance / SHADE_UP_TO)
 
 
-## Opens doors on the right side, by their names in the joints file. Behind them stand finished models of the same names.
+## Opens doors by their names in the joints file. Behind them stand finished models of the same names.
 func open_doors(doors: PackedStringArray, models: KitModels) -> void:
 	var shares: Dictionary[String, float] = {}
 	for door: String in doors:
@@ -272,34 +285,43 @@ func open_doors(doors: PackedStringArray, models: KitModels) -> void:
 
 
 ## How far each door is open, from 0 to 1. A door that is not named is closed. The doors of the holds rise from their lower edge, those of the
-## galleys swing forward from their rear edge.
+## galleys swing forward from their rear edge, and those that people walk through swing out as a whole.
 func show_doors(shares: Dictionary[String, float], models: KitModels) -> void:
 	if shares == _doors:
 		return
 	_doors = shares.duplicate()
-	var rows: Dictionary = _joints.get("_openings", {}) as Dictionary
 	var edges: PackedVector4Array = []
 	var corners: PackedFloat32Array = []
-	for door: String in _rooms:
-		_rooms[door].visible = shares.get(door, 0.0) > 0.0
+	var sides: PackedFloat32Array = []
 	for door: String in shares:
 		if shares[door] <= 0.0:
 			continue
-		var row: Array = rows[door] as Array
+		var row: Array = opening(door)
 		var edge: Vector4 = Vector4(float(row[0]), float(row[1]), float(row[2]), float(row[3]))
 		if not _rooms.has(door):
 			_rooms[door] = _add_room(door, edge, models)
-		if door.begins_with("hold"):
+			if LININGS.has(door):
+				_leaves[door] = _add_leaf(door, edge, float(row[5]), models)
+		if LININGS.has(door):
+			_leaves[door].rotation.y = deg_to_rad(SWINGS) * shares[door] * float(row[5])
+		elif door.begins_with("hold"):
 			edge.w = lerpf(edge.y, edge.w, shares[door])
 		else:
 			edge.x = lerpf(edge.z, edge.x, shares[door])
 		edges.append(edge)
 		corners.append(float(row[4]))
+		sides.append(float(row[5]))
+	for door: String in _rooms:
+		_rooms[door].visible = shares.get(door, 0.0) > 0.0 and shares.get(SAME_ROOM.get(door, ""), 0.0) <= 0.0
+	for door: String in _leaves:
+		_leaves[door].visible = shares.get(door, 0.0) > 0.0
 	_skin.set_shader_parameter("openings", edges.size())
 	edges.resize(MOST_DOORS)
 	corners.resize(MOST_DOORS)
+	sides.resize(MOST_DOORS)
 	_skin.set_shader_parameter("opening", edges)
 	_skin.set_shader_parameter("opening_corner", corners)
+	_skin.set_shader_parameter("opening_side", sides)
 
 
 ## What is seen behind an open door, with the lamp in its ceiling.
@@ -315,6 +337,56 @@ func _add_room(door: String, edge: Vector4, models: KitModels) -> Node3D:
 	lamp.light_cull_mask = INSIDE_LAYER
 	room.add_child(lamp)
 	return room
+
+
+## A door that swings: its piece of the body's skin outside, in the colours that the aircraft wears, and its lining inside.
+func _add_leaf(door: String, edge: Vector4, side: float, models: KitModels) -> Node3D:
+	var body: MeshInstance3D = _parts[&"body"] as MeshInstance3D
+	var key: String = type_id() + " " + door
+	if not _cut.has(key):
+		_cut[key] = _cut_leaf(body.mesh, edge, side)
+	var skin: ArrayMesh = _cut[key]
+	# the hinge stands upright a little outside the outermost skin at the door's front edge
+	var out: float = 0.0
+	for corner: Vector3 in (skin.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		if absf(corner.z - edge.x) < LEAF_MARGIN / 2.0:
+			out = maxf(out, corner.x * side)
+	var hinge: Node3D = Node3D.new()
+	hinge.position = Vector3((out + HINGE_OUT) * side, 0.0, edge.x)
+	_near.add_child(hinge)
+	var outside: MeshInstance3D = MeshInstance3D.new()
+	outside.mesh = skin
+	outside.material_override = _skin
+	outside.position = -hinge.position
+	outside.set_instance_shader_parameter("leaf", 1.0)
+	hinge.add_child(outside)
+	hinge.add_child(models.copy(LININGS[door], Transform3D(Basis.IDENTITY, -hinge.position), Color(0.80, 0.81, 0.82, 0.35), false))
+	return hinge
+
+
+## The triangles of the painted skin in and around a doorway.
+static func _cut_leaf(body: Mesh, edge: Vector4, side: float) -> ArrayMesh:
+	var leaf: ArrayMesh = ArrayMesh.new()
+	for surface: int in body.get_surface_count():
+		if body.surface_get_material(surface).resource_name != "body":
+			continue
+		var arrays: Array = body.surface_get_arrays(surface)
+		var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept: PackedInt32Array = []
+		for start: int in range(0, all.size(), 3):
+			var box: AABB = AABB(corners[all[start]], Vector3.ZERO).expand(corners[all[start + 1]]).expand(corners[all[start + 2]])
+			if box.get_center().x * side > 0.0 and box.end.z > edge.x - LEAF_MARGIN and box.position.z < edge.z + LEAF_MARGIN \
+					and box.end.y > edge.y - LEAF_MARGIN and box.position.y < edge.w + LEAF_MARGIN:
+				kept.append_array(all.slice(start, start + 3))
+		arrays[Mesh.ARRAY_INDEX] = kept
+		var tool: SurfaceTool = SurfaceTool.new()
+		tool.create_from_arrays(arrays)
+		# leaves out the corners that no triangle needs any more
+		tool.deindex()
+		tool.index()
+		tool.commit(leaf)
+	return leaf
 
 
 ## Moves one part. Slide and turn run from 0 (at rest) to 1 (fully out); some parts also turn the other way below 0.

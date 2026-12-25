@@ -342,15 +342,19 @@ def entrance(skin):
     # the service door across is closed: a seam around its lining, the slide's pack, the window and the handle
     leaf = shape.buffer(-0.012)
     m.add(curved(walls.difference(shape), lining, 0.20), "plastic", SHELL, density=0.4)
-    m.add(curved(shape.difference(leaf), lambda y, z: lining(y, z) + 0.02, 0.2), "dark", SOOT, density=0.3)
+    m.add(curved(shape.buffer(0.05).difference(shape.buffer(-0.06)), lambda y, z: lining(y, z) + 0.02, 0.2), "dark", SOOT, density=0.3)
     m.add(curved(leaf, lining, 0.2), "plastic", (0.60, 0.60, 0.58), density=0.5)
     inside_of_door(m, lambda along, z, deep: (lining(shape.bounds[2] - along, z) - deep, shape.bounds[2] - along, z), shape)
-    m.add(level(y0, y1, lining, floor, True), "rubber", (0.12, 0.13, 0.16), density=0.7)
-    m.add(level(y0, y1, lining, top, False), "plastic", LINING, density=0.4)
+    # floor, ceiling and both ends reach into the walls, so that no daylight shines through the corners
+    def behind(y, z):
+        return lining(y, z) + 0.05
+
+    m.add(level(y0 - 0.03, y1 + 0.03, behind, floor, True), "rubber", (0.12, 0.13, 0.16), density=0.7)
+    m.add(level(y0 - 0.03, y1 + 0.03, behind, top, False), "plastic", LINING, density=0.4)
     m.box("light", (1.0, 0.97, 0.90), -0.75, 0.75, middle - 0.06, middle + 0.06, top - 0.03, top - 0.01, 0.005, 1, density=0.4)
     for y, way in ((y0, 1), (y1, -1)):
-        steps = [floor + (top - floor) * k / 8 for k in range(9)]
-        line = [(lining(y, z), y, z) for z in steps] + [(-lining(y, z), y, z) for z in reversed(steps)]
+        steps = [floor - 0.03 + (top - floor + 0.06) * k / 8 for k in range(9)]
+        line = [(behind(y, z), y, z) for z in steps] + [(-behind(y, z), y, z) for z in reversed(steps)]
         m.add(Raw(line, [list(range(len(line)))[::-way]]), "plastic", SHELL, density=0.4)
     # to the cockpit a grey door, to the cabin an aisle in which it is darker than here
     m.box("coat", (0.40, 0.41, 0.43), -0.30, 0.30, y1 - 0.03, y1 + 0.01, floor + 0.01, floor + 1.86, 0.012, 1, density=0.4)
@@ -372,12 +376,12 @@ def inside_of_door(m, spot, shape):
     on(0.09, wide - 0.09, z0 + 0.06, z0 + 0.50, 0.15, "plastic", (0.58, 0.58, 0.56), 0.035)
     on(0.05, wide - 0.05, z0 + 0.015, z0 + 0.045, 0.03, "steel", STEEL, 0.008)
     on(wide / 2 - 0.13, wide / 2 + 0.13, z0 + 0.99, z0 + 1.33, 0.010, "plastic", (0.70, 0.70, 0.68), 0.02)
-    on(wide / 2 - 0.10, wide / 2 + 0.10, z0 + 1.02, z0 + 1.30, 0.014, "dark", (0.03, 0.035, 0.04), 0.03)
+    on(wide / 2 - 0.10, wide / 2 + 0.10, z0 + 1.02, z0 + 1.30, 0.026, "dark", (0.03, 0.035, 0.04), 0.03)
     # the handle that turns over most of the door, and the red strap of the slide across the window
     hub, tip = spot(wide * 0.60, z0 + 0.84, 0.045), spot(wide * 0.22, z0 + 0.80, 0.060)
     m.pipe("alloy", (0.62, 0.63, 0.64), [spot(wide * 0.60, z0 + 0.84, 0.0), hub], 0.045, 14)
     m.pipe("alloy", (0.62, 0.63, 0.64), [hub, tip], 0.016, 8)
-    m.pipe("cloth", (0.70, 0.05, 0.03), [spot(wide * 0.24, z0 + 1.25, 0.030), spot(wide * 0.50, z0 + 1.17, 0.034), spot(wide * 0.76, z0 + 1.25, 0.030)], 0.014, 6, density=0.4)
+    m.pipe("cloth", (0.70, 0.05, 0.03), [spot(wide * 0.24, z0 + 1.25, 0.040), spot(wide * 0.50, z0 + 1.17, 0.042), spot(wide * 0.76, z0 + 1.25, 0.040)], 0.014, 6, density=0.4)
 
 
 def entry_lining(skin):

@@ -100,6 +100,11 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 	_crews.show_work(works)
 
 
+## Where a jet bridge drives and rings its bell.
+func ringing() -> PackedVector3Array:
+	return _bridges.ringing()
+
+
 ## Lets the vehicles on the ramp wait for aircraft that go these ways.
 func let_pass(ways: Array[GiveWay.Way]) -> void:
 	_ramp.let_pass(ways, _gates.tugs_on_their_way())

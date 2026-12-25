@@ -43,7 +43,7 @@ const LAMP_SIZE: float = 0.20
 const LAMP_REACH: float = 1500.0
 ## The white plates on both sides of the cab that carry the gate's name: their middles, and how high the letters are.
 const PLATE: Vector3 = Vector3(1.735, 0.53, -1.55)
-const LETTER: float = 0.44
+const LETTER: float = 0.40
 const INK: Color = Color(0.02, 0.05, 0.14)
 ## A long bridge has a black box over its cab instead: its foot, the middle of its letters above that, and how far they stand off its middle.
 const BOARD: Vector3 = Vector3(0.0, 2.90, -0.55)
