@@ -1,6 +1,6 @@
 # Job: 1,000 random days at the airport without a jam or a touch
 
-Holder: gemini
+Holder: nobody
 Branch: job/random-days
 
 ## Goal
