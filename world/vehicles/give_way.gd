@@ -157,6 +157,10 @@ class Driver:
 	## Metres that it may go. Less than nothing when it has to go back.
 	var free: float = INF
 	var looked: float = 0.0
+	## How many metres ahead it sees, and from where it looked last. Who backs up still knows what made it go back. Without that it would
+	## come forward again as soon as that is out of sight, and dither until the aircraft is there.
+	var sees: float = AHEAD
+	var looked_from: float = 0.0
 	## Whether it stops for an aircraft, and who stands right in front of it.
 	var for_aircraft: bool = false
 	var behind: Driver = null
@@ -265,6 +269,7 @@ static func _begin_again(driver: Driver, looked: float) -> void:
 	driver.behind = null
 	driver.for_aircraft = false
 	driver.looked = looked
+	driver.sees = AHEAD
 	driver.past.fill(0.0)
 
 
@@ -304,6 +309,8 @@ func _look(driver: Driver, now: float) -> void:
 	var clock: float = driver.mover.start + now - driver.late
 	var axle: float = round.come_at(clock)
 	var front: float = axle + FRONT
+	driver.sees = clampf(driver.sees - _between(round, driver.looked_from, axle), AHEAD, AHEAD + BACK)
+	driver.looked_from = axle
 	var sight: Sight = _reserved_near(driver, axle, now)
 	var vehicles: Array[Array] = _vehicles_near(driver, round.spot(front)) if now > driver.goes_on_until else ([] as Array[Array])
 	driver.free = INF
@@ -391,7 +398,7 @@ static func _reserved_near(driver: Driver, axle: float, now: float) -> Sight:
 	if lane.reserved.is_empty():
 		return sight
 	var count: int = lane.spots.size()
-	for index: int in range(floori((axle - driver.long - BACK) / lane.step), ceili((axle + AHEAD) / lane.step) + 1):
+	for index: int in range(floori((axle - driver.long - BACK) / lane.step), ceili((axle + driver.sees) / lane.step) + 1):
 		var place: int = posmod(index, count)
 		if lane.reserved.has(place):
 			var row: PackedFloat64Array = lane.reserved[place]

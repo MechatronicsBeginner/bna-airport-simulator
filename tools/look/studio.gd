@@ -175,7 +175,7 @@ func _subject() -> AircraftView:
 	var up: float = float(_options["up"])
 	state.height = type.cg_height + up
 	if _options["what"] == "gate":
-		state.north = -FlightsView.STAND_DEPTH
+		state.north = -FlightsView.NOSE_WHEEL_BACK - type.wheelbase + type.main_back()
 	state.face(0.0, deg_to_rad(float(_options["pitch"])) + (type.parked_pitch if up == 0.0 else 0.0))
 	state.gear = float(_options["gear"])
 	state.flaps = float(_options["flaps"])

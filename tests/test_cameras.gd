@@ -2,8 +2,6 @@ extends TestCase
 ## The cameras and the trackpad, without graphics.
 
 const PICTURE: Vector2 = Vector2(1600.0, 1000.0)
-## Between Concourses C and D, with walls on three sides at less than the length of a 737.
-const TIGHT_GATES: Array[String] = ["C1", "D1"]
 ## The rates the game may run at.
 const RATES: Array[int] = [30, 60, 165]
 
@@ -333,8 +331,6 @@ func test_orbit_and_chase_see_the_aircraft_at_every_gate() -> void:
 	var turn: CameraWishes = CameraWishes.new()
 	turn.turn = TAU / 12.0
 	for row: Dictionary in _rows("res://assets/buildings/stands.tsv", ["east", "north", "heading"]):
-		if str(row["gate"]) in TIGHT_GATES:
-			continue
 		var heading: float = deg_to_rad(float(row["heading"]))
 		var middle: Vector3 = Vector3(float(row["east"]), 0.0, -float(row["north"])) - CameraView.direction(heading, 0.0) * 29.5
 		middle.y = ground.height_at(middle.x, -middle.z) + 3.07
