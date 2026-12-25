@@ -12,7 +12,8 @@ done, they know where to look, the socks move believably, and a test proves that
 
 ## Right now
 
-Step 1 is done (read-only visual inspection on Peter's laptop with the RTX 3500 Ada, running the real `ui/main.tscn` scene at 2560×1511 with default `20R` landing and `10 kt ahead` wind). No code, shader, or test files were changed yet. Next step is step 2 (`tests/test_wind_cones.gd`).
+Steps 1 and 2 are done (`tests/test_wind_cones.gd` passes: `2 tests, 0 failed`). Next step is step 3 (`world/airfield/wind_cone.gdshader`).
+Claude will move the `20R` windsock later, so its position is left alone.
 
 ## Next steps
 
@@ -43,6 +44,7 @@ on version 4 at the same time, in other files. Nothing here may touch `ui/`, `vi
   - **13** (`-1537, 1586`, ground `-18.8 m`): **3,063 m** from tower (`az 323.9°`). Only the orange sock tip peeks over a hangar roof ridge at `4°` (~28 / 37 px); invisible at `14°`. Chase on `20R`: `1,463 m` off-screen.
   - **Summary**: From the tower cab, 5 windsocks (`20C` south, `2R`, `31`, `20C` north, `2L` at `629–1,091 m`) are clearly visible; `2C`, `20L` and `13` are distant/partially obstructed; `20R` is completely hidden by terrain. From the default `20R` chase camera (`45°`), none look large enough to jump out — only `2L` (`~179 m` at rollout end) and `20R` (`378 m` on flare / `187 m` off-screen on rollout) come close.
   - Pixel sizes above are scaled to 2560×1600 vertical height.
+- Step 2 (December 24, 2026): Added `tests/test_wind_cones.gd` (with `.uid`) verifying all 9 windsocks exist in `assets/airfield/aids.tsv` and in `WindConeView`, each concrete pad sits on the ground with its mast reaching the sock hoop and mouth at `ground + MAST`, and the tail points downwind for wind from north (`0°`), east (`90°`), south (`180°`), and west (`270°`). No heading/placement fault was found in `world/airfield/wind_cone_view.gd`. Because Godot 4.8 `--headless` (dummy renderer) does not store `MultiMesh` instance transforms, `WindConeView` now caches the exact `Transform3D` handed to `_cones.set_instance_transform` and exposes read-only `cone_transform(index: int) -> Transform3D`. `tests/run.gd -- wind_cones`: `2 tests, 0 failed`.
 
 ## Decided, do not reopen
 

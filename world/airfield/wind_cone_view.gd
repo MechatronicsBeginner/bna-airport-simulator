@@ -12,6 +12,7 @@ const PIECES: int = 12
 
 var _cones: MultiMesh
 var _places: Array[Vector3] = []
+var _transforms: Array[Transform3D] = []
 var _cloth: ShaderMaterial
 
 
@@ -46,9 +47,17 @@ func _init(heights: Callable) -> void:
 func set_wind(from_heading: float, speed: float) -> void:
 	# the tail points downwind
 	var yaw: float = atan2(-cos(from_heading), -sin(from_heading))
+	_transforms.resize(_places.size())
 	for index: int in _places.size():
-		_cones.set_instance_transform(index, Transform3D(Basis(Vector3.UP, yaw), _places[index]))
+		var placement: Transform3D = Transform3D(Basis(Vector3.UP, yaw), _places[index])
+		_transforms[index] = placement
+		_cones.set_instance_transform(index, placement)
 	_cloth.set_shader_parameter("speed", speed)
+
+
+## The placement handed to the sock MultiMesh for cone `index`, readable without a graphics device.
+func cone_transform(index: int) -> Transform3D:
+	return _transforms[index]
 
 
 static func _sock() -> ArrayMesh:
