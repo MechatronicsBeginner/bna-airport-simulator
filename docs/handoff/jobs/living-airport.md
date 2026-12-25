@@ -17,17 +17,17 @@ bag trains, fuel and catering trucks, the push tug and the crews all move by it.
 Vehicles that drive rounds on the ramp wait for aircraft (`world/vehicles/give_way.gd`). `ui/stage.gd` tells them the way of every aircraft with its times. The tower
 gives 15 s notice before a push (`push_notice` in `data/ops/rules.tsv`), so that they can clear the road behind it.
 
-The drawing is being made lighter, because the airport is much fuller now. `tools/hangar/far.gd` (begun, not in use yet) will join all parts of an aircraft into
-one simple shape for aircraft that stand far away. Nothing else is half done at this commit.
+All quick tests, the motion test and an hour with real physics (19 in, 12 out, nobody touched anybody) passed on this state. Nothing is half done at
+this commit. What is left is the build.
 
 ## Next steps
 
-1. **Claude** One simple shape for distant aircraft: each one is drawn in about 190 orders now, two thirds of all orders in the chase view. Those that taxi or
-   stand further than about 600 m away get a joined shape and share their materials.
+1. **Claude** builds version 4 (`project.godot` to 0.4.0), checks the packed game and sends it to Peter.
 2. Random days on the present network, towards 1,000 (`tests/ops_days.gd`, two programs side by side, about 80 s a day). Any change in `ops/` or its tables
-   means starting again.
-3. All quick tests side by side, motion test, then **Claude** builds version 4 (`project.godot` to 0.4.0).
-4. **Claude**, only if cheap: gates where a vehicle finds no way: B7 and C17 front loader, C14 bag train, C24 and D3 rear loader and bag train, C15 push tug.
+   means starting again. Done so far: 30 days without a fault.
+3. **Claude**, later: C15 stands about 3.5 m too close to a corner of the building, so its push tug has no room before the nose and aircraft are pushed by nobody.
+   Move the stand back and rebuild (see knowledge.md for the order). Gates where another vehicle finds no way: B7 and C17 front loader, C14 bag train,
+   C24 and D3 rear loader and bag train.
 
 ## Done
 
@@ -43,6 +43,7 @@ one simple shape for aircraft that stand far away. Nothing else is half done at 
 - Pictures of the running game with four airlines at their gates, looked at.
 - Every airline gets its share of the flights in turn (`_owed` in `ops/ops_module.gd`), and an aircraft with special colours is there only once.
 - The flight list fits its room from the first picture on. A quick test of the whole airport with real flights (`tests/test_airport_life.gd`, 12 s).
+- Aircraft on the ground beyond 600 m are drawn as one simple shape, so the chase view needs 2,146 drawing orders instead of 6,074.
 - No blades of grass are planted where none grows (`assets/ground/grass.png` from `tools/ground/build_grass.py`; run it again after a change of
   `ground.png` or `road_map.png`). People who stand still rest until their next move.
 - Ramp traffic waits for aircraft: no touch in 150 minutes with flights, nobody more than 3 minutes late (`tests/test_give_way.gd`).

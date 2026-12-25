@@ -100,6 +100,17 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 - A is closed for rebuilding, due to reopen in 2028. Southwest flies about 54% of departures.
 - Peter checked: Southwest uses the regular C gates and also C8 and C9 at the satellite.
 
+## What a picture costs
+
+- Drawing orders cost the processor, triangles and pixels the graphics chip. `ui/picture_run.gd` prints both for every picture (`detail=2` counts as on the
+  laptop's screen). Peter watches the processor's temperature, so count again after adding many things.
+- An aircraft has 77 parts and about 190 orders. On the ground, slow and with its flaps in, it is drawn as one shape with 6 orders beyond 600 m
+  (`AircraftView.be_far`, `FlightsView.look_from`). `tools/hangar/far.gd` makes that shape from the model: run it again after every change of the model.
+- `assets/ground/grass.png` says for every 8 m by 8 m whether any grass grows there. `tools/ground/build_grass.py` makes it from `ground.png` and
+  `road_map.png`: run it again when one of them changes.
+- People who stand still are not looked at until their next move (`Row.quiet_until` in `world/people/crew_view.gd`).
+- The tower's longest thought takes about 33 ms in the cloud, so about 11 ms on the laptop, a few times an hour.
+
 ## Liveries of the 737-800
 
 - `tools/hangar/liveries.py` holds one class per livery, `tools/hangar/paint.py` draws it below the doors, windows, joints and dirt that all share.
