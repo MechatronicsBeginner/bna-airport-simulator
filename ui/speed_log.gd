@@ -3,7 +3,7 @@ extends Node
 ## Writes how fast the game draws into a text file, so that a slow spot can be found from afar.
 ##
 ## Only runs when the start script names a file: report=PATH. It holds no personal data: the graphics chip, the screen,
-## and the time each picture took, for each camera.
+## the time each picture took, for each camera, and how the flights went.
 
 ## Seconds between two versions of the file.
 const EVERY: float = 15.0
@@ -23,6 +23,8 @@ var _pictures: Dictionary[StringName, PackedFloat32Array] = {}
 var _chip: Dictionary[StringName, float] = {}
 var _work: Dictionary[StringName, float] = {}
 var _orders: Dictionary[StringName, float] = {}
+## The longest that the game's own work on one picture took, in milliseconds, by camera.
+var _longest_work: Dictionary[StringName, float] = {}
 var _most_triangles: int = 0
 var _notes: PackedStringArray = PackedStringArray()
 
@@ -53,10 +55,12 @@ func _process(_delta: float) -> void:
 			_chip[_view] = 0.0
 			_work[_view] = 0.0
 			_orders[_view] = 0.0
+			_longest_work[_view] = 0.0
 		_pictures[_view].append(took)
 		var picture: RID = get_viewport().get_viewport_rid()
 		_chip[_view] += RenderingServer.viewport_get_measured_render_time_gpu(picture)
 		_work[_view] += _game.own_work
+		_longest_work[_view] = maxf(_longest_work[_view], _game.own_work)
 		_orders[_view] += RenderingServer.viewport_get_measured_render_time_cpu(picture) + RenderingServer.get_frame_setup_time_cpu()
 		_most_triangles = maxi(_most_triangles, roundi(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
 	if now - _written > EVERY * 1e6:
@@ -88,7 +92,7 @@ func _write() -> void:
 		"Loading took %.1f s" % _loading_seconds,
 		"Graphics memory %.0f MB, memory %.0f MB, up to %.1f million triangles" % [
 			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1e6, Performance.get_monitor(Performance.MEMORY_STATIC) / 1e6, _most_triangles / 1e6],
-		"", "camera\tpictures\taverage ms\tslowest 1 in 100 ms\tslowest ms\tgraphics chip ms\tgame's own work ms\tdrawing orders ms",
+		"", "camera\tpictures\taverage ms\tslowest 1 in 100 ms\tslowest ms\tgraphics chip ms\tgame's own work ms\tdrawing orders ms\tlongest own work ms",
 	]
 	for view: StringName in _pictures:
 		var sorted: PackedFloat32Array = _pictures[view].duplicate()
@@ -96,14 +100,21 @@ func _write() -> void:
 		var total: float = 0.0
 		for one: float in sorted:
 			total += one
-		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f" % [view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)],
-				sorted[-1], _chip[view] / sorted.size(), _work[view] / sorted.size(), _orders[view] / sorted.size()])
+		lines.append("%s\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f" % [view, sorted.size(), total / sorted.size(), sorted[floori(sorted.size() * 0.99)],
+				sorted[-1], _chip[view] / sorted.size(), _work[view] / sorted.size(), _orders[view] / sorted.size(), _longest_work[view]])
+	lines.append_array(_flights())
 	lines.append_array(_notes)
 	lines.append_array(_broken())
 	lines.append_array(_errors())
 	var file: FileAccess = FileAccess.open(_path, FileAccess.WRITE)
 	if file != null:
 		file.store_string("\n".join(lines) + "\n")
+
+
+func _flights() -> PackedStringArray:
+	var ops: OpsModule = _game.ops
+	return ["", "Flights in %.0f minutes of game time: %d in, %d out, %d went around, %d turns of the airport, %d squeezed, %d here now" % [
+			_game.sim.now / 60000.0, ops.arrived, ops.departed, ops.gone_around, ops.turned_around, ops.squeezed, ops.visits.size()]]
 
 
 ## Broken pixels in the picture, and what lay at some of them.

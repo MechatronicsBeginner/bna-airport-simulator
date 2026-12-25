@@ -41,8 +41,8 @@ const DOOR_LAMP_COLOUR: Color = Color(1.0, 0.97, 0.92)
 const INSIDE_LAYER: int = 4
 ## Room for open doors in the paint's shader.
 const MOST_DOORS: int = 4
-## Far away an aircraft on the ground may be drawn in its simple shape, which has its flaps in and wings that hang still: up to these flaps in
-## degrees and this speed in m/s nobody can tell.
+## Far away an aircraft on the ground may be drawn in its simple shape, which has its flaps in and wings that hang still: up to these
+## flaps in degrees and this speed in m/s nobody can tell.
 const SIMPLE_FLAPS: float = 1.0
 const SIMPLE_SPEED: float = 20.0
 ## Parts whose names begin like this bend with the wing.
@@ -78,8 +78,9 @@ var _bending: Array[ShaderMaterial] = []
 var _mounts: Dictionary[String, Node3D] = {}
 var _hazes: Dictionary[String, HeatHaze] = {}
 var _shown: AircraftState
-## The height of the ground below when it was shown last.
+## The height of the ground below when it was shown last, and of the wheels above it, both in metres.
 var _ground: float = -INF
+var _clearance: float = 0.0
 var _shade: Decal
 var _shade_middle: Vector3
 ## How far each door is open, and what stands behind those that were open once.
@@ -177,8 +178,7 @@ func type_id() -> String:
 
 ## Whether the simple shape looks like this aircraft in what it is doing.
 func can_be_far() -> bool:
-	return (_simple != null and _shown != null and _shown.leg_load[0] + _shown.leg_load[1] > 0.0 and _shown.flaps <= SIMPLE_FLAPS
-			and _shown.airspeed < SIMPLE_SPEED)
+	return _simple != null and _shown != null and _clearance <= 0.0 and _shown.flaps <= SIMPLE_FLAPS and _shown.airspeed < SIMPLE_SPEED
 
 
 ## Changes between the simple shape and all the parts. Parts that moved in the meantime catch up.
@@ -202,8 +202,8 @@ func show_state(state: AircraftState, delta: float, ground: float = -INF) -> voi
 	_shown = state
 	_ground = ground
 	transform = _place(state)
-	var clearance: float = maxf(state.height - ground - _type.leg_hang(false), 0.0)
-	_shade_ground(ground, clearance)
+	_clearance = maxf(state.height - ground - _type.leg_hang(false), 0.0)
+	_shade_ground()
 	if last == null or last.lamps != state.lamps:
 		lights.show_lamps(state.lamps)
 	lights.run(delta)
@@ -222,7 +222,7 @@ func show_state(state: AircraftState, delta: float, ground: float = -INF) -> voi
 		move(wheel, fposmod(state.wheel_angle[i] / TAU, 1.0))
 		if last == null or last.leg_tyre[i] != state.leg_tyre[i]:
 			_press_tyre(wheel, state.leg_tyre[i])
-	var below: float = 1.0 - (1.0 - LIGHT_BELOW) * exp(-clearance / LIGHT_HEIGHT)
+	var below: float = 1.0 - (1.0 - LIGHT_BELOW) * exp(-_clearance / LIGHT_HEIGHT)
 	if absf(below - _below) > LIGHT_STEP:
 		_below = below
 		for paint: ShaderMaterial in _painted:
@@ -251,16 +251,16 @@ func show_state(state: AircraftState, delta: float, ground: float = -INF) -> voi
 
 
 ## Keeps the shade flat on the ground below. The higher the aircraft, the less sky it hides and the more the edges blur.
-func _shade_ground(ground: float, clearance: float) -> void:
-	_shade.visible = clearance < SHADE_UP_TO
+func _shade_ground() -> void:
+	_shade.visible = _clearance < SHADE_UP_TO
 	if not _shade.visible:
 		return
 	var ahead: Vector3 = Vector3(-transform.basis.z.x, 0.0, -transform.basis.z.z).normalized()
 	var level: Basis = Basis.looking_at(ahead, Vector3.UP)
-	var wide: float = 1.0 + clearance / SHADE_WIDENS
-	var spot: Vector3 = Vector3(transform.origin.x, ground, transform.origin.z)
+	var wide: float = 1.0 + _clearance / SHADE_WIDENS
+	var spot: Vector3 = Vector3(transform.origin.x, _ground, transform.origin.z)
 	_shade.transform = transform.affine_inverse() * Transform3D(level.scaled_local(Vector3(wide, 1.0, wide)), spot + level * _shade_middle * wide)
-	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + clearance) * (1.0 - clearance / SHADE_UP_TO)
+	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + _clearance) * (1.0 - _clearance / SHADE_UP_TO)
 
 
 ## Opens doors on the right side, by their names in the joints file. Behind them stand finished models of the same names.

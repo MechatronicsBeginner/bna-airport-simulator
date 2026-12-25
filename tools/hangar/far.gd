@@ -7,8 +7,8 @@ extends SceneTree
 const OFF: float = 0.03
 ## What the engine's own importer takes: edges sharper than this stay sharp, in degrees.
 const SHARP: float = 60.0
-## Parts that nobody can make out from there.
-const LEFT_OUT: PackedStringArray = ["blur_", "fan_", "link_"]
+## Parts that nobody can make out from there. In place of the fan blades it takes the disc that they blur into.
+const LEFT_OUT: PackedStringArray = ["fan_", "link_"]
 
 
 func _init() -> void:
@@ -58,8 +58,10 @@ func _init() -> void:
 	var failed: Error = ResourceSaver.save(mesh, file, ResourceSaver.FLAG_COMPRESS)
 	var versions: PackedStringArray = []
 	for index: int in joined.get_surface_count():
-		versions.append("%s %d down to %d" % [joined.get_surface_name(index), (joined.get_surface_arrays(index)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3,
-				joined.get_surface_lod_indices(index, joined.get_surface_lod_count(index) - 1).size() / 3 if joined.get_surface_lod_count(index) > 0 else 0])
+		var finest: PackedInt32Array = joined.get_surface_arrays(index)[Mesh.ARRAY_INDEX]
+		var last: int = joined.get_surface_lod_count(index) - 1
+		var coarsest: PackedInt32Array = joined.get_surface_lod_indices(index, last) if last >= 0 else finest
+		versions.append("%s %d down to %d" % [joined.get_surface_name(index), finest.size() / 3, coarsest.size() / 3])
 	print("%s: %s, %d triangles: %s" % [file, error_string(failed), triangles, ", ".join(versions)])
 	view.free()
 	quit()

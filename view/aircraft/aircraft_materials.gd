@@ -10,7 +10,7 @@ const PAINTED: Array[String] = ["body", "tail", "pod", "wing"]
 ## Those whose picture an airline changes, and the plain ones that change with them.
 const WORN: Array[String] = ["body", "tail", "pod"]
 const WORN_PLAIN: Array[String] = ["belly", "body_plain"]
-## The surfaces of the simple shape for far away, made by tools/hangar/far.gd. All that has neither a picture nor a colour of its airline is "rest".
+## The surfaces of the simple shape for far away, made by tools/hangar/far.gd. What has neither a picture nor its airline's colour is "rest".
 const FAR: Array[String] = ["body", "tail", "pod", "wing", "belly", "rest"]
 ## The livery that the pictures beside the model show.
 const OWN: String = "delta"
@@ -116,8 +116,8 @@ static func coat(folder: String, livery: String) -> Dictionary[String, Texture2D
 	return out
 
 
-## What the simple shape for far away wears in one livery, in the order of FAR. All aircraft in these colours share it, so that the engine draws
-## them together.
+## What the simple shape for far away wears in one livery, in the order of FAR. All aircraft in these colours share it, so that the
+## engine draws them together.
 static func far(folder: String, pictures: Dictionary[String, Texture2D], colours: Dictionary) -> Array[Material]:
 	var out: Array[Material] = []
 	for name: String in FAR:

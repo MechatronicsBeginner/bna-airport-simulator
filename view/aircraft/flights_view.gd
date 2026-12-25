@@ -16,8 +16,8 @@ const PARKED: String = "res://data/airport/parked.tsv"
 const DOORS: String = "res://assets/vehicles/doors.tsv"
 ## From the point on the wall that a stand is named for back to the middle of a parked 737, metres. Its nose is 9.7 m from the wall.
 const STAND_DEPTH: float = 28.4
-## Aircraft on the ground that are further away than this are drawn in their simple shape: metres, for a lens of 45 degrees. They change back when
-## they are this share of it away, so that nobody changes to and fro.
+## Aircraft on the ground that are further away than this are drawn in their simple shape: metres, for a lens of 45 degrees. They
+## change back when they are this share of it away, so that nobody changes to and fro.
 const FAR_FROM: float = 600.0
 const LENS: float = 45.0
 const BACK: float = 0.92
@@ -90,7 +90,8 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 			_taken[work.number].show_doors(shares, _kit)
 
 
-## Chooses between all parts and the simple shape of every aircraft. `eye` and `lens`, its angle upright in degrees, are those of the next picture.
+## Chooses between all parts and the simple shape of every aircraft. `eye` and `lens`, its angle upright in degrees, are those of the
+## next picture.
 func look_from(eye: Vector3, lens: float) -> void:
 	var limit: float = FAR_FROM * tan(deg_to_rad(LENS) / 2.0) / tan(deg_to_rad(lens) / 2.0)
 	for node: Node3D in nodes:
