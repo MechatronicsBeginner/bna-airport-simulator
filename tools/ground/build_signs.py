@@ -30,8 +30,9 @@ ATLAS = 2048
 LOCALIZERS = {"2L": (58.7, 1779.0, 29.0), "2R": (1797.0, 1307.0, 29.0), "2C": (-70.0, 149.0, 31.0), "31": (-1613.0, 1928.0, 13.0)}
 GLIDE_SLOPES = {"2L": (-526.5, -463.0, 15.9), "2R": (1169.6, -981.0, 13.0), "2C": (-885.0, -2011.0, 13.0), "20R": (-34.0, 1159.0, 13.0),
                 "31": (568.0, 10.0, 13.0), "20L": (1707.0, 674.0, 13.0)}
-# wind cones: from the FAA chart, moved onto the mast in the scan where it shows one
-WIND_CONES = {"13": (-1537.0, 1586.0), "20R": (-325.0, 1174.0), "20L": (1536.0, 748.0), "2L": (-726.0, -436.0), "31": (409.0, -194.0),
+# wind cones: from the FAA chart, moved onto the mast in the scan where it shows one. 20R: the round bare pad in the aerial photo,
+# because the chart reading (-325, 1174) lies in the woods beyond the parallel taxiway
+WIND_CONES = {"13": (-1537.0, 1586.0), "20R": (-228.0, 1178.0), "20L": (1536.0, 748.0), "2L": (-726.0, -436.0), "31": (409.0, -194.0),
               "20C": (-101.0, -195.0), "20C_b": (-27.0, -334.0), "2R": (926.0, -1071.0), "2C": (-761.0, -2224.0)}
 PAPI_PAST = {"20C": 349.0}  # metres past the threshold where the scan shows the units, else 1,000 ft
 PAPI_INNER, PAPI_GAP = 45.7, 9.14  # metres from the middle of the runway to the first unit, and between units

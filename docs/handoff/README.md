@@ -97,8 +97,10 @@ curl.exe -L -o C:\BNA\godot.zip https://github.com/godotengine/godot/releases/do
 Expand-Archive C:\BNA\godot.zip C:\BNA\godot
 ```
 
-The third line must say `True`. Then open `C:\BNA\game` in Antigravity. Leave its permissions on "Default" or "Request Review", never "Turbo", and add
-these to the denied commands: `command(git push --force)`, `command(git push -f)`, `command(git reset --hard)`, `command(git clean)`.
+The third line must say `True`. Then open `C:\BNA\game` in Antigravity. Leave its permissions on "Request Review",
+never "Turbo". Do not approve a command that contains `git push --force`, `git push -f`, `git reset --hard` or `git clean`. A list of denied commands is
+no real lock on Windows: there a rule fits only when the whole line is the same
+([permissions](https://antigravity.google/docs/permissions?app=antigravity)), so `git clean` would not stop `git clean -fd`.
 
 ## What Peter says
 
@@ -121,5 +123,8 @@ Looked up on December 24, 2026. These plans change often, so look again when som
   limit ([plans](https://antigravity.google/docs/plans/)). Google gives no numbers, and users with student plans report both full and
   smaller limits. The older Gemini CLI no longer serves these plans. It reads `AGENTS.md` by itself
   ([rules](https://antigravity.google/docs/rules/)).
+  On December 24 Peter's plan showed as "Google AI Pro, Trial": only Gemini Helium and Hydrogen, with a smaller quota.
+  Use **Helium, High**. Extra High is for a fault that High did not solve: it costs about two thirds more for little gain
+  ([measured](https://agentspulse.github.io/tutorials/gemini-helium-benchmarks/)). Do not use Medium or Low for game code.
 - **GitHub Copilot Student**: 200 credits a month, worth $2, so perhaps one or two small jobs. Use it for a fix in one or two files, not for a job.
 - A chat window without access to files cannot take over. It can only answer questions.
