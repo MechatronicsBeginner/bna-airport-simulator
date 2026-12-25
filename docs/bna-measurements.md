@@ -91,6 +91,52 @@ These points are the **doors in the wall**, not the places where planes stand. S
 - Seen in 2022 but not on today's map: B9 with its line from (499.1, 1018.8) to (520.7, 956.2), a gate on B's south wall near (649, 866), three west of C's root with
   doors at (737, 639), (712, 601) and (704, 576).
 
+## Satellite concourse and its raised bus stop
+
+From Peter's six pictures of December 25, 2026 (aerial picture, buses at the stop, bus from ahead, bus at Concourse C) and the laser scan. Built by
+`tools/terminal/satellite.py`, the road's heights are in `data/airport/bus_ramp.tsv`, everything asks `tools/ground/bus_lane.py`.
+
+Axes: corner (479.60, 267.40). `s` runs along the south-west wall towards the south-east: (0.72765, -0.68595). `y` runs out from that wall to the south-west:
+(-0.68595, -0.72765).
+
+- Building: s 0 to 248.5, y 0 to -21.9. Roof -0.46, floor -7.60, ground beside it -11.4 to -12.4. Side of the gates: four rows of panes of 1.11 m on 3.05 m wide
+  modules, five rows of panels above, a light band 1.2 m high below, columns 0.68 m thick about 9.15 m apart. North-west end: narrow strip of glass, "C4", one
+  window from y -15.7 to -12.65, walkway at y -18. South-east end: window from y -21.7 to -16.3, walkway at y -13.6, stairs outside. South-west wall: flat panels
+  without windows, small lamps. Numbers at s 21.6 (C5), 61.4 (C6), 96.5 (C7), 151.4 (C8), 196 (C9), 235.9 (C10). Masts at s 9.3, 55.2, 101.1, 147.0, 192.9 and
+  238.8, 6.25 m above the roof.
+- Raised road: level from s 85 to 175 (road -7.75, platform -7.60). North-west ramp from s -12 (-12.31), 4.7 %. South-east ramp to s 256 (-11.48), 4.6 %. Outer
+  wall with its inner face at y 18.0, parapet 1.07 m. Inner parapet 0.4 m thick with its face at y 9.65, s -12 to 66 and 183 to 256. Kerb at y 4.1 from s 89 to
+  158, tapering to (72, 9.9) and (181, 10.2). White dashes at y 14 every 12 m. Canopy s 86.5 to 160.5, out to y 5.7, underside -4.02, top -3.56. Two buses stood
+  at s 128.5 to 140.3 and 145.5 to 157.4, y 4.4 to 7.1, looking to the south-east.
+- Around it: buses parked at (-48.2, -0.1), (-40.8, 0.6), (-49.5, -12.1), (-45.6, -15.7), heading 184.3; the pavement's west edge at s -74 with a two-lane road
+  between s -74 and -65; yards with machines at s 195 to 207 and 38 to 60; a container at s 252 to 258; office trailer (318, -43 to -23), shed (317 to 327,
+  -6 to 10); about 12 parked cars at s 258 to 275, y -22 to 6; fence at y 23, drain line at y -81.
+- Not in any picture: the middle of the ground under the building. Which way the buses go round is read from Peter's words: up the north-west ramp, stops, down
+  the south-east ramp, round the turning loop, back over the platform's outer lane, down again.
+
+## The bus
+
+COBUS 2700S: 11.99 m long, 2.69 m wide, 3.10 m high, axles 5.79 m apart ([source](https://cptdb.ca/wiki/index.php/Cobus_Industries_COBUS_2700s)). Everything else is
+measured in two of Peter's pictures, number 03 from the left and number 09 from the right. Their cameras were worked out together, with the same points on both sides of
+the bus; the two agree within 3 cm. Built by `tools/workshop/models/cobus.py`. Metres ahead of the middle / above the ground, x from the middle line:
+
+- Front end 5.995, front axle 3.38, rear axle -2.41, skirt 0.27, waist 1.05, white band along the roof 2.455 to 2.57, roof 2.685. The wheel arch is upright beside
+  the wheel (2.88 and 3.925) and flat above it (1.02).
+- Doors on both sides: -0.20 to 1.20 and -5.22 to -3.82, 2.25 high. Their middle lies 2.01 behind the bus's middle.
+- Driver's door 4.60 to 5.525, handle 4.72/0.957, window 4.71 to 5.40 by 1.26 to 1.90, gutter at 1.955. White lamp 4.715 to 4.895 by 2.26 to 2.385.
+- White step over the front wheels from 2.53, 1.22 high, falling to 1.14 at 4.60 and 1.06 at 5.525. The white band comes down in front of the driver's window:
+  inner edge (4.94, 2.44), (5.11, 2.36), (5.20, 2.225), (5.365, 1.825), about 0.11 wide.
+- The front leans back: in the middle 5.995 up to 0.98 high, 5.745 at 1.50, 5.485 at 2.0, 5.25 at 2.405; at the sides 5.525, 5.495, 5.395, 5.262 (2.35). Glass from
+  1.20 to 2.275. The roof is black from 4.60 on.
+- Lamps, right half (x/height): (1.345, 1.14), (1.17, 1.066), (0.985, 0.679), (1.22, 0.719), (1.333, 0.95). Grille frame (1.117, 1.012) to (0.966, 0.728), its middle
+  0.987 to 0.625. Bumper's middle 0.585 to 0.42.
+- Mirror arm: root 4.96/2.30, 0.13 thick, bend at 5.90/2.19; housing 0.46 high, 1.36 to 1.39 beside the middle line, foot 5.93/1.765.
+- Driver's cooling unit on the roof: 3.42 to 4.80, half 0.50 wide, 0.17 high, round nose with openings, one fan of 0.16 at 4.43. Amber lamp in the middle at 4.85.
+- Lettering: "BNA Nashville International Airport" 3.30 wide between the doors, "ABM" 1.16 wide on the driver's door, number at 5.36/0.97 and on the front corners at
+  x 1.075, "BNA" 0.62 wide over the glass, red and white stripes on the corners at 0.49 to 0.60.
+- Colours: white and black, gold (228, 172, 62) and navy (36, 74, 128) for the airport's name.
+- Not in any picture, so designed by us: the tail, the underside, nearly all of the inside, and that the leaves of the doors turn into the bus.
+
 ## Concourse D
 
 - Scan of 2022, heights above its ramp: main band over the gates 13.4; strip behind it 10.4 with a raised edge at 11.5; block right across at 16.8 with the corners

@@ -166,17 +166,16 @@ func _ready() -> void:
 	}
 	DirAccess.make_dir_recursive_absolute(_options["out"])
 	var eyes: Dictionary[String, Array] = _own_eyes(ramp)
-	places.merge(eyes)
 	for view_name: String in _options["cams"].split(",") if eyes.is_empty() else PackedStringArray(eyes.keys()):
-		var view: Array = views.get(view_name, places.get(view_name, aloft.get(view_name)))
+		var view: Array = eyes.get(view_name, views.get(view_name, places.get(view_name, aloft.get(view_name))))
 		var from: Vector3 = view[0] as Vector3
 		var to: Vector3 = view[1] as Vector3
 		camera.fov = float(view[2])
-		if aloft.has(view_name):
+		if aloft.has(view_name) and not eyes.has(view_name):
 			camera.look_at_from_position(Vector3(from.x, from.y, -from.z), Vector3(to.x, to.y, -to.z))
 			if view.size() > 3:
 				camera.rotate_object_local(Vector3.BACK, deg_to_rad(float(view[3])))
-		elif views.has(view_name):
+		elif views.has(view_name) and not eyes.has(view_name):
 			camera.look_at_from_position(_on_runway(along + from.x, from.y) + Vector3.UP * from.z, _on_runway(along + to.x, to.y) + Vector3.UP * to.z)
 		else:
 			camera.look_at_from_position(_on_ground(from), _on_ground(to))
