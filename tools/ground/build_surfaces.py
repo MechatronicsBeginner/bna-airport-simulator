@@ -46,6 +46,7 @@ CELL = 10.0
 SKIRT = 0.8  # metres that the edges of the pavement reach into the ground
 LANE, SLAB = 7.62, 6.096  # width and length of the concrete slabs: 25 by 20 ft, measured in the photo on 2R/20L, 13/31 and the terminal ramp
 HEADING = 17.6515  # of the lanes, unless paving.json says otherwise
+SMALLEST_LAWN = 300.0  # square metres; anything smaller is no lawn
 start = time.time()
 
 
@@ -147,8 +148,8 @@ def make_outline():
     mask = (grey & near_paving) | always
     mask = nd.binary_closing(mask, np.ones((3, 3)), iterations=3)
     mask = nd.binary_opening(mask, np.ones((3, 3)), iterations=3)
-    # holes and specks smaller than 300 square metres are signs, lights and shadows, not lawns
-    small = int(300 * SCALE * SCALE)
+    # small holes and specks are signs, lights and shadows
+    small = int(SMALLEST_LAWN * SCALE * SCALE)
     for value in (False, True):
         labels, count = nd.label(mask == value)
         sizes = np.bincount(labels.ravel(), minlength=count + 1)
@@ -195,6 +196,11 @@ def make_outline():
     covered = [Polygon(h) for part in polygons(area) for h in part.interiors]
     area = unary_union([area] + [h for h in covered if h.intersection(houses).area > 0.5 * h.area])
     area = unary_union([area] + [s.buffer(0.3, join_style="mitre") for s in strips]).buffer(0)
+    # pieces from the chart, the notes and the photo do not meet everywhere. What stays open between them is too small for a lawn
+    gaps = [Polygon(h) for part in polygons(area) for h in part.interiors if Polygon(h).area < SMALLEST_LAWN]
+    slabs = unary_union([ramps] + [shape for kind, shape in rebuilt if kind == "concrete"]).buffer(1.0)
+    late += [listed(gap, kind="concrete" if gap.intersects(slabs) else "asphalt") for gap in gaps]
+    area = unary_union([area] + gaps).buffer(0)
     parts = [p for p in polygons(area) if p.area > 400]
     json.dump({"about": "Outlines of BNA's pavement, traced from USGS aerial photos and from the FAA's airport diagram. Made by tools/ground/build_surfaces.py; do not edit.",
                "items": [listed(p, id=f"p{i + 1:03d}") for i, p in enumerate(parts)], "newer": late},
