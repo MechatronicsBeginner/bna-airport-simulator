@@ -2,6 +2,7 @@ class_name RunwayCamera
 extends CameraView
 ## People on the grass beside the runway who turn to follow the aircraft. The first stands at the touchdown point, the others further
 ## on. The picture cuts from one to the next, because a real runway has humps that hide the wheels of a far aircraft.
+## While the aircraft is at its gate, where nobody sees it from here, they watch for the next one to land.
 
 ## Metres from the middle of the runway, and the least and greatest height of the eyes over the grass.
 const BESIDE: float = 75.0
@@ -40,9 +41,16 @@ const FEELERS: int = 24
 const SPARE: float = 0.05
 ## Seconds of easing when the eyes rise.
 const RISE_TIME: float = 0.3
-## Where to look while there is no aircraft: metres short of the touchdown point and above it.
+## Where to look while there is no aircraft: metres short of the touchdown point and above it, and with which lens.
 const WAIT_SHORT: float = 400.0
 const WAIT_HIGH: float = 20.0
+const WAIT_LENS: float = 30.0
+## An aircraft on the ground is followed up to this many metres beside the middle of the runway, and past its ends as seen from
+## the touchdown point and from the far end. One whose middle is more than FLYING lengths over the ground always is.
+const ASIDE: float = 260.0
+const BEFORE: float = 800.0
+const BEYOND: float = 300.0
+const FLYING: float = 0.2
 
 var _along: float = 0.0
 var _share: float = FIRST_SHARE
@@ -73,16 +81,32 @@ func update(context: CameraContext, wishes: CameraWishes) -> CameraPose:
 	pose.position.y += _eyes
 	pose.room = EYES
 	pose.near = 0.5
-	pose.aim = context.place.origin if context.has_target else context.touchdown - direction(context.runway_heading, 0.0) * WAIT_SHORT + Vector3.UP * WAIT_HIGH
-	pose.fov = _lens(context, pose)
+	if _is_near(context):
+		pose.aim = context.place.origin
+		pose.fov = _lens(context, pose)
+	else:
+		pose.aim = context.touchdown - direction(context.runway_heading, 0.0) * WAIT_SHORT + Vector3.UP * WAIT_HIGH
+		pose.fov = clampf(WAIT_LENS * FIRST_SHARE / _share, LONGEST, WIDEST)
 	return pose
+
+
+## Whether there is an aircraft that flies, or that stands or rolls near the runway.
+func _is_near(context: CameraContext) -> bool:
+	if not context.has_target:
+		return false
+	var place: Vector3 = context.place.origin
+	if place.y - context.ground_at(place) > context.length * FLYING:
+		return true
+	var along: float = (place - context.touchdown).dot(direction(context.runway_heading, 0.0))
+	var across: float = (place - context.touchdown).dot(direction(context.runway_heading + PI / 2.0, 0.0))
+	return absf(across) < ASIDE and along > -BEFORE and along < context.runway_beyond + BEYOND
 
 
 ## Picks the person who has the best view. Returns true if the picture cuts.
 func _choose_post(context: CameraContext) -> bool:
 	var post: int = _post
 	var side: float = _side
-	if not context.has_target:
+	if not _is_near(context):
 		_post = 0
 		_side = 1.0
 		return post != _post or side != _side
@@ -110,7 +134,7 @@ func _foot(context: CameraContext) -> Vector3:
 
 ## The height of the eyes from which the ground hides no wheel, within reason.
 func _least_height(context: CameraContext, foot: Vector3) -> float:
-	if not context.has_target:
+	if not _is_near(context):
 		return EYES
 	var wheels: Vector3 = context.place.origin + Vector3.DOWN * context.length * WHEELS
 	wheels.y = maxf(wheels.y, context.ground_at(wheels))

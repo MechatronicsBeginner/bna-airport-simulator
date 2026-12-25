@@ -290,6 +290,24 @@ func test_the_runway_camera_sees_the_wheels_on_every_runway() -> void:
 	check(errors.is_empty(), "\n".join(errors))
 
 
+## From the runway's edge an aircraft at its gate is behind buildings, and the picture showed a hill in front of them.
+func test_the_runway_camera_waits_while_the_aircraft_is_at_its_gate() -> void:
+	var desk: Desk = Desk.new(_flat, _flat)
+	var ahead: Vector3 = CameraView.direction(deg_to_rad(30.0), 0.0)
+	var right: Vector3 = CameraView.direction(deg_to_rad(120.0), 0.0)
+	desk.rig.choose(&"runway")
+	for metres: float in [330.0, 120.0]:
+		desk.aircraft.position = ahead * 500.0 + right * metres + Vector3.UP * 3.07
+		desk.run(1.0)
+		var seen: Vector2 = _seen(desk.rig, desk.aircraft.position)
+		var in_picture: bool = absf(seen.x) < PICTURE.x / 2.0 and (desk.aircraft.position - desk.rig.position).dot(_facing(desk.rig)) > 0.0
+		equal(in_picture, metres < 200.0, "an aircraft %.0f m beside the runway in the picture" % metres)
+		if metres > 200.0:
+			check(_facing(desk.rig).dot(-ahead) > 0.95, "nobody watches for the next landing")
+			near(desk.rig.fov, RunwayCamera.WAIT_LENS, 0.1, "lens")
+	desk.free_nodes()
+
+
 func test_roofs_are_where_the_buildings_are() -> void:
 	var roofs: RoofMap = RoofMap.new()
 	within(roofs.height_at(953.0, 772.0), 58.0, 64.0, "the hotel at the terminal")
