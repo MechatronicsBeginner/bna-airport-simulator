@@ -39,7 +39,8 @@ GROUND, REPO, SCAN = sys.argv[1], sys.argv[2], Scan(sys.argv[3])
 RADIUS = 3000.0
 TERMINAL_AREA = (450.0, 150.0, 1150.0, 1300.0)  # east from, north from, east to, north to
 WALL_ROWS = []
-CONCOURSE_IDS = ("b3104", "b1025", "b3367")
+SATELLITE = "b1025"
+CONCOURSE_IDS = ("b3104", SATELLITE, "b3367")
 TOWER_AT, TOWER_FLOOR = (265.55, -889.65), -8.96
 # buildings on the chart that the map lacks: middle (east, north), area on the chart in square metres, height (from the scan
 # where it saw them, else by kind: the last seven are newer than the scan). The chart's rough bar at (1056, 287) is the longer concourse D.
@@ -734,6 +735,8 @@ HOUSE_ROOFS = [(0.24, 0.23, 0.23), (0.33, 0.28, 0.25), (0.42, 0.24, 0.20), (0.36
 def building(item, number, shape, photo):
     rng = np.random.default_rng(number + 77)
     bid, kind, height = item["id"], item.get("kind", "building"), float(item["height"])
+    if bid == SATELLITE:
+        return  # tools/terminal/satellite.py draws it
     centre = np.array(shape.centroid.coords[0])
     terminal = TERMINAL_AREA[0] < centre[0] < TERMINAL_AREA[2] and TERMINAL_AREA[1] < centre[1] < TERMINAL_AREA[3]
     here = node(bid if terminal or bid in CONCOURSE_IDS else "tile_%d_%d" % (np.floor(centre[0] / 500), np.floor(centre[1] / 500)))

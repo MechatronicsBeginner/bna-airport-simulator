@@ -1,7 +1,9 @@
-# The raised lane at the satellite: middle of the bus lane in front of its south-west wall. A blank height is the ground.
-# Buses drive up at about 7 percent, stop at the height of the concourse floor, and drive down again.
-east [m]	north [m]	height [m]
-503.2	234.1	
-543.2	196.4	-7.60
-588.4	153.9	-7.60
-630.6	114.1	
+# The raised road at the satellite's bus stop, along the wall there: metres to the south-east of the building's corner (place "satellite" in
+# bus_stations.tsv). Buses drive up from the first place, stop between the second and the third at the height of the lounge, and drive down to the
+# last one. There they turn in a loop on the ground. The crests are rounded so many metres to both sides. The edges are metres out of the wall:
+# the kerb of the platform and the outer wall. Measured in Peter's aerial picture of 2023, see docs/bna-measurements.md.
+along [m]	height [m]	rounding [m]	inner edge [m]	outer edge [m]
+-12.0	-12.31	0	4.1	18.0
+85.0	-7.75	9	4.1	18.0
+175.0	-7.75	9	4.1	18.0
+256.0	-11.48	0	4.1	18.0

@@ -6,7 +6,8 @@ const FOLDER: String = "res://assets/ground/"
 const LANE_HEADING: float = 17.6515 # degrees; the lanes of the concrete on bridges, where the mesh does not count them
 ## Runways are arched and grooved, so of the rain that stands on an apron they keep this share.
 const ON_RUNWAYS: float = 0.25
-const PAINTS: Dictionary[String, Color] = {"white": Color(0.93, 0.93, 0.90), "yellow": Color(0.92, 0.72, 0.14), "red": Color(0.60, 0.07, 0.06), "black": Color(0.09, 0.09, 0.09)}
+const PAINTS: Dictionary[String, Color] = {"white": Color(0.93, 0.93, 0.90), "yellow": Color(0.92, 0.72, 0.14), "red": Color(0.60, 0.07, 0.06),
+	"black": Color(0.09, 0.09, 0.09), "green": Color(0.05, 0.40, 0.26)}
 
 
 func _init() -> void:
@@ -33,7 +34,7 @@ func _init() -> void:
 		_add(file + ".glb", {"deck": deck, "concrete": concrete, "fence": wire}, true)
 	var paints: Dictionary[String, Material] = {}
 	var order: int = 0
-	for paint: String in ["black", "yellow", "red", "white"]:
+	for paint: String in ["green", "black", "yellow", "red", "white"]:
 		var material: ShaderMaterial = ShaderMaterial.new()
 		material.shader = preload("res://world/terrain/marking.gdshader")
 		GroundPhoto.dress(material)

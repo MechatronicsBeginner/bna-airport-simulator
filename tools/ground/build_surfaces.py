@@ -188,9 +188,11 @@ def make_outline():
             late.append(listed(part, kind="concrete" if part.intersects(ramps) else "asphalt"))
     rebuilt = [(p["kind"], shape_of(p).intersection(unary_union([area, chart]))) for p in NOTES["rebuilt"]]
     rebuilt += [(p["kind"], shape_of(p).difference(unary_union([area, chart]))) for p in NOTES["built"]]
-    late += [listed(p, kind=kind) for kind, shape in rebuilt for p in polygons(shape)]
+    bare = unary_union(noted("unpaved"))
+    late = [listed(p, kind=piece["kind"]) for piece in late for p in polygons(shape_of(piece).difference(bare))]
+    late += [listed(p, kind=kind) for kind, shape in rebuilt for p in polygons(shape.difference(bare))]
     say("from the chart", len(grown), "pieces", f"{sum(p.area for p in grown):.0f} square metres, newer than the photo", len(late))
-    area = unary_union([area] + grown + [shape for _, shape in rebuilt]).difference(unary_union(noted("unpaved")))
+    area = unary_union([area] + grown + [shape for _, shape in rebuilt]).difference(bare)
     # ragged edges and slits that the photo leaves, and lawns that lie under a roof
     area = area.buffer(1.2).buffer(-2.0).buffer(0.8).simplify(0.12)
     houses = unary_union([shape_of(b) for b in items("buildings")])
@@ -1031,7 +1033,7 @@ def make_fixtures():
 def make_markings():
     triangles = np.load(f"{GROUND}/pavement_triangles.npy").astype(float)
     tree = shapely.STRtree(shapely.polygons(triangles[..., :2]))
-    paint = {"white": [], "yellow": [], "black": [], "red": []}
+    paint = {"white": [], "yellow": [], "black": [], "red": [], "green": []}
     info = {r["end"]: r for r in rows("runways")}
     crossing = Polygon()
     for name, (a, b) in runways().items():
@@ -1069,6 +1071,9 @@ def make_markings():
     for line in centres + [LineString(rounded(ring(t))) for t in NOTES["centre_lines"]]:
         paint["yellow"].append(line.buffer(0.15, cap_style="flat").intersection(all_paving).difference(crossing))
         paint["black"].append(line.buffer(0.30, cap_style="flat").intersection(all_paving).difference(crossing))
+    paint["green"] += [shape.intersection(all_paving) for shape in noted("painted")]
+    for line in [LineString(ring(t)) for t in NOTES["edge_lines"]]:
+        paint["yellow"] += [line.offset_curve(away).buffer(0.0762, cap_style="flat").intersection(all_paving) for away in (-0.1524, 0.1524)]
     walls = unary_union([shape_of(b) for b in items("buildings")]).buffer(1.0)
     ramp = all_paving.difference(unary_union([crossing, walls]))
     for colour, shapes in stand_paint(ramp).items():
@@ -1092,7 +1097,7 @@ def make_markings():
     model = []
     red = unary_union(paint["red"])
     paint["yellow"] = [shape.difference(red) for shape in paint["yellow"]]
-    for color, lift in (("black", 0.006), ("yellow", 0.010), ("red", 0.010), ("white", 0.014)):
+    for color, lift in (("green", 0.004), ("black", 0.006), ("yellow", 0.010), ("red", 0.010), ("white", 0.014)):
         shape = unary_union([p for q in paint[color] for p in polygons(q)])
         pieces = polygons(shape)
         which, index = tree.query(pieces, predicate="intersects")

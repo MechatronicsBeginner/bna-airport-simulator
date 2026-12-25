@@ -36,13 +36,14 @@ const int GATES = 16; // panes of a gate lounge, UV.y counts from its floor
 const int TALL = 17; // the same where the hall is higher
 const int SOIL = 18;
 const int ROCK = 19; // UV.x along the wall, UV.y the height
-const int KINDS = 20;
-const int PATTERN[KINDS] = {0, 0, 0, 4, 7, 3, 0, 1, 0, 0, 0, 0, 7, 6, 0, 7, 0, 0, 7, 7};
-const float RELIEF[KINDS] = {0.4, 0.3, 0.3, 0.8, 1.0, 1.0, 0.3, 0.6, 0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 0.0, 0.8, 0.0, 0.0, 1.6, 1.8};
-const float ROUGH[KINDS] = {0.42, 0.40, 0.40, 0.78, 0.90, 0.95, 0.55, 0.32, 0.4, 0.05, 0.05, 0.45, 0.88, 1.0, 1.0, 0.85, 0.05, 0.05, 1.0, 0.95};
-const float METAL[KINDS] = {0.0, 0.25, 0.30, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.30, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+const int LOW = 20; // panes of the satellite's lounge with its low ceiling and pale bars
+const int KINDS = 21;
+const int PATTERN[KINDS] = {0, 0, 0, 4, 7, 3, 0, 1, 0, 0, 0, 0, 7, 6, 0, 7, 0, 0, 7, 7, 0};
+const float RELIEF[KINDS] = {0.4, 0.3, 0.3, 0.8, 1.0, 1.0, 0.3, 0.6, 0.0, 0.0, 0.0, 0.3, 1.0, 1.0, 0.0, 0.8, 0.0, 0.0, 1.6, 1.8, 0.0};
+const float ROUGH[KINDS] = {0.42, 0.40, 0.40, 0.78, 0.90, 0.95, 0.55, 0.32, 0.4, 0.05, 0.05, 0.45, 0.88, 1.0, 1.0, 0.85, 0.05, 0.05, 1.0, 0.95, 0.05};
+const float METAL[KINDS] = {0.0, 0.25, 0.30, 0.0, 0.0, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0, 0.30, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
 // how readily dirt stays
-const float SOILS[KINDS] = {0.6, 0.5, 0.45, 1.0, 1.0, 0.6, 0.3, 0.3, 0.0, 0.2, 0.0, 0.5, 1.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0};
+const float SOILS[KINDS] = {0.6, 0.5, 0.45, 1.0, 1.0, 0.6, 0.3, 0.3, 0.0, 0.2, 0.0, 0.5, 1.0, 0.0, 0.0, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0};
 const vec3 DUST = vec3(0.150, 0.135, 0.110);
 const vec3 SOOT = vec3(0.035, 0.032, 0.028);
 const float STOREY = 4.6; // from floor to floor behind the glass of a hall, metres
@@ -50,6 +51,7 @@ const float DEEP = 9.0; // from the glass to the wall behind it
 const float INSIDE = 0.16; // the light in a hall against daylight
 const float LOUNGE = 8.2; // from the floor of a new concourse to its ceiling, in its high hall, and from the glass to the far side of its walkway
 const float HIGH_LOUNGE = 11.7;
+const float LOW_LOUNGE = 4.5;
 const float ACROSS = 14.5;
 const float BURNING = 2.4;
 const float ROCK_SIZE = 5.75; // metres that the picture of the rock shows
@@ -190,7 +192,7 @@ void fragment() {
 		float run = soft_noise(vec2(UV.x * 0.8, UV.y * 0.07)) * 0.6 + soft_noise(vec2(UV.x * 3.1, UV.y * 0.16)) * 0.4;
 		colour *= mix(1.0, 0.58, smoothstep(0.52, 0.80, run) * upright);
 		colour = mix(colour, vec3(0.42, 0.41, 0.37), (1.0 - smoothstep(0.20, 0.42, run)) * 0.30 * upright);
-	} else if (kind == SKYLIGHT || kind == GLAZING || kind == GATES || kind == TALL) {
+	} else if (kind == SKYLIGHT || kind == GLAZING || kind == GATES || kind == TALL || kind == LOW) {
 		float bars = jointed(UV, blur, kind == SKYLIGHT ? 0.09 : 0.075, piece);
 		vec3 behind = kind == SKYLIGHT ? colour : vec3(0.0);
 		if (kind != SKYLIGHT) {
@@ -201,12 +203,13 @@ void fragment() {
 				behind = hall(UV, way, blur) * INSIDE * colour * 1.8;
 			} else {
 				float turn = (length(dFdx(way)) + length(dFdy(way))) * 0.5;
-				behind = lounge(UV, way, kind == TALL ? HIGH_LOUNGE : LOUNGE, ACROSS, length(VERTEX), turn, blur.x + blur.y) * INSIDE * colour;
+				float ceiling = kind == TALL ? HIGH_LOUNGE : kind == LOW ? LOW_LOUNGE : LOUNGE;
+				behind = lounge(UV, way, ceiling, ACROSS, length(VERTEX), turn, blur.x + blur.y) * INSIDE * colour;
 			}
 		}
 		float pane = hash(piece + 9.1);
 		slope = (vec2(pane, hash(piece + 4.4)) - 0.5) * 0.012 * (1.0 - bars);
-		vec3 bar_colour = kind == SKYLIGHT ? vec3(0.55, 0.56, 0.56) : vec3(0.030, 0.032, 0.035);
+		vec3 bar_colour = kind == SKYLIGHT ? vec3(0.55, 0.56, 0.56) : kind == LOW ? vec3(0.46, 0.47, 0.47) : vec3(0.030, 0.032, 0.035);
 		colour = mix(kind == SKYLIGHT ? behind : vec3(0.006, 0.010, 0.010), bar_colour, bars);
 		glow = kind == SKYLIGHT ? vec3(0.0) : behind * (1.0 - bars);
 		rough = mix(0.04, 0.45, bars);

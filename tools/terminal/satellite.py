@@ -3,50 +3,47 @@
 Everything is measured in Peter's aerial picture of late 2023 and in four pictures from the ground, see docs/bna-measurements.md.
 `s` runs along the wall at the bus stop to the south-east, `y` out of that wall to the south-west. So the gates lie at negative y.
 """
-import json
-
 import numpy as np
-from big import Big, joints, unit
-from frame import BLACK, CLEAR_GLASS, CONCRETE, DARK_GREY, LAMP, LIGHT_GREY, STEEL, WHITE, YELLOW, terrain
-from halls import HERE
-from shapely.geometry import LineString, Point, Polygon
+from big import Big, joints
+from frame import CLEAR_GLASS, DARK_GREY, LAMP, LIGHT_GREY, STEEL, WHITE, YELLOW, terrain
+from halls import HERE  # also shows Python the way to tools/ground
+from shapely.geometry import LineString, Polygon
 
-CORNER = np.array([479.60, 267.40])
-ALONG, OUT = np.array([0.72765, -0.68595]), np.array([-0.68595, -0.72765])
+from bus_lane import BusLane
+
+ROAD = BusLane(HERE.parents[1])
+ALONG, OUT = ROAD.along, ROAD.out
 LONG, DEEP = 248.5, 21.9
-FLOOR, ROOF = -7.60, -0.46
+FLOOR, ROOF = ROAD.floor, -0.46
 MODULE = 3.05
-# glass above the floor of the lounge, and the height of its panes; above it five rows of panels end at the roof
-SILL, HEAD, PANE = 0.22, 4.04, 1.273
+FIRST = 0.55  # where the first of the uprights stands, every module has one
+# glass from the floor of the lounge up, four panes high; above it five rows of panels end at the roof
+SILL, HEAD, PANE = -0.10, 4.34, 1.11
 ROWS = 5
 # panels between the glass, where the jet bridges meet the wall
-SOLID = [(18.6, 24.9), (58.2, 64.5), (91.9, 101.1), (146.9, 156.3), (192.8, 199.0), (232.6, 239.0)]
+SOLID = [(FIRST + MODULE * a, FIRST + MODULE * b) for a, b in ((6, 8), (19, 21), (30, 33), (48, 51), (63, 65), (76, 78))]
 NUMBERS = {"C5": 21.6, "C6": 61.4, "C7": 96.5, "C8": 151.4, "C9": 196.0, "C10": 235.9}
 MASTS = (9.3, 55.2, 101.1, 147.0, 192.9, 238.8)
-SLAB = 0.95  # under the floor
+POST = 0.35  # at the corners
+SLAB = 1.30  # from the floor down to the underside of the building
 BACK = 9.4  # the wall under the building, behind the open part
 
-# the raised lane: level between the crests, then down to the feet. The kerb is a step above it.
-LANE, KERB = FLOOR - 0.15, 0.15
-CRESTS, FALLS, FEET, EASE = (85.0, 175.0), (0.047, 0.046), (-12.0, 256.0), 9.0
+# the raised road, of which the kerb is a step above; it is level between the crests
+CRESTS, FEET = (ROAD.s[1], ROAD.s[2]), (ROAD.s[0], ROAD.s[3])
+KERB = FLOOR - ROAD.up[1]
 INNER, OUTER, THICK = 9.65, 18.0, 0.40  # faces of the parapets towards the lane
 PARAPET = 1.07
 YARDS = (66.0, 183.0)  # where the inner parapets end at the platform
 CANOPY = (86.5, 160.5, 5.7)
 UNDER, OVER = -4.02, -3.56
 
-PANEL = (0.715, 0.690, 0.655)
-GREY_PANEL = (0.60, 0.605, 0.61)
+PANEL = (0.665, 0.660, 0.650)  # cream or pink in the evening sun of the pictures, plain grey under a cloudy sky
 MULLION = (0.70, 0.71, 0.71)
 ROOFING = (0.80, 0.80, 0.785)
 PALE_CONCRETE = (0.72, 0.70, 0.66)
-GREEN = (0.23, 0.40, 0.22)
 
 
-def at(s, y):
-    """East and north of a spot in the building's axes."""
-    s, y = np.broadcast_arrays(np.asarray(s, float), np.asarray(y, float))
-    return CORNER + s[..., None] * ALONG + y[..., None] * OUT
+at, own, lane = ROAD.at, ROAD.own, ROAD.height
 
 
 def outline(points):
@@ -55,19 +52,6 @@ def outline(points):
 
 def patch(s0, y0, s1, y1):
     return outline([(s0, y0), (s1, y0), (s1, y1), (s0, y1)])
-
-
-def own(east, north):
-    """The way back: s and y of a place."""
-    d = np.stack([np.asarray(east, float), np.asarray(north, float)], -1) - CORNER
-    return d @ ALONG, d @ OUT
-
-
-def lane(s):
-    """Height of the road in front of the bus stop. It is rounded at the crests."""
-    s = np.asarray(s, float)
-    drop = [np.where(x < -EASE, 0.0, np.where(x > EASE, x, (x + EASE) ** 2 / (4 * EASE))) for x in (CRESTS[0] - s, s - CRESTS[1])]
-    return LANE - FALLS[0] * drop[0] - FALLS[1] * drop[1]
 
 
 def on_lane(east, north, above=0.0):
@@ -99,27 +83,31 @@ def rail(m, spots, floor, posts=1.8):
                 m.bar((*p, z + high), (*q, w + high), thick, "steel", STEEL, 6, caps=False, fine=9.0)
 
 
+def count_from(s):
+    """What a wall that begins at `s` and runs to the north-west counts from, so that its joints fall on the uprights."""
+    return FIRST + MODULE * 82 - s
+
+
 def gate_side(m):
-    """Three rows of large panes between panels, five rows of panels above, and the edge of the floor below."""
+    """Four rows of large panes between panels, five rows of panels above, and the edge of the floor below."""
     # going towards -s the wall looks at the gates
-    edges = sorted({0.0, 0.36, LONG - 0.36, LONG, *(x for pair in SOLID for x in pair)})
+    edges = sorted({0.0, POST, LONG - POST, LONG, *(x for pair in SOLID for x in pair)})
     for a, b in zip(edges[:-1], edges[1:]):
         middle = (a + b) / 2
-        solid = middle < 0.36 or middle > LONG - 0.36 or any(x < middle < y for x, y in SOLID)
-        if solid:
-            facing(m, (b, -DEEP), (a, -DEEP), FLOOR - 0.1, FLOOR + HEAD, "panel", PANEL, joints(MODULE if b - a > 1.0 else 0.0, 0.0), start=LONG - b)
+        if middle < POST or middle > LONG - POST or any(x < middle < y for x, y in SOLID):
+            size = joints(MODULE, (HEAD - SILL) / 7) if b - a > 1.0 else 0
+            facing(m, (b, -DEEP), (a, -DEEP), FLOOR + SILL, FLOOR + HEAD, "panel", PANEL, size, start=count_from(b), floor=FLOOR + SILL)
         else:
-            facing(m, (b, -DEEP + 0.10), (a, -DEEP + 0.10), FLOOR + SILL, FLOOR + HEAD, "low", CLEAR_GLASS, joints(MODULE, PANE), start=LONG - b,
+            facing(m, (b, -DEEP + 0.10), (a, -DEEP + 0.10), FLOOR + SILL, FLOOR + HEAD, "low", CLEAR_GLASS, joints(MODULE, PANE), start=count_from(b),
                    floor=FLOOR + SILL)
-            facing(m, (b, -DEEP), (a, -DEEP), FLOOR - 0.1, FLOOR + SILL, "panel", MULLION, joints(MODULE, 0.0), start=LONG - b)
             for s in (a, b):  # the panels stand a hand in front of the glass
                 turn = (1, -1) if s == a else (-1, 1)
                 facing(m, (s, -DEEP + 0.05 + turn[0] * 0.05), (s, -DEEP + 0.05 + turn[1] * 0.05), FLOOR + SILL, FLOOR + HEAD, "paint", MULLION)
     # a slender rail between glass and panels
     m.block(at(LONG / 2, -DEEP - 0.03), ALONG, LONG, 0.14, FLOOR + HEAD - 0.05, FLOOR + HEAD + 0.07, "paint", MULLION, fine=6.0)
-    facing(m, (LONG, -DEEP), (0.0, -DEEP), FLOOR + HEAD, ROOF, "panel", PANEL, joints(MODULE, (ROOF - FLOOR - HEAD) / ROWS), floor=FLOOR + HEAD)
-    facing(m, (LONG, -DEEP - 0.12), (0.0, -DEEP - 0.12), FLOOR - SLAB, FLOOR - 0.06, "panel", LIGHT_GREY, joints(MODULE * 2, 0.0))
-    m.flat(patch(0.0, -DEEP - 0.12, LONG, -DEEP), FLOOR - 0.06, "paint", LIGHT_GREY)
+    facing(m, (LONG, -DEEP), (0.0, -DEEP), FLOOR + HEAD, ROOF, "panel", PANEL, joints(MODULE, (ROOF - FLOOR - HEAD) / ROWS), start=count_from(LONG), floor=FLOOR + HEAD)
+    facing(m, (LONG, -DEEP - 0.12), (0.0, -DEEP - 0.12), FLOOR - SLAB, FLOOR + SILL, "panel", LIGHT_GREY, joints(MODULE * 2, 0.0), start=count_from(LONG))
+    m.flat(patch(0.0, -DEEP - 0.12, LONG, -DEEP + 0.10), FLOOR + SILL, "paint", LIGHT_GREY)
     for name, s in NUMBERS.items():
         m.sign("gate_" + name, at(s, -DEEP - 0.09), -ALONG, 1.9, FLOOR + HEAD - 0.62)
     for s in MASTS:
@@ -144,26 +132,28 @@ def ends(m):
     """The walls at both ends. Each has a window, and a door from which a closed walkway leads to the outermost gate."""
     grid = joints(MODULE, (ROOF - FLOOR - HEAD) / ROWS)
     docks = [own(*dock)[1] for dock in walkways()]
-    for s, a, b, window, dock in ((0.0, -DEEP, 0.0, (-19.2, -16.1), docks[0]), (LONG, 0.0, -DEEP, (-21.7, -16.3), docks[1])):
+    for s, a, b, windows, dock in ((0.0, -DEEP, 0.0, ((-21.48, -21.18), (-15.7, -12.65)), docks[0]), (LONG, 0.0, -DEEP, ((-21.7, -16.3),), docks[1])):
         low = foot(at(np.full(9, s), np.linspace(0.0, -DEEP, 9)))
-        lower = [(-DEEP + 0.1, -BACK, FLOOR - SLAB), (-BACK, 0.0, low)]
-        for y0, y1, z in lower:  # the open part under the building goes on to its ends
+        for y0, y1, z in ((-DEEP - 0.12, -BACK, FLOOR - SLAB), (-BACK, 0.0, low)):  # the open part under the building goes on to its ends
             ways = (y0, y1) if s == 0.0 else (y1, y0)
             facing(m, (s, ways[0]), (s, ways[1]), z, FLOOR + SILL, "panel", PANEL if z == low else LIGHT_GREY, grid, floor=FLOOR)
         facing(m, (s, a), (s, b), FLOOR + HEAD, ROOF, "panel", PANEL, grid, floor=FLOOR + HEAD)
-        cuts = sorted([-DEEP, 0.0, *window])
+        cuts = sorted([-DEEP, 0.0, *(y for window in windows for y in window)])
         for y0, y1 in zip(cuts[:-1], cuts[1:]):
             ways = (y0, y1) if s == 0.0 else (y1, y0)
-            if (y0, y1) == tuple(sorted(window)):
-                inside = 0.10 if s == 0.0 else -0.10
-                facing(m, (s + inside, ways[0]), (s + inside, ways[1]), FLOOR + SILL, FLOOR + HEAD, "low", CLEAR_GLASS, joints((y1 - y0) / round((y1 - y0) / 1.5), PANE),
-                       floor=FLOOR + SILL)
+            if (y0, y1) in windows:
+                inside, wide = (0.10 if s == 0.0 else -0.10), y1 - y0
+                facing(m, (s + inside, ways[0]), (s + inside, ways[1]), FLOOR + SILL, FLOOR + HEAD, "low", CLEAR_GLASS,
+                       joints(wide / round(wide / 1.4), PANE) if wide > 1.0 else 0, floor=FLOOR + SILL)
+                for y, turn in ((y0, 1), (y1, -1)):  # the wall is a hand thick there
+                    ends_of = [(s, y), (s + inside, y)] if (turn > 0) == (s == 0.0) else [(s + inside, y), (s, y)]
+                    facing(m, *ends_of, FLOOR + SILL, FLOOR + HEAD, "paint", MULLION)
             else:
-                facing(m, (s, ways[0]), (s, ways[1]), FLOOR + SILL, FLOOR + HEAD, "panel", PANEL, joints(MODULE, (HEAD - SILL) / 4), floor=FLOOR + SILL)
+                facing(m, (s, ways[0]), (s, ways[1]), FLOOR + SILL, FLOOR + HEAD, "panel", PANEL, joints(MODULE, (HEAD - SILL) / 7), floor=FLOOR + SILL)
         # the frame round the door of the walkway
         side = -1.0 if s == 0.0 else 1.0
         m.block(at(s + side * 0.05, dock), OUT, 3.3, 0.12, FLOOR - 0.35, FLOOR + 3.0, "paint", MULLION)
-    m.sign("gate_C4", at(-0.09, -20.6), OUT, 1.6, FLOOR + HEAD - 0.62)
+    m.sign("gate_C4", at(-0.09, -19.6), OUT, 1.6, FLOOR + HEAD - 0.62)
     m.sign("gate_C11", at(LONG + 0.09, -14.6), -OUT, 1.9, FLOOR + HEAD + 0.75)
 
 
@@ -181,7 +171,7 @@ def below(m):
     facing(m, (LONG, -BACK), (0.0, -BACK), low, FLOOR - SLAB, "concrete", (0.56, 0.55, 0.53), joints(6.1, 0.0))
     m.flat(patch(0.0, -DEEP - 0.12, LONG, -BACK), FLOOR - SLAB, "concrete", (0.60, 0.59, 0.57), joints(MODULE * 3, 0.0), down=True, turn=np.arctan2(*ALONG[::-1]))
     under = patch(0.2, -DEEP + 0.2, LONG - 0.2, -BACK)
-    m.flat(under, lambda e, n: terrain(np.stack([e, n], -1)) + 0.03, "concrete", (0.55, 0.53, 0.50), joints(6.1, 7.6), turn=np.arctan2(*ALONG[::-1]))
+    m.flat(under, lambda e, n: terrain(np.stack([e, n], -1)) + 0.05, "concrete", (0.55, 0.53, 0.50), joints(6.1, 7.6), turn=np.arctan2(*ALONG[::-1]))
     for s in np.arange(0.7, LONG, MODULE * 3):
         for y in (-DEEP + 0.55, -15.2):
             p = at(min(s, LONG - 0.7), y)
@@ -198,13 +188,13 @@ def below(m):
 
 def roof(m):
     """A flat pale roof with a white edge, a cable tray along it and few machines."""
-    rim = patch(-0.30, -DEEP - 0.30, LONG + 0.30, 0.30)
+    rim = patch(-0.06, -DEEP - 0.06, LONG + 0.06, 0.32)
     turn = np.arctan2(ALONG[1], ALONG[0])
-    m.round(rim, ROOF - 0.16, ROOF + 0.24, "paint", WHITE, fine=6.0)
-    m.flat(rim.difference(patch(0.0, -DEEP, LONG, 0.0)), ROOF - 0.16, "paint", (0.55, 0.55, 0.55), down=True, fine=6.0)
+    m.round(rim, ROOF - 0.02, ROOF + 0.20, "paint", WHITE, fine=6.0)
+    m.flat(rim.difference(patch(0.0, -DEEP, LONG, 0.0)), ROOF - 0.02, "paint", (0.55, 0.55, 0.55), down=True, fine=6.0)
     inner = rim.buffer(-0.42, join_style="mitre")
-    m.flat(rim.difference(inner), ROOF + 0.24, "paint", WHITE, fine=6.0)
-    m.round(inner, ROOF, ROOF + 0.24, "paint", WHITE, inwards=True, fine=6.0)
+    m.flat(rim.difference(inner), ROOF + 0.20, "paint", WHITE, fine=6.0)
+    m.round(inner, ROOF, ROOF + 0.20, "paint", WHITE, inwards=True, fine=6.0)
     m.flat(inner, ROOF, "membrane", ROOFING, joints(3.0, 24.0), turn=turn, fine=6.0)
     for s in (53.0, 193.0):  # the building is three buildings, with covers over the gaps
         m.block(at(s, -DEEP / 2), OUT, DEEP - 0.3, 0.34, ROOF, ROOF + 0.14, "paint", LIGHT_GREY, bottom=False)
@@ -220,7 +210,7 @@ def roof(m):
     # marker posts along the edge over the gates, seen in all pictures of 2023
     rng = np.random.default_rng(41)
     for s in np.arange(2.0, LONG - 1.0, 3.05):
-        p = np.r_[at(s, -DEEP + 0.05), ROOF + 0.24]
+        p = np.r_[at(s, -DEEP + 0.12), ROOF + 0.20]
         way = np.r_[ALONG * rng.normal(0, 0.10) + OUT * rng.normal(0, 0.05), 1.0] * 0.92
         for k in range(5):
             m.bar(p + way * k / 5, p + way * (k + 1) / 5, 0.045, "paint", (0.86, 0.13, 0.08) if k % 2 == 0 else WHITE, 6, caps=k == 4, fine=9.0)
@@ -231,7 +221,7 @@ def bus_side(m):
     grid = joints(MODULE, 1.02)
     for a, b, raised in ((0.0, 72.0, False), (72.0, 160.0, True), (160.0, LONG, False)):
         low = FLOOR - 0.3 if raised else foot(at(np.linspace(a, b, 40), 0.3))
-        facing(m, (a, 0.0), (b, 0.0), low, ROOF, "panel", GREY_PANEL if raised else PANEL, grid, start=a, floor=ROOF - 12 * 1.02)
+        facing(m, (a, 0.0), (b, 0.0), low, ROOF, "panel", PANEL, grid, start=a, floor=ROOF - 12 * 1.02)
     for s in np.arange(9.15, LONG, 18.3):
         m.block(at(s, 0.14), ALONG, 0.34, 0.26, ROOF - 0.95, ROOF - 0.70, "paint", WHITE)
         m.block(at(s, 0.16), ALONG, 0.26, 0.18, ROOF - 0.965, ROOF - 0.94, "lamp", LAMP)
@@ -353,7 +343,7 @@ def stairs(m):
 
 
 def around(m):
-    """What stands beyond the south-eastern end, and the island on the taxiway that is painted green."""
+    """What stands beyond the south-eastern end."""
     level = lambda p: float(terrain(p)[0])  # noqa: E731
     # an office on wheels with a container beside it, and a shed
     p = at(320.2, -33.0)
@@ -372,11 +362,6 @@ def around(m):
     m.prism(patch(252.6, -7.6, 255.1, -1.5), level(c) - 0.1, level(c) + 2.6, "panel", (0.84, 0.84, 0.81), joints(0.3, 0.0))
 
 
-def island():
-    """The outline of the painted island on the taxiway, as places."""
-    return outline([(74, 26), (72, 32), (67, 38), (58, 47), (49, 54), (40, 59.2), (141, 59.2), (131, 53), (122, 45), (115.5, 36), (112, 30), (110, 26)])
-
-
 def models():
     m = Big("satellite")
     gate_side(m)
@@ -388,6 +373,3 @@ def models():
     yards(m)
     around(m)
     return [m]
-
-
-__all__ = ["BLACK", "CONCRETE", "Point", "at", "island", "json", "lane", "models", "own", "unit"]
