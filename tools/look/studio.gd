@@ -9,6 +9,7 @@ extends Node3D
 ## what=people shows people from assets/people: people=NAME:X,Z,HEADING,MOVE,SECONDS;...
 ## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z and the wall is at z 0, so the bridge is at -x.
 ## For a plane: livery=NAME up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
+## far=1 shows it in its simple shape for far away
 
 const FLOOR: Color = Color(0.42, 0.41, 0.39)
 
@@ -156,8 +157,10 @@ func _gate() -> Node3D:
 func _subject() -> Node3D:
 	var folder: String = "res://assets/aircraft/" + (_options["type"] if _options.has("type") else "b738")
 	var plane: AircraftView = AircraftView.create(folder)
-	if _options.has("livery"):
-		plane.wear(_options["livery"], AircraftMaterials.coat(folder, _options["livery"]), AircraftMaterials.liveries(folder.get_file())[_options["livery"]])
+	var livery: String = _options["livery"] if _options.has("livery") else AircraftMaterials.OWN
+	var pictures: Dictionary[String, Texture2D] = AircraftMaterials.coat(folder, livery)
+	var colours: Dictionary = AircraftMaterials.liveries(folder.get_file())[livery]
+	plane.wear(livery, pictures, colours, AircraftMaterials.far(folder, pictures, colours))
 	var errors: PackedStringArray = []
 	var type: AircraftType = AircraftType.load_type("b738", errors)
 	var state: AircraftState = AircraftState.new()
@@ -179,7 +182,9 @@ func _subject() -> Node3D:
 		for i: int in 3:
 			state.leg_strut[i] = type.parked_leg(i == 2)[0]
 			state.leg_tyre[i] = type.parked_leg(i == 2)[1]
-	plane.ready.connect(func() -> void: plane.show_state(state, 1.7, 0.0))
+	plane.ready.connect(func() -> void:
+		plane.show_state(state, 1.7, 0.0)
+		plane.be_far(_options.has("far")))
 	return plane
 
 

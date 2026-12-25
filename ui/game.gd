@@ -131,6 +131,7 @@ func _process(delta: float) -> void:
 ## The last thing before a picture is drawn, when the camera has its place.
 func _follow_camera() -> void:
 	var began: int = Time.get_ticks_usec()
+	aircraft.look_from(rig.position, rig.fov)
 	airport.follow(rig, seconds_on_screen())
 	own_work = (_spent + Time.get_ticks_usec() - began) / 1000.0
 
@@ -483,7 +484,8 @@ func _arrange(tops: Control) -> void:
 	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
 	var bar_top: float = _panels.size.y - (CameraBar.BUTTON.y + 2.0 * CameraBar.PADDING + CameraBar.BOTTOM) * controls.ui_scale()
-	_list.room = bar_top - tops.size.y - 4.0 * edge
+	# the size of a panel is not known before its first picture, what it needs is
+	_list.room = bar_top - edge - tops.get_combined_minimum_size().y - _list.get_parent().get_theme_constant("separation") - edge * 0.6
 	_replay_bar.position = Vector2((_panels.size.x - _replay_bar.size.x) / 2.0, bar_top - _replay_bar.size.y - edge * 0.6).round()
 	picture_test.position = Vector2((_panels.size.x - picture_test.size.x) / 2.0, _replay_bar.position.y - picture_test.size.y - edge * 0.6).round()
 

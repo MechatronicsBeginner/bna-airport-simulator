@@ -14,6 +14,8 @@ var number_low: int
 var number_high: int
 ## Paints and their share of the fleet.
 var liveries: Dictionary[String, float] = {}
+## How many aircraft wear a paint, for the few of which there are not enough.
+var painted: Dictionary[String, int] = {}
 
 
 static func load_all(net: TaxiNet, errors: PackedStringArray) -> Array[Airline]:
@@ -31,6 +33,8 @@ static func load_all(net: TaxiNet, errors: PackedStringArray) -> Array[Airline]:
 		one.number_high = row["number_high"]
 		for livery: String in str(row["liveries"]).split(" "):
 			one.liveries[livery.get_slice(":", 0)] = float(livery.get_slice(":", 1))
+			if livery.get_slice_count(":") > 2:
+				one.painted[livery.get_slice(":", 0)] = int(livery.get_slice(":", 2))
 		for gate: String in one.gates:
 			if not net.stands.has(gate) or net.stands[gate].sides.is_empty():
 				errors.append("%s: no aircraft can taxi to gate %s of %s" % [FILE, gate, one.name])
@@ -38,11 +42,12 @@ static func load_all(net: TaxiNet, errors: PackedStringArray) -> Array[Airline]:
 	return all
 
 
-func pick_paint(chance: RandomNumberGenerator) -> String:
+## `here` are the paints of everybody at the airport: an aircraft that is the only one in its colours cannot come twice.
+func pick_paint(chance: RandomNumberGenerator, here: PackedStringArray) -> String:
 	var left: float = chance.randf_range(0.0, 100.0)
 	for paint: String in liveries:
 		left -= liveries[paint]
-		if left <= 0.0:
+		if left <= 0.0 and here.count(paint) < painted.get(paint, here.size() + 1):
 			return paint
 	return liveries.keys()[0]
 

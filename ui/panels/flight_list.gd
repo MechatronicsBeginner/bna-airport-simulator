@@ -22,8 +22,12 @@ class Row:
 	var number: int = 0
 
 
-## Metres of the list that may be seen, in pixels. The rest scrolls.
-var room: float = 600.0
+## Pixels from the panel's upper edge to where it has to end. What does not fit scrolls.
+var room: float = 600.0:
+	set(value):
+		if value != room:
+			room = value
+			fit()
 
 var _k: float
 var _wait: float = 0.0
@@ -33,6 +37,7 @@ var _boxes: Array[VBoxContainer] = []
 var _rows: Array[Array] = [[], [], []]
 var _scroll: ScrollContainer
 var _inside: VBoxContainer
+var _followed: int = 0
 
 
 ## `airlines` gives each name its colour.
@@ -76,12 +81,20 @@ func show_flights(visits: Array[Visit], states: Callable, to_go: Callable, follo
 			row.button.visible = index < sorted[group].size()
 			if row.button.visible:
 				_fill(row, sorted[group][index], states, to_go, followed, time)
+			if row.button.visible and followed != _followed and row.number == followed:
+				_followed = followed
+				# the rows find their places at the end of this picture
+				_scroll.ensure_control_visible.call_deferred(row.button)
 	fit()
 
 
 ## Takes as much room as the flights need, but not more than there is.
 func fit() -> void:
-	_scroll.custom_minimum_size = Vector2(_inside.get_combined_minimum_size().x + 14.0 * _k, minf(_inside.get_combined_minimum_size().y, room))
+	if not is_node_ready():
+		return
+	var needs: Vector2 = _inside.get_combined_minimum_size()
+	var frame: float = get_theme_stylebox("panel").get_minimum_size().y
+	_scroll.custom_minimum_size = Vector2(needs.x + 14.0 * _k, clampf(room - frame, 0.0, needs.y))
 
 
 ## The next look comes with the next picture.

@@ -16,6 +16,11 @@ const PARKED: String = "res://data/airport/parked.tsv"
 const DOORS: String = "res://assets/vehicles/doors.tsv"
 ## From the point on the wall that a stand is named for back to the middle of a parked 737, metres. Its nose is 9.7 m from the wall.
 const STAND_DEPTH: float = 28.4
+## Aircraft on the ground that are further away than this are drawn in their simple shape: metres, for a lens of 45 degrees. They change back when
+## they are this share of it away, so that nobody changes to and fro.
+const FAR_FROM: float = 600.0
+const LENS: float = 45.0
+const BACK: float = 0.92
 ## The doors that open for the work at a gate, named like the jobs, and the seconds that each of them needs.
 const DOORS_TAKE: Dictionary[String, float] = {"hold_front": 9.0, "hold_rear": 9.0, "galley_front": 5.0}
 
@@ -33,6 +38,7 @@ var _kit: KitModels
 ## By type: the colours of each livery's plain parts, and its pictures.
 var _colours: Dictionary[String, Dictionary] = {}
 var _coats: Dictionary[String, Dictionary] = {}
+var _far_coats: Dictionary[String, Array] = {}
 
 
 ## `ground` gives the height of the ground for east and north. Whoever makes this keeps the object behind it alive.
@@ -84,6 +90,14 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 			_taken[work.number].show_doors(shares, _kit)
 
 
+## Chooses between all parts and the simple shape of every aircraft. `eye` and `lens`, its angle upright in degrees, are those of the next picture.
+func look_from(eye: Vector3, lens: float) -> void:
+	var limit: float = FAR_FROM * tan(deg_to_rad(LENS) / 2.0) / tan(deg_to_rad(lens) / 2.0)
+	for node: Node3D in nodes:
+		var view: AircraftView = node as AircraftView
+		view.be_far(view.can_be_far() and view.position.distance_to(eye) > limit * (BACK if view.is_far else 1.0))
+
+
 func view_of(number: int) -> AircraftView:
 	return _taken.get(number)
 
@@ -104,7 +118,7 @@ func number_of(node: Node3D) -> int:
 ## Builds this many drawings ahead, and loads the pictures of all liveries, so that nothing stops the game later.
 func prepare(type_id: String, count: int) -> void:
 	for livery: String in _liveries_of(type_id):
-		_coat(type_id, livery)
+		_far_coat(type_id, livery)
 	for _i: int in count:
 		_put_away(_create(type_id))
 
@@ -169,13 +183,14 @@ func _take(state: AircraftState) -> AircraftView:
 	var view: AircraftView = spare.pop_back() if not spare.is_empty() else _create(state.type_id)
 	var livery: String = state.paint if _liveries_of(state.type_id).has(state.paint) else AircraftMaterials.OWN
 	if view.livery != livery:
-		view.wear(livery, _coat(state.type_id, livery), _liveries_of(state.type_id)[livery])
+		view.wear(livery, _coat(state.type_id, livery), _liveries_of(state.type_id)[livery], _far_coat(state.type_id, livery))
 	view.visible = true
 	return view
 
 
 func _create(type_id: String) -> AircraftView:
 	var view: AircraftView = AircraftView.create(FOLDER + type_id)
+	view.wear_far(_far_coat(type_id, view.livery))
 	add_child(view)
 	return view
 
@@ -203,3 +218,10 @@ func _coat(type_id: String, livery: String) -> Dictionary[String, Texture2D]:
 	if not _coats.has(key):
 		_coats[key] = AircraftMaterials.coat(FOLDER + type_id, livery)
 	return _coats[key]
+
+
+func _far_coat(type_id: String, livery: String) -> Array[Material]:
+	var key: String = type_id + " " + livery
+	if not _far_coats.has(key):
+		_far_coats[key] = AircraftMaterials.far(FOLDER + type_id, _coat(type_id, livery), _liveries_of(type_id)[livery])
+	return _far_coats[key]

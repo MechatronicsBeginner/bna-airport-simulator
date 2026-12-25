@@ -5,10 +5,13 @@ extends RefCounted
 const PAINT: Shader = preload("res://view/aircraft/aircraft_paint.gdshader")
 const PLAIN_WING: Shader = preload("res://view/aircraft/aircraft_plain.gdshader")
 const TYRE: Shader = preload("res://view/aircraft/tyre.gdshader")
+const REST: Shader = preload("res://view/aircraft/aircraft_rest.gdshader")
 const PAINTED: Array[String] = ["body", "tail", "pod", "wing"]
 ## Those whose picture an airline changes, and the plain ones that change with them.
 const WORN: Array[String] = ["body", "tail", "pod"]
 const WORN_PLAIN: Array[String] = ["belly", "body_plain"]
+## The surfaces of the simple shape for far away, made by tools/hangar/far.gd. All that has neither a picture nor a colour of its airline is "rest".
+const FAR: Array[String] = ["body", "tail", "pod", "wing", "belly", "rest"]
 ## The livery that the pictures beside the model show.
 const OWN: String = "delta"
 const LIVERIES: String = "res://data/liveries/%s.tsv"
@@ -111,6 +114,40 @@ static func coat(folder: String, livery: String) -> Dictionary[String, Texture2D
 	for part: String in WORN:
 		out[part] = load("%s/%s_color.png" % [from, part])
 	return out
+
+
+## What the simple shape for far away wears in one livery, in the order of FAR. All aircraft in these colours share it, so that the engine draws
+## them together.
+static func far(folder: String, pictures: Dictionary[String, Texture2D], colours: Dictionary) -> Array[Material]:
+	var out: Array[Material] = []
+	for name: String in FAR:
+		if name in PAINTED:
+			var paint: ShaderMaterial = ShaderMaterial.new()
+			paint.shader = PAINT
+			for map: String in ["color", "surface", "relief"]:
+				paint.set_shader_parameter(map + "_map", load("%s/%s_%s.png" % [folder, name, map]))
+			if pictures.has(name):
+				paint.set_shader_parameter("color_map", pictures[name])
+			paint.set_shader_parameter("ripple", 0.0)
+			paint.set_shader_parameter("below", AircraftView.LIGHT_BELOW)
+			out.append(paint)
+		elif PLAIN.has(name):
+			var plain: StandardMaterial3D = StandardMaterial3D.new()
+			plain.albedo_color = colours.get(name, PLAIN[name][0])
+			plain.roughness = float(PLAIN[name][1])
+			plain.metallic = float(PLAIN[name][2])
+			out.append(plain)
+		else:
+			var rest: ShaderMaterial = ShaderMaterial.new()
+			rest.shader = REST
+			out.append(rest)
+	return out
+
+
+## The colour of an unpainted surface, with its share of bare metal as alpha. Tyres and turning fans are dark.
+static func plain_colour(name: String) -> Color:
+	var row: Array = PLAIN[name if PLAIN.has(name) else "rubber"]
+	return Color(row[0] as Color, float(row[2]))
 
 
 ## The materials of `all` that wings are made of, in copies that bend.

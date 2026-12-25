@@ -36,6 +36,8 @@ const SOON: int = 4000
 ## A path takes about 60 kB.
 const PATHS_KEPT: int = 600
 const EXIT_SPEED: float = 15.0 * 1852.0 / 3600.0
+## How far luck can bring an airline forward that is not next by its share of the flights, counted in flights.
+const LUCK: float = 1.0
 
 var net: TaxiNet
 var rules: OpsRules
@@ -57,6 +59,8 @@ var _flights: FlightModule
 var _planner: TaxiPlanner
 var _next_number: int = 1
 var _next_arrival: int = 0
+## By airline: how many flights its share would have given it, less those that it had.
+var _owed: Dictionary[String, float] = {}
 var _ways: Dictionary[String, Array] = {}
 var _paths: Dictionary[String, TaxiPath] = {}
 var _published: OpsPicture
@@ -251,19 +255,25 @@ func _expect(sim: Sim) -> Visit:
 			total += airline.share
 	if able.is_empty():
 		return null
-	var left: float = chance.randf_range(0.0, total)
-	var chosen: Airline = able[-1]
+	# with luck alone a whole concourse would sometimes stay empty for an hour
+	var chosen: Airline = null
+	var most: float = -INF
 	for airline: Airline in able:
-		left -= airline.share
-		if left <= 0.0:
+		_owed[airline.id] = _owed.get(airline.id, 0.0) + airline.share / total
+		var claim: float = _owed[airline.id] + chance.randf_range(0.0, LUCK)
+		if claim > most:
+			most = claim
 			chosen = airline
-			break
+	_owed[chosen.id] -= 1.0
+	var here: PackedStringArray = []
+	for other: Visit in visits:
+		here.append(other.paint)
 	var gates: PackedStringArray = _free_gates(chosen)
 	var visit: Visit = Visit.new()
 	visit.number = _next_number
 	_next_number += 1
 	visit.airline = chosen.name
-	visit.paint = chosen.pick_paint(chance)
+	visit.paint = chosen.pick_paint(chance, here)
 	visit.callsign = chosen.pick_callsign(chance)
 	visit.type_id = TYPE
 	visit.gate = gates[chance.randi_range(0, gates.size() - 1)]
@@ -623,7 +633,7 @@ func save_state() -> Dictionary:
 		uses[end] = SaveFields.read(runways[end], RunwayUse.STATE)
 	return {"visits": all, "runways": uses, "flow": flow, "turning": turning, "arrived": arrived, "departed": departed, "gone_around": gone_around,
 		"turned_around": turned_around,
-		"squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival, "plan": plan.save_state()}
+		"squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival, "owed": _owed.duplicate(), "plan": plan.save_state()}
 
 
 func load_state(state: Dictionary) -> void:
@@ -648,4 +658,5 @@ func load_state(state: Dictionary) -> void:
 	squeezed = state["squeezed"]
 	_next_number = state["next_number"]
 	_next_arrival = state["next_arrival"]
+	_owed.assign(state["owed"] as Dictionary)
 	plan.load_state(state["plan"] as Dictionary)

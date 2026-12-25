@@ -17,8 +17,10 @@ class Row:
 	var drawing: MeshInstance3D
 	var home: Vector3
 	var doing: CrewPlan.Stretch
-	## Somebody who stands still needs no new place.
+	## Somebody who stands still needs no new place, and between these two moments not even a look at the plan.
 	var still: bool = false
+	var quiet_from: float = INF
+	var quiet_until: float = -INF
 	var bags: Array[MeshInstance3D] = []
 
 
@@ -51,8 +53,12 @@ func _init(people: PeopleModels, kit: KitModels) -> void:
 ## `works` holds the work at every gate with an aircraft, by the gate's name.
 func show_work(works: Dictionary[String, GateWork]) -> void:
 	for row: Row in _rows:
-		if row.person.rest != null:
-			row.person.work = works.get(row.person.gate)
+		if row.person.rest == null:
+			continue
+		var work: GateWork = works.get(row.person.gate)
+		if work != row.person.work:
+			row.person.work = work
+			row.quiet_until = -INF
 
 
 ## Everybody as they are `now` seconds after the start. Only those near `eye` get a new place.
@@ -65,7 +71,7 @@ func show_at(now: float, eye: Vector3) -> void:
 		var away: float = row.home.distance_to(eye)
 		if jumped:
 			row.doing = null
-		if away < NEAR or jumped:
+		if jumped or away < NEAR and (now < row.quiet_from or now >= row.quiet_until):
 			_move(row, now)
 		if not row.bags.is_empty():
 			_move_bags(row, now, away < BAG_NEAR)
@@ -75,6 +81,8 @@ func _move(row: Row, now: float) -> void:
 	var moment: CrewPlan.Moment = plan.moment_of(row.person, now)
 	var stretch: CrewPlan.Stretch = moment.stretch
 	var turns: bool = minf(now - moment.began, moment.ends - now) < CrewPlan.TURNING or stretch.from != stretch.to
+	row.quiet_from = INF if turns else now
+	row.quiet_until = -INF if turns else moment.ends - CrewPlan.TURNING
 	if stretch == row.doing and row.still and not turns:
 		return
 	row.still = not turns

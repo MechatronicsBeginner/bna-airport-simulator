@@ -7,7 +7,8 @@ extends Node
 ## until somebody does. It also takes a gate or the number of a flight. for=SECONDS waits until it has done so for that long.
 ## A camera also takes zoom=, turn= and drag=X,Y as one wish before the picture. replay=SECONDS shows the replay at this many
 ## seconds after the touchdown. beside=BACK,SIDE,UP,BACK,SIDE,UP,LENS puts the eye somewhere beside the followed aircraft and looks at another
-## spot there: metres behind the nose, to its right and above the ground.
+## spot there: metres behind the nose, to its right and above the ground. detail=2 before the first picture lets a picture of half the size
+## show the same detail as the whole screen, so that its triangles count as they do there.
 
 ## Seconds of game time after which nobody is looked for any more.
 const LONGEST_SEARCH: float = 5400.0
@@ -29,6 +30,8 @@ func _ready() -> void:
 	for argument: String in OS.get_cmdline_user_args():
 		var key: String = argument.get_slice("=", 0)
 		shot[key] = argument.substr(key.length() + 1)
+		if key == "detail":
+			get_viewport().mesh_lod_threshold /= float(shot[key])
 		if key == "out":
 			await _take(shot, began)
 			for once: String in ["zoom", "turn", "drag", "who", "for", "replay", "beside"]:
@@ -65,9 +68,22 @@ func _take(shot: Dictionary[String, String], began: int) -> void:
 	DirAccess.make_dir_recursive_absolute(file.get_base_dir())
 	get_viewport().get_texture().get_image().save_jpg(file, 0.92)
 	var visit: Visit = _game.ops.find(_game.number)
-	print("%s: number %d %s, camera %s, lens %.1f, game time %.0f s" % [file, _game.number,
+	print("%s: number %d %s, camera %s, lens %.1f, game time %.0f s; %s" % [file, _game.number,
 		"%s %s at gate %s" % [visit.callsign, Visit.NAMES[visit.phase], visit.gate] if visit != null else "", _game.rig.position, _game.rig.fov,
-		SimTime.to_seconds(_game.sim.now)])
+		SimTime.to_seconds(_game.sim.now), _drawing()])
+
+
+## How much the graphics chip had to do for the last picture.
+func _drawing() -> String:
+	var parts: PackedStringArray = []
+	var names: Dictionary[int, String] = {
+		RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE: "in sight", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW: "for shadows"}
+	for type: int in names:
+		var counts: PackedInt32Array = []
+		for info: int in [RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME]:
+			counts.append(RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(), type, info))
+		parts.append("%.2f M triangles in %d orders %s" % [counts[0] / 1e6, counts[1], names[type]])
+	return ", ".join(parts)
 
 
 func _stand_beside(numbers: PackedFloat64Array) -> void:
