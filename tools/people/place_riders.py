@@ -38,14 +38,21 @@ KEEP_RIGHT = 0.75
 OFF, ON = 117.4, 151.4
 IN_FRONT = (1.3, 3.3)
 KERB = 0.15
-# of the bus: the lanes through its doors, metres ahead of its middle (a pole stands in the middle of the front door), and its floor
-LANES = {"front": (1.05, 1.93), "rear": (-1.50, -0.98)}
+DOORS_BEHIND = 2.01  # the middle between the two doors of a bus lies so far behind its own middle
+# Of the bus (tools/workshop/models/cobus.py), metres from its middle: its floor, and the lanes through its doors, whose leaves turn into the bus.
 ABOARD, DOORWAY, CURBSIDE = 0.345, -1.12, -1.78
-SPOTS = [(0.88, 2.02), (0.95, 1.45), (0.95, 0.95), (0.90, 0.15), (0.95, -0.72), (0.95, -1.25), (0.90, -1.72), (0.45, 2.45), (-0.30, 2.85),
-         (0.32, 3.05), (-0.88, 0.15), (0.10, 0.50), (0.02, -0.12), (0.38, -1.25), (-0.45, -2.45), (0.42, -2.60), (0.50, 0.55)]
-SEATS = [(s * 1.02, y) for s in (-1, 1) for y in (-3.52, -4.02, -4.52)]
+LANES = {"front": (0.165, 0.835), "rear": (-4.855, -4.185)}
+OPENINGS = ((-0.17, 1.17), (-5.19, -3.85))
+LEAF = 0.70
+# where the floor ends, the walls, and where seats or boxes over the wheels leave only the middle free
+ENDS, SIDES = (-5.78, 4.02), 1.30
+NARROW, BESIDE = ((1.27, 3.99), (-3.50, -0.52)), 0.825
+SPOTS = [(0.48, 3.60), (-0.46, 3.45), (0.02, 3.00), (0.02, 1.96), (0.95, 0.92), (0.98, 0.34), (0.60, -0.12), (0.40, 0.62), (0.50, -1.42), (-0.50, -1.45),
+         (0.50, -1.95), (-0.48, -2.05), (0.48, -2.45), (-0.46, -3.36), (0.40, -3.68), (0.97, -4.12), (0.95, -4.72), (0.98, -5.32), (0.36, -5.42),
+         (-0.28, -5.46)]
+SEATS = [(s * 1.02, y) for s in (-1, 1) for y in (1.50, 2.00, 2.50)]
 SEAT_UP = {"male": -0.045, "female": 0.0}
-POLES = [(s * x, y) for s in (-1, 1) for x, y in ((1.06, 2.38), (1.06, 0.55), (1.06, -0.25), (1.06, -2.10), (0.34, -0.55), (0.34, 1.55), (0.34, -3.2))]
+POLES = [(s * x, y) for s in (-1, 1) for x, y in ((1.06, 1.34), (1.06, -0.34), (1.06, -3.68), (0.34, 2.98), (0.34, -1.00), (0.34, -2.90))]
 # seconds after the bus has stopped: doors open, the last one who still gets in, and doors that begin to close
 OPEN, LAST_IN = 3.3, 136.0
 TICK = 0.25
@@ -185,7 +192,7 @@ def doors(stop):
     if stop.endswith("main"):
         side = 1 if stop == "on_main" else -1
         return {door: [HALL.at(x * side, y * side, FLOOR) for y in (5.9, 8.1)] for door, x in (("front", -OPENING), ("rear", OPENING))}
-    middle = ON if stop == "on_satellite" else OFF
+    middle = (ON if stop == "on_satellite" else OFF) - DOORS_BEHIND
     return {door: [SATELLITE.at(-(middle + x), y) for y in (-0.9, 1.5)] for door, x in (("front", OPENING), ("rear", -OPENING))}
 
 
@@ -226,10 +233,15 @@ def inside(lane, spot, seat):
     """The corners of the way from a door lane to a place in the bus."""
     x, y = spot
     if seat:
-        return [(-0.10, lane), (0.0, y + 0.35), (np.sign(x) * 0.42, y)]
+        return [(-0.10, lane), (0.0, y - 0.35 * np.sign(y - lane)), (np.sign(x) * 0.42, y)]
     if abs(y - lane) < 0.45:
         return [(x, y)]
     return [(-0.10, lane), (-0.02, y), (x, y)] if abs(x) > 0.25 else [(-0.10, lane), (x, y)]
+
+
+def near(spot):
+    """The door that is closer to a place in the bus."""
+    return "front" if spot[1] > -DOORS_BEHIND else "rear"
 
 
 # ---- one passenger
@@ -250,7 +262,7 @@ def try_ride(rng, way, seat, spot, waits):
     on, off = ("on_main", "off_satellite") if way == "out" else ("on_satellite", "off_main")
     begins, ends = BUS.stops[on], BUS.stops[off]
     ends += BUS.time if ends < begins else 0.0
-    door = "rear" if seat or spot[1] < 0.2 else "front"
+    door = near(spot)
     if rng.random() < 0.15 and not seat:
         door = "front" if door == "rear" else "rear"
     # faces in the bus: towards the middle, or along it
@@ -283,7 +295,7 @@ def try_ride(rng, way, seat, spot, waits):
             out = [stands]
         get_in(ride, goes, out, on, door, spot, seat, rng)
     leaves = ends + OPEN + rng.uniform(0.0, 26.0)
-    door = "rear" if spot[1] < 0.2 else "front"
+    door = near(spot)
     now, curb = get_out(ride, leaves, off, door, spot, seat, rng)
     back = doors(off)[door][::-1]
     if way == "out":
@@ -358,15 +370,22 @@ def apart(trace, others):
 
 
 def fits_aboard(ride, spot):
-    """A case must stand on the floor of the bus, not in its wall or a pole."""
+    """A case must stand on the free floor of the bus."""
     if not ride.case:
         return True
     turn = np.radians(ride.facing)
-    x, y = np.array(spot) + np.array([np.cos(turn), -np.sin(turn)]) * 0.35 + np.array([np.sin(turn), np.cos(turn)]) * 0.10
-    return abs(x) < (0.62 if y > 2.4 or y < -2.1 else 1.06) and y < 3.3 and min(np.hypot(x - a, y - b) for a, b in POLES) > 0.19
+    return free(*(np.array(spot) + np.array([np.cos(turn), -np.sin(turn)]) * 0.35 + np.array([np.sin(turn), np.cos(turn)]) * 0.10), 0.18)
+
+
+def free(x, y, room):
+    """True where something so far around its middle touches no wall, seat, box, pole or leaf of an open door."""
+    side = BESIDE if any(a - room < y < b + room for a, b in NARROW) else SIDES
+    swings = x < LEAF - SIDES + room and any(a - room < y < b + room for a, b in OPENINGS)
+    return abs(x) < side - room and ENDS[0] + room < y < ENDS[1] - room and not swings and min(np.hypot(x - a, y - b) for a, b in POLES) > room
 
 
 def main():
+    assert all(free(*spot, 0.20) for spot in SPOTS), [spot for spot in SPOTS if not free(*spot, 0.20)]
     riders, rides, traces = [], [], []
     tries = 0
     for number, start in enumerate(BUS.starts):

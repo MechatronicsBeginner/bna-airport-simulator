@@ -1,7 +1,7 @@
 # What drives on the ramp, in metres ahead of the model's zero point (+) or behind it (-). A blank eye means that it drives by itself.
 # The driver's place is where a person sits: right of the middle, ahead and up.
 unit	front axle [m]	rear axle [m]	eye [m]	hook [m]	driver right [m]	driver ahead [m]	driver up [m]
-cobus	3.05	-2.74			-0.62	4.46	0.58
+cobus	3.38	-2.41			-0.62	4.58	0.58
 tug	0.92	-0.88		-1.56	-0.34	-0.39	0.44
 cart	1.18	-1.18	2.50	-1.75			
 cart_empty	1.18	-1.18	2.50	-1.75			

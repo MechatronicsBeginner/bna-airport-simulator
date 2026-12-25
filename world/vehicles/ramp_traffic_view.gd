@@ -13,13 +13,14 @@ const NEAR: float = 700.0
 ## Metres between two steps when something is pulled along the round, and how far before its beginning the pulling starts.
 const PULL_STEP: float = 0.5
 const RUN_UP: float = 80.0
-## The bus's door leaves: metres from its middle to the side, up, and ahead of its middle, one pair for each door.
+## The bus's door leaves: metres from its middle to the side, up, and ahead of its middle, one pair for each door, and half a leaf's width.
 const LEAF_SIDE: float = 1.322
 const LEAF_UP: float = 0.33
-const LEAVES: PackedFloat64Array = [1.085, 1.895, -1.595, -0.785]
-## A leaf first moves out, then along the side. Metres, and seconds from standing still to the first movement and from closed to open.
-const LEAF_OUT: float = 0.075
-const LEAF_SLIDE: float = 0.80
+const LEAVES: PackedFloat64Array = [0.165, 0.835, -4.855, -4.185]
+const LEAF_HALF: float = 0.333
+## How far the leaves turn into the bus, each round its outer edge, in radians. Seconds from standing still to the first movement and from
+## closed to open.
+const LEAF_TURN: float = 1.54
 const DOOR_WAITS: float = 1.2
 const DOOR_TAKES: float = 2.0
 const BUS: String = "cobus"
@@ -193,12 +194,13 @@ func _set_doors(mover: Mover, open: float) -> void:
 	if is_equal_approx(open, mover.opened):
 		return
 	mover.opened = open
-	var out: float = LEAF_OUT * smoothstep(0.0, 0.25, open)
-	var along: float = LEAF_SLIDE * smoothstep(0.2, 1.0, open)
+	var turn: float = LEAF_TURN * smoothstep(0.0, 1.0, open)
 	for index: int in LEAVES.size():
-		# every second leaf belongs to the front half of its door
-		var ahead: float = LEAVES[index] + (along if index % 2 == 1 else -along)
-		mover.leaves[index].position = Vector3(-LEAF_SIDE - out, LEAF_UP, -ahead)
+		# every second leaf belongs to the front half of its door and turns round its front edge
+		var way: float = 1.0 if index % 2 == 1 else -1.0
+		var ahead: float = LEAVES[index] + way * LEAF_HALF * (1.0 - cos(turn))
+		var place: Vector3 = Vector3(-LEAF_SIDE + LEAF_HALF * sin(turn), LEAF_UP, -ahead)
+		mover.leaves[index].transform = Transform3D(Basis(Vector3.UP, PI + way * turn), place)
 
 
 func _add(row: Dictionary) -> void:

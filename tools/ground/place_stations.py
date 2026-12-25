@@ -20,6 +20,7 @@ FLOOR, UPPER, LEVEL = 0.18, 1.335, 4.10
 LEAF = 0.85
 # along the satellite's wall: where the middle of a bus stands that lets people out, and in; seats; where buses wait and which way they look
 OFF, ON = 117.4, 151.4
+DOORS_BEHIND = 2.01  # the middle between the two doors of a bus lies so far behind its own middle
 SEATS = (128.0, 134.4, 140.8)
 CANOPY, FASCIA = 5.705, 3.785
 PARKED = ((-48.2, -0.1), (-40.8, 0.6), (-49.5, -12.1), (-45.6, -15.7))
@@ -105,9 +106,10 @@ def lobby(place):
 def satellite(place):
     """Places along the wall count the way the buses go, which is to the left of who looks out. The platform is this place's zero height."""
     for s, name, stop in ((OFF, "stop_sign_on", "off_satellite"), (ON, "stop_sign_off", "on_satellite")):
-        place.put("dock_door", -s, up=-LEVEL, tone=WALL_TONE)
-        doors(place, -s, 0.20, 0.0, 0.0, stop)
-        place.put(name, -s, CANOPY, up=FASCIA)
+        across = DOORS_BEHIND - s
+        place.put("dock_door", across, up=-LEVEL, tone=WALL_TONE)
+        doors(place, across, 0.20, 0.0, 0.0, stop)
+        place.put(name, across, CANOPY, up=FASCIA)
     for s in SEATS:
         place.put("stop_bench", -s, 0.95)
     # the buses that nobody drives stand beside the ramp, each with a charger at its tail
