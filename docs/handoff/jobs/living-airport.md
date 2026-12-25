@@ -17,14 +17,16 @@ bag trains, fuel and catering trucks, the push tug and the crews all move by it.
 Vehicles that drive rounds on the ramp wait for aircraft (`world/vehicles/give_way.gd`). `ui/stage.gd` tells them the way of every aircraft with its times. The tower
 gives 15 s notice before a push (`push_notice` in `data/ops/rules.tsv`), so that they can clear the road behind it.
 
-All quick tests, the motion test and an hour with real physics (19 in, 12 out, nobody touched anybody) passed on this state. Nothing is half done at
-this commit. What is left is the build.
+All quick tests, the motion test and an hour with real physics (19 in, 12 out, nobody touched anybody) passed. The first check of the packed game showed that
+the orbit view at a gate looked onto the roof of a jet bridge. That is repaired (`view/cameras/open_sight.gd`), seven gaps in the concrete are closed and
+Gemini's windsocks are merged in. Nothing is half done at this commit. What is left is to build again, check the packed game and send it.
 
 ## Next steps
 
-1. **Claude** builds version 4 (`project.godot` to 0.4.0), checks the packed game and sends it to Peter.
+1. **Claude** builds version 4 (version 0.4.0), checks the packed game and sends it to Peter. The folder "Version 4" in Peter's Drive holds the 28 parts of an
+   earlier build without the start file: replace them.
 2. Random days on the present network, towards 1,000 (`tests/ops_days.gd`, two programs side by side, about 80 s a day). Any change in `ops/` or its tables
-   means starting again. Done so far: 30 days without a fault.
+   means starting again. Done so far: 96 days without a fault.
 3. **Claude**, later: C15 stands about 3.5 m too close to a corner of the building, so its push tug has no room before the nose and aircraft are pushed by nobody.
    Move the stand back and rebuild (see knowledge.md for the order). Gates where another vehicle finds no way: B7 and C17 front loader, C14 bag train,
    C24 and D3 rear loader and bag train.
@@ -46,6 +48,7 @@ this commit. What is left is the build.
 - Aircraft on the ground beyond 600 m are drawn as one simple shape, so the chase view needs 2,146 drawing orders instead of 6,074.
 - No blades of grass are planted where none grows (`assets/ground/grass.png` from `tools/ground/build_grass.py`; run it again after a change of
   `ground.png` or `road_map.png`). People who stand still rest until their next move.
+- Orbit and chase views see the aircraft over roofs and jet bridges at 52 gates from 12 sides (`tests/test_cameras.gd`).
 - Ramp traffic waits for aircraft: no touch in 150 minutes with flights, nobody more than 3 minutes late (`tests/test_give_way.gd`).
 
 ## Decided, do not reopen

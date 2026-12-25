@@ -22,8 +22,8 @@ Wishes for later, not in work unless a job says so:
 - The bus station at Satellite C is wrong. Peter will film the real one. Do not rebuild it before that.
 - Peter's trip may bring photos and video of the airport.
 
-Weak points nobody has fixed: Donelson Pike's old route, missing localizers for 20R, 20L and 13, no roads beyond 3 km, cameras that pass through things,
-blurred cars and tree shadows on parking lots under the northern approach.
+Weak points nobody has fixed: Donelson Pike's old route, missing localizers for 20R, 20L and 13, no roads beyond 3 km, free and gear cameras that pass
+through jet bridges and vehicles, the scenery aircraft at C1 whose tail touches the terminal, no concrete under C11 and the right half of C4, blurred cars and tree shadows on parking lots under the northern approach.
 
 ## Where things run
 
@@ -81,6 +81,8 @@ blurred cars and tree shadows on parking lots under the northern approach.
 - `tools/ground/build_buildings.py` gives every gate with flights a bridge place at the door and one to wait. It reads `airlines.tsv` and `parked.tsv`, so run
   it again when an airline gets other gates.
 - Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
+- Orbit and chase views rise until nose, middle and tail are seen over roofs and jet bridges, and orbit picks an open side (`view/cameras/open_sight.gd`).
+  They read `assets/buildings/roofs.png`, which `tools/ground/build_roofs.py` measures in the finished models. Run it again after every change of a building.
 - Everything at a gate follows from the visit and the time (`ops/turnaround.gd`, `data/ops/gate_jobs.tsv`), so replays and saves need nothing extra.
   `tools/vehicles/flight_gates.py` lays the ways of vehicles and tug, `tools/people/flight_crews.py` those of the crews around them. People carry their
   shift in `assets/people/shifts.tsv`: rest near the wall, way in, a round that repeats, way out.
