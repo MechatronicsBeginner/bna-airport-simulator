@@ -1,0 +1,95 @@
+# What one has to know that the code does not say
+
+For every AI that works here. Facts only, with a date where they can change. Correct a line when it turns out wrong, do not add a second one.
+Last full pass: December 24, 2026.
+
+## What Peter wants
+
+- A living BNA to run, with real physics, good aircraft views and an airport that works. It starts small and grows. No pay-to-speed-up design.
+- Peter tests by playing and judges by eye. The finished gate (B4) is the standard for how good things must look. The early low-detail look was
+  not acceptable.
+- They play on a laptop with the trackpad: everything must work without a mouse.
+- Order of work: traffic and the flight cycle first (version 4), then gate chart, crews, delays, skipping and saves (version 5).
+- The 737 model: do not spend time on it. Peter is making a very detailed 737-800 and 900ER to import.
+- Frame cap: 55 a second stays, because the screen shows 165 and 55 divides it evenly.
+- Spend nothing on models. Free sources are fine if their licence allows it, and their credit goes into README.md.
+- Peter can be told plainly that something is wrong or guessed. Say which is which.
+
+Wishes for later, not in work unless a job says so:
+
+- The sky looks odd and needs repair.
+- Several windsocks around the airport.
+- Rain and night operations. The wet surface still looks strange.
+- The bus station at Satellite C is wrong. Peter will film the real one. Do not rebuild it before that.
+- Peter's trip may bring photos and video of the airport.
+
+Weak points nobody has fixed: Donelson Pike's old route, missing localizers for 20R, 20L and 13, no roads beyond 3 km, cameras that pass through things,
+blurred cars and tree shadows on parking lots under the northern approach.
+
+## Where things run
+
+- **Peter's laptop**: Windows, NVIDIA RTX 3500 Ada with 12 GB, i7-13800H, 32 GB, 2560x1600 at a fixed 165 Hz. The game draws here for real.
+- **Claude's cloud workspace**: Linux without a graphics chip. Pictures take 15 to 40 seconds each and cannot show faults of the NVIDIA chip.
+- **GitHub**: quick tests after every push, about 2 minutes, after changed pictures up to 10.
+- Not on GitHub, only in Claude's project files: built versions, map and laser scan sources, and work data for the ground. So tools under
+  `tools/ground`, `tools/map`, `tools/workshop`, `tools/terminal`, `tools/people` and `tools/hangar` cannot run on the laptop.
+- Claude builds and sends versions. Peter gets them through a Google Drive folder. The start file skips unpacking when a version of the same name is
+  there, so every build needs a new name.
+
+## Traps in the engine
+
+- Every table in `data/aircraft/` is read as an aircraft type. Put other tables elsewhere.
+- The numbers Godot stores for each copy in a MultiMesh have only 16 bits.
+- With edge smoothing (MSAA), values handed from corner to pixel run far out of range on very thin triangles. Clamp them in the shader, or a glow appears.
+- Never move single corners of a mesh to one common point in a shader. Lines across the limit become beams over the whole picture.
+- Broken pixels (not a number) become white balls through the glow. `view/effects/clean_picture.gd` repairs them before the glow. They come from shading
+  walls and wet ground, not from reflections.
+- The game clock counts milliseconds. Views count seconds. Mixing them once made all traffic 1,000 times too fast, and still pictures did not show it.
+  `tests/play_motion.gd` does.
+- Everything that moves as scenery follows from the game time alone, so pause, replay and slow motion work. Keep it so.
+- Things that move get a new place in every picture. Leaving pictures out for far vehicles saved 0.15 ms and made them jerk.
+- WebP import throws away the colour where alpha is 0.
+- Two faces a few millimetres apart flicker or vanish from far away. Split the shape instead.
+- A trackpad scroll arrives as wheel events in small fractions, about 165 a second. A pinch arrives as wheel with Ctrl in whole steps, so smooth it.
+- A misspelt argument can make Godot open its project manager instead of the game, without an error.
+
+## Physics and flights
+
+- The 737-800 meets every pass mark in section 4 of the blueprint. Damper values, engine mounts and exhaust temperatures are estimates.
+- Crews fly 3.5 kt faster than the book. That number was tuned to the measured average.
+- Do not use OpenAP's `opt` column: it is the most common value, not the average.
+- Runways are not straight slopes. Wheels and pictures read the same heights from `data/airport/runway_heights.tsv`.
+- Coordinates: metres east and north of 36.1244753, -86.6781806. Height 0 is 599 ft.
+
+## Taxiing, tower and gates (version 4, `ops/`)
+
+- `TaxiNet` finds ways, `TaxiPath` turns them into a path with speeds, `GroundTrip` adds times and waits, `GroundPlan` says who holds which block
+  when, `TaxiPlanner` plans a whole trip at once, so nobody can meet head on.
+- The flight module flies approach, landing and takeoff by full physics. It hands an aircraft over at the runway exit and gets it back when it is lined up.
+- South flow uses 20R and 20L, north flow 2L and 2R, all for landings and takeoffs. No flights on 2C and 13/31.
+- 31 gates take flights: B3 B4 B5 B7 B8 B11, T1 T2 T4 T5, C14 C15 C17 C19 C21 C22 C23 C24 C26, satellite C4 C5 C7 C8 C9 C10, D2 D3 D4 D6 D8 D9.
+  There is no room to push back at B1 C1 C2 C3 C20 D1 D11 T6 C11.
+- Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
+- `taxi.json` comes from `tools/ops/build_taxi.py`, `taxi_routes.json` from `tools/ops/save_routes.gd`.
+
+## Airlines and gates
+
+From the [airport's page](https://flynashville.com/flights/airline-information), read in December 2026:
+
+- B: Delta, United. C: Southwest, American. D: Southwest.
+- Satellite C: Southwest (C8, C9), Allegiant, Avelo, Contour, JetBlue, Porter, Sun Country, Aer Lingus.
+- T: American, United, Alaska, Air Canada, British Airways, Frontier, Icelandair, Volaris, WestJet, Aer Lingus.
+- A is closed for rebuilding, due to reopen in 2028. Southwest flies about 54% of departures.
+- Peter checked: Southwest uses the regular C gates and also C8 and C9 at the satellite.
+
+## Made from measurements, and guessed
+
+- `docs/bna-measurements.md` holds what was measured for the terminal, curbs, concourses and gate numbers.
+- The season is winter, because the aerial photo was taken on December 3, 2021: straw-coloured grass and bare trees.
+- Guessed, so say so if asked: tunnel ceilings and lamps, sign words, hidden sides of the hotel and halls, the ramp side at T1 to T6, Concourse D's glass
+  front, the inside of the Concourse A building site, colours of the buses, company names on vehicles, gate lead-in lines, about half of the parked cars.
+- Peter's photos of the airport may belong to others. Measure from them, never use them as pictures in the game.
+
+## Order of the tools after a change at the gates (Claude)
+
+`place_vehicles.py`, `plan_traffic.py`, `place_stations.py`, `place_people.py`, `place_riders.py`, `build_wear.py`, then the markings.

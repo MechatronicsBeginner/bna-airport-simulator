@@ -1,0 +1,36 @@
+# Who may change what. The longest path that fits a file counts. Read by tools/handoff/handoff.gd and tests/test_handoff.gd.
+# open: any AI. careful: any AI, but the long tests of that kind must pass too. claude: only Claude, others write down what they need.
+# made: written by a tool, so nobody edits it by hand, and only Claude's workspace has what those tools need.
+path	who	long_tests	why
+AGENTS.md	claude		The rules for all of us
+CLAUDE.md	claude		The rules for all of us
+README.md	open		
+project.godot	claude		One settings file for the whole game. Two versions of it cannot be merged safely
+export_presets.cfg	claude		Decides what goes into the Windows version
+icon.svg	open		
+.github/	claude		The neutral check of everybody's work
+.claude/	claude		Claude's own settings
+.gitattributes	claude		Line endings, the same on Windows and Linux
+.gitignore	claude		Keeps each computer's cache out of GitHub
+assets/	made		Models, pictures and layouts from tools that need Blender, map data or several gigabytes of sources
+biz/	open		
+core/	claude		Clock, commands, random numbers and saves: everything stands on it, and old saves must still load
+data/	open		
+data/aircraft/	careful	milestone_flight	These numbers are the physics. Every other table here is read as an aircraft type, so none may be added
+data/aircraft_state.gd	claude		Shared between flight, ops and view
+data/flight_picture.gd	claude		Shared between flight, ops and view
+data/airport/	made		Most of it is written by tools/map, tools/ground, tools/ops or tools/vehicles, and assets/ is made from the rest
+docs/	open		
+docs/blueprint.md	claude		The design
+flight/	careful	milestone_flight	Our own physics. A small change here moves every landing, taxi time and test
+ops/	open		
+tests/	open		
+tests/test_modules.gd	claude		Says which part may use which
+tests/test_handoff.gd	claude		Checks the handover itself
+tests/run.gd	claude		Runs the tests everywhere, also on GitHub
+tools/	open		
+tools/deliver/	claude		Two AIs that build versions would give two different games the same number
+tools/handoff/	claude		The handover itself
+ui/	open		
+view/	open		
+world/	open		
