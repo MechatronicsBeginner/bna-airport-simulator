@@ -97,6 +97,7 @@ func show_work(works: Dictionary[String, GateWork], now: float) -> void:
 	_bridges.show_work(works, now)
 	_gates.show_work(works, now)
 	_hoses.show_work(works, now)
+	_crews.show_work(works)
 
 
 func _add_airfield() -> void:

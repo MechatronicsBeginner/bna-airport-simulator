@@ -13,13 +13,15 @@ hold_front	100	-330	front_loader	Door of the front hold
 hold_rear	112	-300	rear_loader	Door of the rear hold
 rear_train	150	-405	rear_train	Bag carts at the rear loader. They leave before it can drive back
 air	240	-260	-	Conditioned air from the unit under the bridge
-front_crew	330	-385	front_loader	Bags go up the front belt
-rear_crew	340	-425	rear_loader	Bags go up the rear belt
+front_off	200	900	front_loader	Bags come down the front belt and go into the carts
+front_on	-1080	-385	front_loader	Bags go up the front belt
+rear_off	210	1000	rear_loader	Bags come down the rear belt
+rear_on	-1120	-455	rear_loader	Bags go up the rear belt
 fuel_truck	360	1560	fuel_truck	Fuel truck in front of the right wing
 fuel	430	1470	fuel_truck	Hose from the truck to the wing
 catering	480	1530	catering	Catering truck at the front galley
 galley_front	545	1455	catering	Door of the front galley
 pilot	560	1080	-	The walk around the aircraft
-lead	40	-60	-	Whoever leads the crew watches the nose
+lead	40	-215	-	Whoever leads the crew watches the nose
 tug	-330	0	tug	The tug drives up to the nose and is hooked on
 push_crew	-190	0	-	One with a headset, and one at each wing tip
