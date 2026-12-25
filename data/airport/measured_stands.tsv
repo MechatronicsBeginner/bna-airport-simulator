@@ -1,12 +1,55 @@
-# Stands whose true place was measured in a picture, because the map only knows their doors in the wall: where the nose stops and which way it points,
-# where the bridge's walkway leaves the wall, and where its round joint stands. All of them have the long bridge.
-# The satellite, from an aerial picture of about 2024 (docs/bna-measurements.md): places are right to about 1 m.
-gate	nose_east [m]	nose_north [m]	heading [deg]	door_east [m]	door_north [m]	joint_east [m]	joint_north [m]
-C4	476.32	323.40	190.31	491.80	280.63	480.67	291.13
-C5	498.53	303.15	223.31	510.34	268.52	513.08	271.43
-C6	531.31	272.25	223.31	539.30	241.22	542.04	244.13
-C7	563.25	242.14	223.31	564.84	217.14	567.58	220.05
-C8	595.20	212.02	223.31	604.79	179.48	607.53	182.39
-C9	626.92	182.12	223.31	637.24	148.89	639.99	151.80
-C10	658.58	152.28	223.31	666.28	121.52	669.02	124.43
-C11	686.26	127.18	235.31	670.11	106.50	679.57	97.58
+# Where aircraft stand at the gates: the tip of the nose of a parked 737-800 and the way it points, where the bridge leaves the building, and where
+# its round joint is known, that too. gates.tsv holds the doors, which lie up to 48 m away from the aircraft. Found in the laser scan of 2022 (lead-in
+# lines, parked aircraft, bridges), in the aerial photo of 2021 and in an aerial picture of late 2023. The end of concourse D is newer than all of them
+# and is laid out by the distances at D1 to D5. T4 had no bridge in the picture, so it has no stand. docs/bna-measurements.md says more.
+gate	nose_east [m]	nose_north [m]	heading [deg]	door_east [m]	door_north [m]	joint_east [m]	joint_north [m]	from
+B1	696.80	900.20	180.60	703.81	882.03	-	-	2022 scan
+B3	634.60	921.00	195.00	653.27	901.46	-	-	2022 scan
+B4	600.60	872.00	22.50	600.99	889.30	-	-	2022 scan
+B5	582.00	944.00	203.70	595.15	924.07	-	-	2022 scan
+B6	566.50	876.30	46.70	576.17	898.21	-	-	2022 scan
+B7	542.30	964.00	203.80	545.25	948.64	-	-	2022 scan
+B8	523.00	888.50	60.90	528.82	918.56	-	-	2022 scan
+B10	499.50	915.00	99.80	523.35	927.69	-	-	2022 scan
+B11	506.00	939.80	133.70	530.34	946.13	-	-	2022 scan
+C1	816.00	627.60	334.60	789.39	633.59	-	-	2022 scan
+C2	775.80	591.40	296.50	756.54	572.96	-	-	2021 photo
+C3	758.20	552.30	298.00	739.00	552.29	-	-	2022 scan
+C4	476.32	323.40	190.31	491.80	280.63	480.67	291.13	2023 picture
+C5	498.53	303.15	223.31	510.34	268.52	513.08	271.43	2023 picture
+C6	531.31	272.25	223.31	539.30	241.22	542.04	244.13	2023 picture
+C7	563.25	242.14	223.31	564.84	217.14	567.58	220.05	2023 picture
+C8	595.20	212.02	223.31	604.79	179.48	607.53	182.39	2023 picture
+C9	626.92	182.12	223.31	637.24	148.89	639.99	151.80	2023 picture
+C10	658.58	152.28	223.31	666.28	121.52	669.02	124.43	2023 picture
+C11	686.26	127.18	235.31	670.11	106.50	679.57	97.58	2023 picture
+C14	638.00	516.10	120.90	671.07	535.29	-	-	2022 scan
+C15	633.50	490.60	86.10	661.10	505.53	-	-	2022 scan
+C16	650.00	471.20	52.00	663.03	490.62	-	-	2021 photo
+C17	680.50	448.00	41.50	684.52	470.15	-	-	2022 scan
+C18	713.00	421.20	41.90	694.17	453.26	-	-	2022 scan
+C19	745.50	394.70	41.00	725.45	425.69	-	-	2022 scan
+C20	760.60	476.60	242.50	754.18	458.92	-	-	2022 scan
+C21	775.20	364.70	41.20	756.37	398.14	-	-	2022 scan
+C22	792.20	450.20	251.60	785.15	431.97	-	-	2022 scan
+C23	804.50	341.80	28.90	787.51	371.14	-	-	2022 scan
+C24	829.40	417.60	251.50	814.73	404.57	-	-	2022 scan
+C25	830.40	344.70	332.60	808.67	361.59	-	-	2022 scan
+C26	858.00	390.40	269.80	832.01	380.20	-	-	2022 scan
+C27	857.50	366.70	314.20	832.14	372.14	-	-	2022 scan
+D1	908.30	600.30	41.60	892.42	636.35	-	-	2021 photo
+D2	937.30	570.30	41.60	927.08	605.05	-	-	2021 photo
+D3	970.90	544.90	41.60	954.99	577.99	-	-	2022 scan
+D4	1003.00	514.90	41.60	988.99	551.00	-	-	2022 scan
+D5	1034.40	488.80	41.60	1019.34	516.78	-	-	2022 scan
+D6	1070.00	434.00	86.60	1085.60	458.20	-	-	laid out
+D7	1069.00	392.50	86.60	1087.70	422.10	-	-	laid out
+D8	1067.00	350.50	88.00	1082.50	389.90	-	-	laid out
+D9	1052.70	292.90	106.80	1072.70	309.90	-	-	laid out
+D10	1022.00	258.00	100.00	1062.90	278.00	-	-	laid out
+D11	1026.00	222.00	66.00	1038.00	234.30	-	-	laid out
+T1	721.18	659.68	72.60	742.02	666.74	727.78	683.76	2023 picture
+T2	701.71	710.07	72.60	727.27	713.78	713.39	727.98	2023 picture
+T3	686.66	736.37	72.60	718.12	742.98	708.27	754.35	2023 picture
+T5	677.98	775.77	72.60	694.85	817.22	689.07	808.91	2023 picture
+T6	660.73	815.74	72.60	675.80	858.60	678.99	837.71	2023 picture
