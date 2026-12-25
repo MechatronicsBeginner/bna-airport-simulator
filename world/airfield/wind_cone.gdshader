@@ -10,6 +10,7 @@ uniform float swing_angle_strong = 0.06; // radians, max side-to-side swing in s
 uniform float swing_rate_light = 0.45; // radians a second, swing pace in light wind
 uniform float swing_rate_strong = 1.4; // radians a second, swing pace in strong wind
 uniform float swing_phase_step = 1.7; // radians, phase offset between cones
+uniform float calm_fade_speed = 1.5; // metres a second, swing and flutter fade to zero below this
 
 void vertex() {
 	float filled = clamp(speed / full_speed, 0.0, 1.0);
@@ -25,13 +26,14 @@ void vertex() {
 		spine += vec2(cos(bend), -sin(bend)) * x / steps;
 	}
 	vec2 up = vec2(sin(droop), cos(droop));
-	float flutter = sin(TIME * (3.0 + speed * 0.5) - along * 5.0 + float(INSTANCE_ID)) * along * along * 0.16 * (0.3 + filled);
+	float moving = clamp(speed / calm_fade_speed, 0.0, 1.0);
+	float flutter = sin(TIME * (3.0 + speed * 0.5) - along * 5.0 + float(INSTANCE_ID)) * along * along * 0.16 * (0.3 + filled) * moving;
 	vec3 bent = vec3(spine + up * VERTEX.y, VERTEX.z + flutter);
 	vec3 bent_normal = vec3(up * NORMAL.y + vec2(cos(droop), -sin(droop)) * NORMAL.x, NORMAL.z);
 	// pivot gently around the mast swivel: slower and wider in light wind, faster and tighter in strong wind
 	float swing_rate = mix(swing_rate_light, swing_rate_strong, filled);
 	float swing_angle = mix(swing_angle_light, swing_angle_strong, filled);
-	float swing = sin(TIME * swing_rate + float(INSTANCE_ID) * swing_phase_step) * swing_angle;
+	float swing = sin(TIME * swing_rate + float(INSTANCE_ID) * swing_phase_step) * swing_angle * moving;
 	float cs = cos(swing);
 	float sn = sin(swing);
 	VERTEX = vec3(bent.x * cs - bent.z * sn, bent.y, bent.x * sn + bent.z * cs);
