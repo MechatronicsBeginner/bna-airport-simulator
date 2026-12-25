@@ -8,7 +8,7 @@ extends Node3D
 
 const TYPE: String = "b738"
 ## Drawings of aircraft that are built while the game loads: as many as the airport had at once in the tests.
-const DRAWINGS: int = 28
+const DRAWINGS: int = 31
 ## Seconds of game time that may pass until the first aircraft is on its approach.
 const FIRST_WAIT: int = 30
 ## An aircraft that is this close to the threshold, in metres, has as good as landed: the next landing is somebody else's.

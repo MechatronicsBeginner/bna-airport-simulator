@@ -95,6 +95,7 @@ func _stand_beside(numbers: PackedFloat64Array) -> void:
 	_game.rig.look_at_from_position(spots[0], spots[1])
 	_game.rig.fov = numbers[6]
 	_game.rig.near = 0.3
+	_game.aircraft.look_from(_game.rig.position, _game.rig.fov)
 	_game.airport.follow(_game.rig, _game.seconds_on_screen())
 
 
