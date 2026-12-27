@@ -8,7 +8,7 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 - **Now:** STOP GATE 2 did not pass. Peter on December 27: "there is no game, I am not really running anything". What there is to do for the player is being designed anew
 - **Branch and holder:** `job/version-5`, Claude, nothing in work. `job/random-days`, nobody: wait, because the new design may change `ops/`
-- **Last verified commit:** 8d7bb93 on `job/version-5` (whoever gives way waits close to the others), not in `main` yet
+- **Last verified commit:** 8d7bb93 on `job/version-5` (whoever gives way waits close to the others), merged into `main`
 - **Next:** Peter decides on the mechanics. No sprint begins before that
 - **Stop gate:** Stop Gate 2 stays closed
 
