@@ -98,6 +98,13 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
 - Orbit and chase views rise until nose, middle and tail are seen over roofs and jet bridges, and orbit picks an open side (`view/cameras/open_sight.gd`).
   They read `assets/buildings/roofs.png`, which `tools/ground/build_roofs.py` measures in the finished models. Run it again after every change of a building.
+- Skipping: `ops/skip_ahead.gd` is what a screen uses. It changes the pace of `OpsModule` by the command `ops.pace`: "watched" (full physics),
+  "by tables" (real tower, flights from `data/flight_tables/`) and "quick" (`ops/quick_tower.gd`, a few events for each visit). It never draws in
+  between: in the quick pace visits have no trip, so a snapshot cannot be shown. The last 25 minutes always go by tables.
+- After a change in `flight/` or `data/aircraft/` rerun `tools/flight/make_tables.gd`, and after one of the tower, the ways or the demand
+  `tools/ops/measure_tower.gd`. Then compare with `tests/skip_days.gd` (12 days, half an hour on four cores; `watched=tables` in two minutes).
+- `Sim.save_state()` gives a deep copy. When what a module saves changes, raise `Sim.SAVE_VERSION`, add a step to `core/save_upgrades.gd` and keep a save
+  of the last version in `tests/saves/`. No version of the game with saves is out yet, so version 2 may still grow until Stop Gate 2.
 - `ops/gate_jobs.gd` is the timetable of all work at a gate and covers every gate. `gate_offers.tsv` only says which vehicles have a way there to be
   drawn: 16 gates show no fuel truck, 13 no catering truck, although the work is done. `GateWork.chains` has all services, `GateWork.jobs` only what is drawn.
 - Flights follow the hours of `data/ops/hourly_demand.tsv` (its numbers are estimates). Tests that need a full airport call `ops.keep_steady()` before

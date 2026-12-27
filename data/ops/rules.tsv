@@ -25,6 +25,7 @@ approach_distance	15000	m	Design: an approach is flown by the full physics from 
 first_distance	4500	m	Design: the first arrival of a new game begins here, so that something happens within a minute
 landing_gap	95	s	FAA order 7110.65: 3 nautical miles behind another airliner, about 75 s, and time to leave the runway
 landing_gap_mixed	150	s	Design: as above, with room for one takeoff in between
+line_up_takes	42	s	Measured with tools/ops/measure_tower.gd: from the clearance to line up until it stands on the runway. Only for days that are skipped
 takeoff_gap	60	s	FAA order 7110.65: 6000 ft and airborne at the least; about a minute in practice
 line_up_before	110	s	Design: an aircraft enters the runway only when the next arrival is this far from the threshold
 takeoff_before	52	s	Design: and begins to roll only when it is still this far

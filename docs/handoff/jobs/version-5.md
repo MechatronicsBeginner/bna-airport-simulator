@@ -10,7 +10,8 @@ Peter can run the airport as a manager: every flight is served from shared crews
 
 ## Right now
 
-Sprint 2, item 4: save and load, proven with 3 + 3 days against 6. Then item 5: skipping.
+Sprint 2, item 5: skipping works and is tested. Still to prove: 12 days with the full physics agree with skipped ones within 5 % (`tests/skip_days.gd`).
+Against the tower with flights by tables they do.
 
 ## Next steps
 

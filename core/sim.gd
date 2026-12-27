@@ -2,7 +2,7 @@ class_name Sim
 extends RefCounted
 ## The whole game without pictures: time, waiting events, random numbers and the modules.
 
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 
 var now: int = 0
 var random: RandomStreams
@@ -91,6 +91,7 @@ func snapshot() -> Snapshot:
 	return result
 
 
+## A copy of everything. The game may go on without changing it.
 func save_state() -> Dictionary:
 	var parts: Dictionary = {}
 	for each: SimModule in _modules:
@@ -101,7 +102,7 @@ func save_state() -> Dictionary:
 		"random": random.save_state(),
 		"queue": _queue.save_state(),
 		"modules": parts,
-	}
+	}.duplicate(true)
 
 
 ## Fills this game from a saved one. Add the modules first, and do not call start().

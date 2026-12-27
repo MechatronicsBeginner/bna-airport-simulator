@@ -76,3 +76,12 @@ func morning_after(time: int, chance: RandomNumberGenerator) -> int:
 		hour += 1
 	var leaves: int = time / SimTime.DAY * SimTime.DAY + int((hour + within) * SimTime.HOUR)
 	return leaves if leaves > time else leaves + SimTime.DAY
+
+
+## The next beginning of a day's work: when the first aircraft leave that stayed the night.
+func next_morning(time: int) -> int:
+	var first: int = 0
+	while _morning[first] <= 0.0:
+		first += 1
+	var morning: int = time / SimTime.DAY * SimTime.DAY + first * SimTime.HOUR
+	return morning if morning > time else morning + SimTime.DAY

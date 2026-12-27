@@ -4,9 +4,19 @@ extends SimModule
 ##
 ## Four times a second the tower looks around and lets everybody take the next step for whom the way is free. A step is always planned to its end
 ## before it begins. What happens in the air comes as news from the flight module, which flies by the full physics.
+##
+## Time can go by at three paces. Watched: as above. By tables: the tower works in the same way, and the flight module follows its tables. Quick:
+## the QuickTower takes over, for days and weeks, and nothing can be drawn. SkipAhead changes from one to the next.
 
 const LOOK: StringName = &"ops.look"
 const NEWS: StringName = &"ops.news"
+const QUICK: StringName = &"ops.quick"
+## The command, with "pace": one of the PACES.
+const PACE: StringName = &"ops.pace"
+const WATCHED: String = "watched"
+const BY_TABLES: String = "by tables"
+const QUICKLY: String = "quick"
+const PACES: Array[String] = [WATCHED, BY_TABLES, QUICKLY]
 const LOOK_EVERY: int = 250
 ## How many ways the tower thinks through in one look, for whomever, so that no look holds up the picture. Whoever is left out comes next time.
 const TRIES_A_LOOK: int = 1
@@ -37,6 +47,8 @@ const PATHS_KEPT: int = 600
 ## Milliseconds before somebody is ready to leave when the tower first thinks about its ways, if it has nothing else to do.
 const THINKS_AHEAD: int = 60 * 1000
 const EXIT_SPEED: float = 15.0 * 1852.0 / 3600.0
+## So many of the last problems are remembered.
+const PROBLEMS_KEPT: int = 100
 ## How far luck can bring an airline forward that is not next by its share of the flights, counted in flights.
 const LUCK: float = 1.0
 
@@ -61,10 +73,17 @@ var squeezed: int = 0
 ## Flights that could not come because no gate of their airline, or of any, was free.
 var turned_away: int = 0
 
+## Every flight that left its gate, or would have to leave it, much too late: when, who, where.
+var problems: Array[Dictionary] = []
+var pace: String = WATCHED
+## Goes up with every change of the pace, so that looks and steps of the last one are not believed any more.
+var turn: int = 0
+var next_arrival: int = 0
+
+var _quick: QuickTower
 var _flights: FlightModule
 var _planner: TaxiPlanner
 var _next_number: int = 1
-var _next_arrival: int = 0
 ## By airline: how many flights its share would have given it, less those that it had.
 var _owed: Dictionary[String, float] = {}
 var _ways: Dictionary[String, Array] = {}
@@ -85,6 +104,7 @@ func _init(flights: FlightModule, errors: PackedStringArray) -> void:
 	times = AircraftTimes.load_all(flights.types.keys(), errors)
 	demand = Demand.load_table(errors)
 	airlines = Airline.load_all(net, errors)
+	_quick = QuickTower.new(errors)
 	plan = GroundPlan.new(net.near.size())
 	_planner = TaxiPlanner.new(rules, plan)
 	for ends: Array in FLOWS:
@@ -97,7 +117,42 @@ func id() -> StringName:
 
 
 func event_kinds() -> Array[StringName]:
-	return [LOOK, NEWS]
+	return [LOOK, NEWS, QUICK]
+
+
+func command_types() -> Array[StringName]:
+	return [PACE]
+
+
+func apply(sim: Sim, command: Command) -> String:
+	var wanted: String = command.data.get("pace", "")
+	if wanted not in PACES:
+		return "Unknown pace: %s." % wanted
+	_change_pace(sim, wanted)
+	return ""
+
+
+func _change_pace(sim: Sim, wanted: String) -> void:
+	if wanted == pace:
+		return
+	turn += 1
+	var before: String = pace
+	pace = wanted
+	if wanted == QUICKLY:
+		flow = _wanted_flow()
+		turning = false
+		_quick.begin(sim, self)
+		for visit: Visit in visits:
+			plan.give_back(visit.number)
+	elif before == QUICKLY:
+		_quick.end(sim, self)
+		for visit: Visit in visits:
+			if visit.phase == Visit.Phase.PARKED:
+				plan.park(visit.number, net, net.block_of_stand(visit.gate), sim.now)
+	if wanted != QUICKLY:
+		_landed_at = -LOOK_EVERY
+		sim.schedule(sim.now, LOOK, {"turn": turn}, LOOK_PRIORITY)
+	sim.schedule(sim.now, FlightModule.BY_TABLES, {"on": wanted != WATCHED, "clear": wanted == QUICKLY})
 
 
 func start(sim: Sim) -> void:
@@ -120,16 +175,22 @@ func start(sim: Sim) -> void:
 	var first: Visit = _expect(sim)
 	if first != null:
 		first.distance = rules.first_distance
-	_next_arrival = _next_after(sim)
-	sim.schedule(sim.now, LOOK, {}, LOOK_PRIORITY)
+	next_arrival = _next_after(sim)
+	sim.schedule(sim.now, LOOK, {"turn": turn}, LOOK_PRIORITY)
 
 
 func handle(sim: Sim, event: SimEvent) -> void:
 	if event.kind == NEWS:
-		_hear(sim, event.data)
+		if pace != QUICKLY:
+			_hear(sim, event.data)
+		return
+	if int(event.data["turn"]) != turn:
+		return
+	if event.kind == QUICK:
+		_quick.handle(sim, self, event.data)
 		return
 	_look(sim)
-	sim.schedule(sim.now + LOOK_EVERY, LOOK, {}, LOOK_PRIORITY)
+	sim.schedule(sim.now + LOOK_EVERY, LOOK, {"turn": turn}, LOOK_PRIORITY)
 
 
 func find(number: int) -> Visit:
@@ -165,10 +226,8 @@ func _is_up_to_date() -> bool:
 
 ## The next step for everybody who can take one.
 func _look(sim: Sim) -> void:
-	if sim.now >= _next_arrival:
-		if _expect(sim) == null:
-			turned_away += 1
-		_next_arrival = _next_after(sim)
+	if sim.now >= next_arrival:
+		expect_next(sim)
 	for end: String in runways:
 		runways[end].tidy(sim.now)
 	_choose_flow()
@@ -183,6 +242,7 @@ func _look(sim: Sim) -> void:
 				if visit.trip.is_over(sim.now):
 					_dock(sim, visit)
 			Visit.Phase.PARKED:
+				watch_lateness(sim, visit)
 				if sim.now >= visit.ready_at:
 					asking.append(visit)
 			Visit.Phase.LINE_UP:
@@ -288,6 +348,15 @@ func _next_after(sim: Sim) -> int:
 	return demand.next_after(sim.now, sim.random.stream(&"ops").randf_range(0.5, 1.5))
 
 
+## Lets the next flight come, or turns it away and returns null, and says when the one after it does.
+func expect_next(sim: Sim) -> Visit:
+	var visit: Visit = _expect(sim)
+	if visit == null:
+		turned_away += 1
+	next_arrival = _next_after(sim)
+	return visit
+
+
 ## A new flight for a gate that is free, or null when none is.
 func _expect(sim: Sim) -> Visit:
 	var chance: RandomNumberGenerator = sim.random.stream(&"ops")
@@ -334,11 +403,17 @@ func _expect(sim: Sim) -> Visit:
 
 
 func _free_gates(airline: Airline) -> PackedStringArray:
+	var taken: Dictionary[String, bool] = {}
+	for visit: Visit in visits:
+		if visit.phase <= Visit.Phase.PARKED:
+			taken[visit.gate] = true
 	var free: PackedStringArray = []
 	for gate: String in airline.gates:
+		if taken.has(gate):
+			continue
 		var is_free: bool = true
-		for visit: Visit in visits:
-			if visit.phase <= Visit.Phase.PARKED and (visit.gate == gate or net.stands[gate].excludes.has(visit.gate)):
+		for other: String in net.stands[gate].excludes:
+			if taken.has(other):
 				is_free = false
 		if is_free:
 			free.append(gate)
@@ -368,14 +443,14 @@ func _choose_flow() -> void:
 
 
 ## Milliseconds of game time when the last aircraft on approach crosses the threshold, or the last one did.
-func _last_arrival(use: RunwayUse, now: int) -> int:
+func last_arrival(use: RunwayUse, now: int) -> int:
 	if use.arrivals.is_empty():
 		return use.last_landing
-	return now + int(_flights.seconds_to_threshold(use.arrivals[-1]) * SECOND)
+	return now + int(_flights.seconds_to_threshold(use.arrivals[-1], now) * SECOND)
 
 
 func _next_landing(use: RunwayUse, now: int) -> int:
-	return GroundPlan.FOREVER if use.arrivals.is_empty() else now + int(_flights.seconds_to_threshold(use.arrivals[0]) * SECOND)
+	return GroundPlan.FOREVER if use.arrivals.is_empty() else now + int(_flights.seconds_to_threshold(use.arrivals[0], now) * SECOND)
 
 
 ## One way that an aircraft could take, and about how many seconds it costs.
@@ -456,6 +531,29 @@ static func _calm(visit: Visit, choices: Array[Choice]) -> int:
 	return ((visit.tries - 1) / choices.size()) % 2
 
 
+## Milliseconds from the beginning of its approach to the threshold.
+func approach_takes(visit: Visit) -> int:
+	var takes: AircraftTimes = times[visit.type_id]
+	var wind: float = _flights.weather.headwind(_flights.runways[FLOWS[flow][0]].heading)
+	return int((takes.approach_time + takes.approach_wind * wind) * visit.distance / rules.approach_distance * SECOND)
+
+
+func seconds_to_threshold(number: int, now: int) -> float:
+	return _flights.seconds_to_threshold(number, now)
+
+
+## The runway ends that are used now.
+func ends_in_use() -> Array:
+	return FLOWS[flow]
+
+
+## Seconds that a way takes if nobody is in the way: from the exit to the gate, or from the beginning of the push to a place in the line.
+func seconds_of(choice: Choice, gate: String, place: int) -> float:
+	var goes_in: bool = choice.key.begins_with("in")
+	var path: TaxiPath = _path_in(gate, choice) if goes_in else _path_out(gate, choice, place)
+	return GroundTrip.along(path, rules, 0, minf(path.entry_speed, EXIT_SPEED) if goes_in else 0.0, 0.0, {}).end() / SECOND
+
+
 ## Lets an expected flight begin its approach, once it has a time on the runway and a free way to its gate.
 func _try_approach(sim: Sim, visit: Visit) -> void:
 	if visit.tries > GIVE_UP:
@@ -466,13 +564,12 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 				visit.gate = gates[0]
 				visit.changes += 1
 	var takes: AircraftTimes = times[visit.type_id]
-	var wind: float = _flights.weather.headwind(_flights.runways[FLOWS[flow][0]].heading)
-	var lands: int = sim.now + int((takes.approach_time + takes.approach_wind * wind) * visit.distance / rules.approach_distance * SECOND)
+	var lands: int = sim.now + approach_takes(visit)
 	var choices: Array[Choice] = []
 	for end: String in FLOWS[flow]:
 		var use: RunwayUse = runways[end]
 		var gap: float = rules.landing_gap if use.queue.is_empty() else rules.landing_gap_mixed
-		if _last_arrival(use, sim.now) + int(gap * SECOND) <= lands:
+		if last_arrival(use, sim.now) + int(gap * SECOND) <= lands:
 			choices.append_array(ways_in(end, visit.gate, visit.type_id))
 	var choice: Choice = _next_choice(sim, visit, choices)
 	if choice == null:
@@ -494,7 +591,7 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 
 ## Sends an aircraft around when the runway will not be free for it.
 func _watch_approach(sim: Sim, visit: Visit) -> void:
-	var left: float = _flights.seconds_to_threshold(visit.number)
+	var left: float = _flights.seconds_to_threshold(visit.number, sim.now)
 	if left > 0.0 and left <= rules.decision_time and not runways[visit.runway].is_clear(sim.now + int(left * SECOND), visit.number):
 		sim.schedule(sim.now, FlightModule.GO_AROUND, {"number": visit.number})
 
@@ -527,10 +624,25 @@ func _shift(sim: Sim, visit: Visit, begin: int, speed: float) -> void:
 
 
 func _dock(sim: Sim, visit: Visit) -> void:
-	visit.enter(Visit.Phase.PARKED, sim.now)
-	visit.since = visit.trip.end()
+	settle(visit, visit.trip.end())
+	visit.next_try = sim.now
+
+
+## It has stopped at its gate.
+func settle(visit: Visit, when: int) -> void:
+	visit.enter(Visit.Phase.PARKED, when)
 	visit.ready_at = maxi(visit.due_out, visit.since + int(times[visit.type_id].gate_time_least * SECOND))
 	arrived += 1
+
+
+## Notes a flight that should have left the gate long ago.
+func watch_lateness(sim: Sim, visit: Visit) -> void:
+	if visit.is_problem or sim.now < visit.due_out + LogBook.LATE_FROM:
+		return
+	visit.is_problem = true
+	problems.append({"time": sim.now, "number": visit.number, "callsign": visit.callsign, "gate": visit.gate})
+	if problems.size() > PROBLEMS_KEPT:
+		problems.pop_front()
 
 
 # Leaving
@@ -742,8 +854,9 @@ func save_state() -> Dictionary:
 	for end: String in runways:
 		uses[end] = SaveFields.read(runways[end], RunwayUse.STATE)
 	return {"visits": all, "runways": uses, "flow": flow, "turning": turning, "arrived": arrived, "departed": departed, "gone_around": gone_around,
-		"turned_around": turned_around, "turned_away": turned_away, "squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival,
-		"landed_at": _landed_at, "owed": _owed.duplicate(), "steady": demand.steady, "book": SaveFields.read(book, LogBook.STATE),
+		"turned_around": turned_around, "turned_away": turned_away, "squeezed": squeezed, "next_number": _next_number, "next_arrival": next_arrival,
+		"landed_at": _landed_at, "owed": _owed.duplicate(), "steady": demand.steady, "problems": problems.duplicate(true),
+		"pace": pace, "turn": turn, "quick": SaveFields.read(_quick, QuickTower.STATE), "book": SaveFields.read(book, LogBook.STATE),
 		"plan": plan.save_state()}
 
 
@@ -769,9 +882,13 @@ func load_state(state: Dictionary) -> void:
 	turned_away = state["turned_away"]
 	squeezed = state["squeezed"]
 	demand.steady = state["steady"]
+	problems.assign(state["problems"] as Array)
+	pace = state["pace"]
+	turn = state["turn"]
+	SaveFields.write(_quick, state["quick"] as Dictionary)
 	SaveFields.write(book, state["book"] as Dictionary)
 	_next_number = state["next_number"]
-	_next_arrival = state["next_arrival"]
+	next_arrival = state["next_arrival"]
 	_landed_at = state["landed_at"]
 	_owed.assign(state["owed"] as Dictionary)
 	plan.load_state(state["plan"] as Dictionary)

@@ -18,25 +18,23 @@ const GUESS: float = 4.0
 
 ## Number of the aircraft: what comes next and the data it was sent with.
 var _papers: Dictionary[int, Dictionary] = {}
-var _sim: WeakRef
 
 
-static func at_paper_airport(sim: Sim, errors: PackedStringArray) -> PaperFlights:
+static func at_paper_airport(_sim: Sim, errors: PackedStringArray) -> PaperFlights:
 	var flights: PaperFlights = PaperFlights.new()
 	flights.load_airport(errors)
-	flights._sim = weakref(sim)
 	return flights
 
 
 func event_kinds() -> Array[StringName]:
-	return [LAND, TAKE_OFF, GO_AROUND, REMOVE, NEXT]
+	return [LAND, TAKE_OFF, GO_AROUND, REMOVE, BY_TABLES, NEXT]
 
 
-func seconds_to_threshold(number: int) -> float:
+func seconds_to_threshold(number: int, now: int) -> float:
 	var paper: Dictionary = _papers.get(number, {})
 	if paper.get("next", &"") != TOUCHED_DOWN:
 		return INF
-	return maxf((int(paper["lands"]) - (_sim.get_ref() as Sim).now) / 1000.0, 0.0)
+	return maxf((int(paper["lands"]) - now) / 1000.0, 0.0)
 
 
 func save_state() -> Dictionary:
@@ -49,6 +47,10 @@ func load_state(state: Dictionary) -> void:
 
 
 func handle(sim: Sim, event: SimEvent) -> void:
+	if event.kind == BY_TABLES:
+		if event.data["clear"]:
+			_papers.clear()
+		return
 	var number: int = event.data["number"]
 	var chance: RandomNumberGenerator = sim.random.stream(&"paper")
 	var paper: Dictionary = _papers.get(number, {})
@@ -59,14 +61,16 @@ func handle(sim: Sim, event: SimEvent) -> void:
 			var flies: float = float(paper["distance"]) * (APPROACH + APPROACH_WIND * wind) * chance.randf_range(0.95, 1.05)
 			paper["lands"] = sim.now + int(flies * 1000.0)
 			_papers[number] = paper
-			_then(sim, number, TOUCHED_DOWN, flies + FLOAT_TIME)
+			_later(sim, number, TOUCHED_DOWN, flies + FLOAT_TIME)
 		TAKE_OFF:
 			_papers[number] = event.data.duplicate()
-			_then(sim, number, AIRBORNE, chance.randf_range(CLIMB_LEAST, CLIMB_MOST))
+			_later(sim, number, AIRBORNE, chance.randf_range(CLIMB_LEAST, CLIMB_MOST))
 		GO_AROUND:
 			paper["round"] = int(paper.get("round", 0)) + 1
 			_say(sim, number, WENT_AROUND, {})
-			_then(sim, number, GONE, LEAVES)
+			_later(sim, number, GONE, LEAVES)
+		REMOVE:
+			_papers.erase(number)
 		NEXT:
 			if int(event.data["round"]) != int(paper.get("round", 0)):
 				return
@@ -74,7 +78,7 @@ func handle(sim: Sim, event: SimEvent) -> void:
 				TOUCHED_DOWN:
 					var rolls: float = chance.randf_range(ROLL_LEAST, ROLL_MOST)
 					_say(sim, number, TOUCHED_DOWN, {"exit": 0, "seconds": rolls + chance.randf_range(-GUESS, GUESS)})
-					_then(sim, number, AT_EXIT, rolls)
+					_later(sim, number, AT_EXIT, rolls)
 				AT_EXIT:
 					var runway: RunwayFrame = runways[paper["runway"]]
 					var exit: Array = paper["exits"][0]
@@ -85,18 +89,12 @@ func handle(sim: Sim, event: SimEvent) -> void:
 					_papers.erase(number)
 				AIRBORNE:
 					_say(sim, number, AIRBORNE, {})
-					_then(sim, number, GONE, LEAVES)
+					_later(sim, number, GONE, LEAVES)
 				GONE:
 					_papers.erase(number)
 					_say(sim, number, GONE, {})
 
 
-func _then(sim: Sim, number: int, what: StringName, seconds: float) -> void:
+func _later(sim: Sim, number: int, what: StringName, seconds: float) -> void:
 	_papers[number]["next"] = what
 	sim.schedule(sim.now + int(seconds * 1000.0), NEXT, {"number": number, "what": String(what), "round": int(_papers[number].get("round", 0))})
-
-
-func _say(sim: Sim, number: int, what: StringName, more: Dictionary) -> void:
-	more["number"] = number
-	more["what"] = String(what)
-	sim.schedule(sim.now, news_to, more)

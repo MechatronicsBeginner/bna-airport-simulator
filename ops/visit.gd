@@ -7,7 +7,7 @@ enum Phase {EXPECTED, APPROACH, ROLLOUT, TAXI_IN, PARKED, TAXI_OUT, WAITING, LIN
 const NAMES: PackedStringArray = ["expected", "on approach", "landing", "taxiing in", "at the gate", "taxiing out", "waiting for the runway",
 	"lining up", "taking off"]
 const STATE: PackedStringArray = ["number", "airline", "paint", "callsign", "type_id", "gate", "phase", "runway", "since", "next_try", "tries",
-	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out"]
+	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out", "is_problem"]
 
 var number: int
 var airline: String
@@ -34,8 +34,10 @@ var pause: float = 0.0
 var distance: float = 0.0
 ## How the flight module left it at the runway exit, see Aircraft.handover(). Empty for one that was here when the game began.
 var handed_over: Dictionary = {}
-## When the tug began to push, milliseconds.
+## When the tug began to push, milliseconds. While time is skipped also when it will cross the threshold.
 var pushed_at: int = 0
+## Whether it has been noted as one that left much too late.
+var is_problem: bool = false
 var trip: GroundTrip:
 	set(value):
 		trip = value

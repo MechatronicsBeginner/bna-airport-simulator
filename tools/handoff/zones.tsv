@@ -20,6 +20,9 @@ data/aircraft/	careful	milestone_flight	These numbers are the physics. Every oth
 data/aircraft_state.gd	claude		Shared between flight, ops and view
 data/flight_picture.gd	claude		Shared between flight, ops and view
 data/airport/	made		Most of it is written by tools/map, tools/ground, tools/ops or tools/vehicles, and assets/ is made from the rest
+data/flight_tables/	made		Measured from the full physics by tools/flight/make_tables.gd, 15 minutes on four cores
+data/ops/gate_offers.tsv	made		Written by tools/vehicles/place_vehicles.py
+data/ops/tower_waits.tsv	made		Measured by tools/ops/measure_tower.gd
 docs/	open		
 docs/blueprint.md	claude		The design
 flight/	careful	milestone_flight	Our own physics. A small change here moves every landing, taxi time and test

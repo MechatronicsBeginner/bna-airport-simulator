@@ -35,6 +35,7 @@ var first_distance: float = NAN
 ## Seconds between two arrivals at the threshold, without and with a takeoff in between.
 var landing_gap: float = NAN
 var landing_gap_mixed: float = NAN
+var line_up_takes: float = NAN
 var takeoff_gap: float = NAN
 ## Seconds that the next arrival must still be away when an aircraft enters the runway, and when it begins to roll.
 var line_up_before: float = NAN
