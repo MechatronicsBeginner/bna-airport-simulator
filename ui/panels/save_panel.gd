@@ -72,14 +72,14 @@ func _init(k: float, sim: Sim, p_save_dir: String = DEFAULT_SAVE_DIR, p_autosave
 	_name_input.custom_minimum_size = Vector2(NAME_WIDTH * k, UiStyle.BUTTON_HEIGHT * k)
 	_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_input.text_submitted.connect(func(_text: String) -> void:
-		_name_input.release_focus()
+		release_inputs()
 		_request_save(_name_input.text))
 	save_row.add_child(_name_input)
 
 	_save_button = UiStyle.button("Save", k)
 	_save_button.name = "SaveButton"
 	_save_button.pressed.connect(func() -> void:
-		_name_input.release_focus()
+		release_inputs()
 		_request_save(_name_input.text))
 	save_row.add_child(_save_button)
 
@@ -130,7 +130,8 @@ func refresh() -> void:
 
 ## Drops keyboard focus from the name box so game shortcuts keep working when closed.
 func release_inputs() -> void:
-	_name_input.release_focus()
+	if _name_input.is_inside_tree():
+		_name_input.release_focus()
 
 
 ## Writes a daily 05:00 autosave with a strictly growing numeric prefix and prunes only autosave_dir.

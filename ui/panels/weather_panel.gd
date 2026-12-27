@@ -59,8 +59,7 @@ func show_runways(ends: PackedStringArray) -> void:
 ## Picks a choice by its words, for scripted runs.
 func choose(row: String, words: String) -> void:
 	for button: BaseButton in _groups[row].get_buttons():
-		if (button as Button).text == words:
-			button.set_pressed_no_signal(true)
+		button.set_pressed_no_signal((button as Button).text == words)
 
 
 ## Matches the buttons to a loaded game's weather without emitting changed.
