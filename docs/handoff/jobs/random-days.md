@@ -8,19 +8,12 @@ Branch: job/random-days
 Section 5 of `docs/blueprint.md` asks for 1,000 random days in which no aircraft touches another and nobody gets stuck. Claude's cloud computer is too slow
 for that, Peter's laptop is not. When this job is done, we know: either 1,000 good days, or a list of the days that went wrong.
 
-This job finds faults. It does not repair them. The tower's code belongs to `living-airport`, which Claude is finishing.
+This job finds faults. It does not repair them. The tower's code belongs to `version-5`, which is Claude's.
 
 ## Right now
 
-The 40-day trial finished on the network of `21c75fb` (results in `build/days/9c8bdde-b374ebc-b03ca5a/`): all 40 days were good, 0 bad,
-0 without a result, in 5m34s (~2h19m projected for 1,000 days).
-
-Follow-up single-process checks on `seed=20017` (`side=1`) found 0 bad days, but exposed a >20 ms simulation frame spike inside
-`sim.run_until()` (45.1 ms at `step=2.0`, 22.5 ms at `step=0.15`), exceeding the 4 ms simulation budget and the 18.18 ms 55 FPS frame
-budget. The spike has been diagnosed via temporary `Time.get_ticks_usec()` instrumentation (since reverted; `ops/` unchanged).
-
-**The spike is repaired** (December 27, `ops/taxi_rails.gd`, about 3 ms now). The 1,000 days wait for the end of Sprint 3, because every change in `ops/` makes them start
-at zero. Do not run them before `docs/SPRINT_QUEUE.md` reaches Stop Gate 2.
+`ops/` is finished for Version 5 and this branch starts from it, so the 1,000 days can run. They start at zero: older results belong to another state of the code.
+The frame spike that the trial of December 25 found is repaired. On this state 12 days from seed 10001 were good, 0 bad, in Claude's cloud workspace.
 
 ## Next steps
 
@@ -87,4 +80,4 @@ Only this file, and `tools/ops/many_days.gd` if the runner itself has a fault on
 
 ## Needed from others
 
-- The finished Version 5 `ops/`. Claude makes a fresh branch `job/random-days` from `main` then.
+- Nothing.

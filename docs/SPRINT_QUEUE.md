@@ -6,11 +6,11 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Active State
 
-- **Now:** Sprint 3, item 2: the screens wait for Gemini. Sprint 2 and Sprint 3, item 1 are done
-- **Branch and holder:** `job/gate-chart`, nobody (for Gemini). `job/version-5`, Claude, nothing in work
-- **Last verified commit:** b49c5a9 on `job/version-5`, 5b1c5bc on `main` (Sprint 0)
-- **Next:** Claude reviews and merges the screens, then Version 5 into `main`. This file is kept current on `job/version-5` until Stop Gate 2
-- **Stop gate:** Stop Gate 2 is ahead. Nothing waits for Peter
+- **Now:** STOP GATE 2. Sprints 0 to 3 are done and in `main`
+- **Branch and holder:** `job/version-5`, Claude, nothing in work. `job/random-days`, nobody, ready for the 1,000 days
+- **Last verified commit:** 902d3cd on `job/version-5`, plus documents only
+- **Next:** Peter plays and answers whether it is fun. Nothing new begins before that
+- **Stop gate:** Stop Gate 2 waits for Peter
 
 ## Operating Rules for This Queue
 - Execute items strictly in order without pausing for usage checks or intermediate approvals.
@@ -77,18 +77,18 @@ demand is an estimate: no published hourly numbers for BNA were found.
    - Shared player-sized pools for fuel trucks, bag trains/loaders, catering trucks, and pushback tugs.
    - Track critical-path delay cause per turnaround so the player sees *why* a flight was late.
    - [x] (826c970) *Pass mark:* Automated turnaround test confirms target times with adequate pools and measurable cascading delays when a pool is undersized.
-2. [ ] **Version 5 UI screens (`ui/`, delegate as Gemini Antigravity job card):**
+2. [x] (c2ece76 by Gemini, 902d3cd) **Version 5 UI screens (`ui/`, delegate as Gemini Antigravity job card):**
    - Gate chart (live Gantt/timeline per gate showing all 4 chains and critical-path bottleneck).
    - Crew pool sizing controls, save/load menu, and skip-ahead controls (Next Landing, Next Morning, Next Problem, Skip Season).
    - Strict trackpad compliance (44 px minimum click targets at 125% scaling, zero right-drag or hover dependencies).
-   - [ ] *Pass mark:* Scripted UI test completes a full day, saves, reloads, and skips ahead through the screens without errors.
+   - [x] (902d3cd) *Pass mark:* Scripted UI test completes a full day, saves, reloads, and skips ahead through the screens without errors.
 
 ---
 
 ## STOP GATE 2 — Human Playtest & 1,000-Day Certification
 **Pause autonomous progression here and notify Peter.**
-1. [ ] Merge Version 5 to `main`.
-2. [ ] Queue `random-days` (1,000-day soak test on the finalized Version 5 `ops/` network) for Peter to run unattended locally or on his Linux server.
+1. [x] Merge Version 5 to `main`.
+2. [x] (card on `job/random-days`, the run itself is open) Queue `random-days` (1,000-day soak test on the finalized Version 5 `ops/` network) for Peter to run unattended locally or on his Linux server.
 3. [ ] Peter playtests Version 5 via `git pull` + `G --path .` and answers: *Is running this airport fun?*
 
 ---

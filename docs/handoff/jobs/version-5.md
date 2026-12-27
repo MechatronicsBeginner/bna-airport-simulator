@@ -10,13 +10,13 @@ Peter can run the airport as a manager: every flight is served from shared crews
 
 ## Right now
 
-Nothing is in work here. `ops/` is finished for Version 5 and waits for the screens (`job/gate-chart`). The proof of the 5 % stands in the queue under Sprint 2.
+Everything is built, the screens by Gemini are reviewed and in. Stop Gate 2: Peter plays `main` and answers whether running this airport is fun. Nothing is in work.
 
 ## Next steps
 
-1. The screens are a job of their own, `job/gate-chart`, card in `docs/handoff/jobs/gate-chart.md`. They change only `ui/` and `tests/`.
-2. **Claude** Merge and review the screens, then `main`, a fresh `job/random-days`, and Stop Gate 2.
-3. After a change in `ops/`: `tools/ops/measure_tower.gd` (2 minutes), then `tests/skip_days.gd` with `watched=tables` (3 minutes), at the end with the physics (40 minutes).
+1. **Peter** plays. Until the answer, only faults that Peter reports are repaired here.
+2. After a change in `ops/`: `tools/ops/measure_tower.gd` (2 minutes), then `tests/skip_days.gd` with `watched=tables` (3 minutes), at the end with the physics (40 minutes).
+   After a change in `ui/`: `tests/run.gd -- --milestone screens` and `tests/play_screens.gd`.
 
 ## Done
 
@@ -25,6 +25,7 @@ Nothing is in work here. `ops/` is finished for Version 5 and waits for the scre
 - Sprint 2, items 1 to 3: `ops/gate_jobs.gd`, `ops/aircraft_times.gd`, `ops/demand.gd`, `ops/log_book.gd`.
 - Sprint 2, items 4 and 5: saves (`tests/test_saves.gd`), flights by tables, `ops/skip_ahead.gd`.
 - Sprint 3, item 1: crews and tugs of the player's size, the reason for every delay.
+- Sprint 3, item 2: the screens (Gemini), with the repairs of the review in 902d3cd.
 
 ## Decided, do not reopen
 
