@@ -10,16 +10,13 @@ Peter can run the airport as a manager: every flight is served from shared crews
 
 ## Right now
 
-Sprint 2, item 5: the proof runs once more with crews. `tests/skip_days.gd` compares 12 days with the full physics with skipped ones; together they must agree within 5 %.
-Before the crews came in they did: landings -0.5 %, takeoffs -1.0 %, average delay -4.3 %, movements an hour -0.6 %. Most of the 4.3 % had a cause, now repaired:
-skipped days did not count aircraft that line up as traffic, so the others waited too little.
-Crews, tugs and the reasons for delays (Sprint 3, item 1) are built and tested: `ops/services.gd`, `tests/test_pools.gd`.
+Nothing is in work here. `ops/` is finished for Version 5 and waits for the screens (`job/gate-chart`). The proof of the 5 % stands in the queue under Sprint 2.
 
 ## Next steps
 
-1. **Claude** Write the result of the 12 days below and in the queue.
-2. The screens are a job of their own, `job/gate-chart`, card in `docs/handoff/jobs/gate-chart.md`. They change only `ui/` and `tests/`.
-3. **Claude** Merge and review the screens, then `main`, a fresh `job/random-days`, and Stop Gate 2.
+1. The screens are a job of their own, `job/gate-chart`, card in `docs/handoff/jobs/gate-chart.md`. They change only `ui/` and `tests/`.
+2. **Claude** Merge and review the screens, then `main`, a fresh `job/random-days`, and Stop Gate 2.
+3. After a change in `ops/`: `tools/ops/measure_tower.gd` (2 minutes), then `tests/skip_days.gd` with `watched=tables` (3 minutes), at the end with the physics (40 minutes).
 
 ## Done
 
