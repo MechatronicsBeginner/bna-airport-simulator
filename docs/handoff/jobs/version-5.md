@@ -10,7 +10,7 @@ Peter can run the airport as a manager: every flight is served from shared crews
 
 ## Right now
 
-Sprint 2, item 1: every gate with flights gets all four chains of the turnaround (bridge and passengers, bags, fuel, catering), also where a vehicle has no place of its own.
+Sprint 2, item 4: save and load, proven with 3 + 3 days against 6. Then item 5: skipping.
 
 ## Next steps
 
@@ -21,6 +21,7 @@ Sprint 2, item 1: every gate with flights gets all four chains of the turnaround
 
 - Sprint 0: both job branches are in `main`, the satellite is parked.
 - Sprint 1: the tower's longest look takes about 3 ms instead of 25 (`ops/taxi_rails.gd`).
+- Sprint 2, items 1 to 3: `ops/gate_jobs.gd`, `ops/aircraft_times.gd`, `ops/demand.gd`, `ops/log_book.gd`.
 
 ## Decided, do not reopen
 

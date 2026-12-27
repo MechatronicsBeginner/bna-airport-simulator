@@ -6,10 +6,10 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Active State
 
-- **Now:** Sprint 2, item 1: gate offers
+- **Now:** Sprint 2, item 4: save and load
 - **Branch and holder:** `job/version-5`, Claude
-- **Last verified commit:** 6823615 on `job/version-5` (Sprint 1), 5b1c5bc on `main` (Sprint 0)
-- **Next:** Sprint 2, item 2: timings for each aircraft type. This file is kept current on `job/version-5` until Stop Gate 2
+- **Last verified commit:** fcd13b3 on `job/version-5` (Sprint 2, items 1 to 3), 5b1c5bc on `main` (Sprint 0)
+- **Next:** Sprint 2, item 5: timing tables and skipping. This file is kept current on `job/version-5` until Stop Gate 2
 - **Stop gate:** Stop Gate 2 is ahead. Nothing waits for Peter
 
 ## Operating Rules for This Queue
@@ -57,9 +57,9 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Sprint 2 — Version 5 Simulation Core & Data Refactor (Claude Opus)
 **Goal:** Deterministic save/load, fast skip-ahead, and turnaround/schedule foundations required for Stop 2.
-1. [ ] **Fix `gate_offers.tsv` turnaround blocker:** Decouple static stand vehicle parking geometry from turnaround eligibility so every active gate can execute all 4 turnaround chains (bridge/pax, bags, fuel, catering) from shared ramp pools.
-2. [ ] **Per-aircraft operational timings:** Move 737-800-specific scalars (`approach_time`, `approach_wind`, `takeoff_roll`, `exit_from`, `roll_time`, `gate_time_least/most`) out of global `data/ops/rules.tsv` into per-aircraft data tables.
-3. [ ] **Diurnal demand curve (`data/ops/hourly_demand.tsv`):** Replace the flat 24/7 `arrivals_an_hour = 22` faucet in live play with a realistic 24-hour BNA demand curve (morning departure push, midday waves, evening arrival bank, quiet 01:00–05:00 overnight RON window). Keep flat-rate saturation as a flag for `tests/ops_days.gd` stress tests.
+1. [x] (fcd13b3) **Fix `gate_offers.tsv` turnaround blocker:** Decouple static stand vehicle parking geometry from turnaround eligibility so every active gate can execute all 4 turnaround chains (bridge/pax, bags, fuel, catering) from shared ramp pools.
+2. [x] (fcd13b3) **Per-aircraft operational timings:** Move 737-800-specific scalars (`approach_time`, `approach_wind`, `takeoff_roll`, `exit_from`, `roll_time`, `gate_time_least/most`) out of global `data/ops/rules.tsv` into per-aircraft data tables.
+3. [x] (fcd13b3) **Diurnal demand curve (`data/ops/hourly_demand.tsv`):** Replace the flat 24/7 `arrivals_an_hour = 22` faucet in live play with a realistic 24-hour BNA demand curve (morning departure push, midday waves, evening arrival bank, quiet 01:00–05:00 overnight RON window). Keep flat-rate saturation as a flag for `tests/ops_days.gd` stress tests.
 4. [ ] **Deterministic save/load (`core/` + `ops/`):** Serialize full simulation state with schema versioning.
    - [ ] *Pass mark:* Save test passes (play 3 days → save → load → play 3 more == 6 unbroken days identically).
 5. [ ] **Timing tables & skip-ahead (`flight/` + `ops/`):** Implement event-driven skip-ahead (jump to next landing, next morning, next problem, or end of season) with clean `state_at(t)` handover between skipped and watched states.
