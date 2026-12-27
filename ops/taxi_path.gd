@@ -5,16 +5,7 @@ extends RefCounted
 ##
 ## A departure from a stand begins with the push: the way from where the push ends to the stand, followed backwards.
 
-## Metres between two samples; only the last piece of a way is a little shorter or longer, so a way that leads on farther begins with the
-## same samples. Lines are followed twice as fine and smoothed over so many of the finer pieces to each side.
-const SAMPLE: float = 2.0
-const FINE: int = 2
-const SMOOTHED: int = 8
-const SMOOTHINGS: int = 2
-## Metres in which the last small error of the heading goes away.
-const SETTLED: float = 20.0
-## The network is laid out for a 737-800: metres from its nose wheel to the main wheels, the nose and the tail.
-const WHEELBASE: float = 15.6
+## The network is laid out for a 737-800: metres from its nose wheel to the nose and the tail.
 const NOSE: float = 4.2
 const TAIL: float = 35.3
 
@@ -69,7 +60,7 @@ static func leaving(net: TaxiNet, rules: OpsRules, stand: String, side: int, p_s
 	var swing: TaxiNet.Swing = net.stands[stand].sides[side]
 	for step: int in swing.tail:
 		path.behind.insert(0, -step)
-	path._add_push(swing.push, net.stands[stand].heading)
+	path._add_push(net.rails(rules).pushed(net.stands[stand], side))
 	path.from_heading = path.heading[path.pushed]
 	path._add_taxi()
 	path._find_blocks(swing)
@@ -135,136 +126,61 @@ static func from_dictionary(net: TaxiNet, rules: OpsRules, values: Dictionary) -
 
 ## The last sample at or before so many metres after the start, never the very last one.
 func sample_at(metres: float) -> int:
-	var index: int = clampi(int(metres / SAMPLE), 0, at.size() - 2)
-	while index > 0 and at[index] > metres:
-		index -= 1
-	while index < at.size() - 2 and at[index + 1] <= metres:
-		index += 1
-	return index
+	return clampi(at.bsearch(metres, false) - 1, 0, at.size() - 2)
 
 
-func _add_push(push: PackedInt32Array, stand_heading: float) -> void:
-	var rail: Array[PackedFloat64Array] = _rail(push, NAN, stand_heading)
-	var last: int = rail[0].size() - 1
-	for index: int in range(last, -1, -FINE):
-		at.append(rail[3][last] - rail[3][index])
-		east.append(rail[0][index])
-		north.append(rail[1][index])
-		heading.append(rail[2][index])
-		fastest.append(_rules.tug_speed)
+## East, north and heading so many metres after the start.
+func place_at(metres: float) -> Vector3:
+	var index: int = sample_at(metres)
+	var share: float = clampf((metres - at[index]) / (at[index + 1] - at[index]), 0.0, 1.0)
+	return Vector3(lerpf(east[index], east[index + 1], share), lerpf(north[index], north[index + 1], share),
+			heading[index] + angle_difference(heading[index], heading[index + 1]) * share)
+
+
+func _add_push(push: TaxiRails.Piece) -> void:
+	at.append_array(push.at)
+	east.append_array(push.east)
+	north.append_array(push.north)
+	heading.append_array(push.heading)
+	fastest.append_array(push.fastest)
 	pushed = at.size() - 1
 
 
 func _add_taxi() -> void:
-	var rail: Array[PackedFloat64Array] = _rail(steps, from_heading, to_heading)
-	var begin: float = 0.0 if at.is_empty() else at[pushed]
-	var last: int = rail[0].size() - 1
-	var way: int = 0
-	var way_end: float = _net.way_of(steps[0]).length
-	for index: int in range(FINE if pushed > 0 else 0, last + 1, FINE):
-		var here: float = rail[3][index]
-		while here > way_end and way < steps.size() - 1:
-			way += 1
-			way_end += _net.way_of(steps[way]).length
-		at.append(begin + here)
-		east.append(rail[0][index])
-		north.append(rail[1][index])
-		heading.append(rail[2][index])
-		fastest.append(_speed_on(_net.way_of(steps[way]), rail, index))
+	var begins: PackedFloat64Array = []
+	var pieces: Array[TaxiRails.Piece] = _net.rails(_rules).along(steps, from_heading, to_heading, begins)
+	var begin: float = at[pushed] if pushed > 0 else 0.0
+	for index: int in pieces.size():
+		var piece: TaxiRails.Piece = pieces[index]
+		var here: float = begin + begins[index]
+		# where the tug lets go there is a sample already
+		var skipped: int = 1 if pushed > 0 and index == 0 else 0
+		for metres: float in piece.at.slice(skipped):
+			at.append(here + metres)
+		east.append_array(piece.east.slice(skipped))
+		north.append_array(piece.north.slice(skipped))
+		heading.append_array(piece.heading.slice(skipped))
+		fastest.append_array(piece.fastest.slice(skipped))
 	length = at[-1]
 	if to_stand != "":
-		for index: int in at.size():
-			if length - at[index] < _rules.stand_distance:
-				fastest[index] = minf(fastest[index], _rules.stand_speed)
-	var most: float = 0.0
-	for index: int in range(at.size() - 2, pushed - 1, -1):
+		for index: int in range(at.size() - 1, -1, -1):
+			if length - at[index] >= _rules.stand_distance:
+				break
+			fastest[index] = minf(fastest[index], _rules.stand_speed)
+	entry_speed = _find_entry_speed()
+
+
+## The highest speed at the start of the taxi that leaves room to slow down for every turn after it, and for the goal. Turns that are farther
+## away than an aircraft needs to stop from full speed do not matter.
+func _find_entry_speed() -> float:
+	var enough: float = at[pushed] + _rules.taxi_speed ** 2 / (2.0 * _rules.slow_down)
+	var last: int = pushed
+	while last < at.size() - 1 and at[last] <= enough:
+		last += 1
+	var most: float = 0.0 if last == at.size() - 1 else fastest[last] ** 2
+	for index: int in range(last - 1, pushed - 1, -1):
 		most = minf(most + 2.0 * _rules.slow_down * (at[index + 1] - at[index]), fastest[index] ** 2)
-	entry_speed = sqrt(most)
-
-
-## The highest speed at one point of a rail: that of the way, or less in a turn.
-func _speed_on(way: TaxiNet.Way, rail: Array[PackedFloat64Array], index: int) -> float:
-	var most: float = _rules.lane_speed if way.kind == TaxiNet.Kind.STAND or way.is_lane else _rules.taxi_speed
-	var before: int = maxi(index - FINE, 0)
-	var after: int = mini(index + FINE, rail[0].size() - 1)
-	if before == index or after == index:
-		return most
-	var turned: float = absf(angle_difference(atan2(rail[0][index] - rail[0][before], rail[1][index] - rail[1][before]),
-			atan2(rail[0][after] - rail[0][index], rail[1][after] - rail[1][index])))
-	var bend: float = turned / (rail[3][index] - rail[3][before])
-	return most if bend * most * most < _rules.turn_push else maxf(sqrt(_rules.turn_push / bend), _rules.turn_speed)
-
-
-## The path of the nose wheel along these steps: east, north, the heading of the aircraft and the metres since the start of every point.
-## The main wheels are drawn along behind, so the heading follows from the path.
-func _rail(p_steps: PackedInt32Array, first_heading: float, last_heading: float) -> Array[PackedFloat64Array]:
-	var line_east: PackedFloat64Array = []
-	var line_north: PackedFloat64Array = []
-	for step: int in p_steps:
-		var way: TaxiNet.Way = _net.way_of(step)
-		var size: int = way.east.size()
-		for index: int in range(0 if line_east.is_empty() else 1, size):
-			var from: int = index if step > 0 else size - 1 - index
-			line_east.append(way.east[from])
-			line_north.append(way.north[from])
-	var total: float = _net.length_of(p_steps)
-	var pieces: int = maxi(roundi(total / SAMPLE), 1)
-	var odd: float = total - (pieces - 1) * SAMPLE
-	var count: int = pieces * FINE + 1
-	var e: PackedFloat64Array = []
-	var n: PackedFloat64Array = []
-	var far: PackedFloat64Array = []
-	e.resize(count)
-	n.resize(count)
-	far.resize(count)
-	var corner: int = 0
-	var passed: float = 0.0
-	var piece: float = _between(line_east, line_north, 0)
-	for index: int in count:
-		var even: int = mini(index, count - 1 - FINE)
-		far[index] = (even * SAMPLE + (index - even) * odd) / FINE
-		while far[index] > passed + piece and corner < line_east.size() - 2:
-			passed += piece
-			corner += 1
-			piece = _between(line_east, line_north, corner)
-		var share: float = clampf((far[index] - passed) / piece, 0.0, 1.0)
-		e[index] = lerpf(line_east[corner], line_east[corner + 1], share)
-		n[index] = lerpf(line_north[corner], line_north[corner + 1], share)
-	for _round: int in SMOOTHINGS:
-		e = _smooth(e)
-		n = _smooth(n)
-	var turns: PackedFloat64Array = []
-	turns.resize(count)
-	var ahead: int = mini(FINE, count - 1)
-	var now: float = atan2(e[ahead] - e[0], n[ahead] - n[0]) if is_nan(first_heading) else first_heading
-	turns[0] = now
-	for index: int in range(1, count):
-		now += ((e[index] - e[index - 1]) * cos(now) - (n[index] - n[index - 1]) * sin(now)) / WHEELBASE
-		turns[index] = now
-	if not is_nan(last_heading):
-		var missing: float = angle_difference(now, last_heading)
-		for index: int in count:
-			turns[index] += missing * smoothstep(total - SETTLED, total, far[index])
-	return [e, n, turns, far]
-
-
-## The mean of each point and its neighbours, of fewer near the ends so that those stay where they are.
-static func _smooth(values: PackedFloat64Array) -> PackedFloat64Array:
-	var count: int = values.size()
-	var sums: PackedFloat64Array = [0.0]
-	sums.resize(count + 1)
-	for index: int in count:
-		sums[index + 1] = sums[index] + values[index]
-	var out: PackedFloat64Array = []
-	out.resize(count)
-	for index: int in count:
-		var half: int = mini(mini(index, count - 1 - index), SMOOTHED)
-		out[index] = (sums[index + half + 1] - sums[index - half]) / (2 * half + 1)
-	return out
-
-
-static func _between(line_east: PackedFloat64Array, line_north: PackedFloat64Array, index: int) -> float:
-	return maxf(sqrt((line_east[index + 1] - line_east[index]) ** 2 + (line_north[index + 1] - line_north[index]) ** 2), 1.0e-6)
+	return sqrt(most)
 
 
 ## All blocks it needs. The nose reaches a block before the nose wheel does, and the tail leaves it long after.
@@ -302,19 +218,22 @@ func _find_blocks(swing: TaxiNet.Swing) -> void:
 		for index: int in own.size():
 			if own_until[index] > length:
 				own_until[index] = INF
-	var places: Dictionary[int, int] = {}
+	var firsts: Dictionary[int, float] = {}
+	var lasts: Dictionary[int, float] = {}
 	for index: int in own.size():
-		var blocks: PackedInt32Array = [own[index]]
-		blocks.append_array(_net.near[own[index]])
-		for block: int in blocks:
-			if places.has(block):
-				zone_from[places[block]] = minf(zone_from[places[block]], own_from[index])
-				zone_until[places[block]] = maxf(zone_until[places[block]], own_until[index])
-			else:
-				places[block] = zone.size()
-				zone.append(block)
-				zone_from.append(own_from[index])
-				zone_until.append(own_until[index])
+		var from: float = own_from[index]
+		var until: float = own_until[index]
+		firsts[own[index]] = minf(firsts.get(own[index], INF), from)
+		lasts[own[index]] = maxf(lasts.get(own[index], -INF), until)
+		for block: int in _net.near[own[index]]:
+			if firsts.get(block, INF) > from:
+				firsts[block] = from
+			if lasts.get(block, -INF) < until:
+				lasts[block] = until
+	zone = PackedInt32Array(firsts.keys())
+	zone_from = PackedFloat64Array(firsts.values())
+	for block: int in zone:
+		zone_until.append(lasts[block])
 
 
 func _add_blocks(p_steps: PackedInt32Array, begin: float, goes: Dictionary[int, bool]) -> void:

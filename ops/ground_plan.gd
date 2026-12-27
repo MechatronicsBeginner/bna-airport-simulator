@@ -24,12 +24,12 @@ func of_block(block: int) -> PackedInt64Array:
 ## Puts a trip into the plan in place of whatever this aircraft had. What it already stands on is taken from `now` on.
 func take(number: int, trip: GroundTrip, now: int) -> void:
 	give_back(number)
-	var path: TaxiPath = trip.path
-	var blocks: PackedInt32Array = []
-	for index: int in path.zone.size():
-		_add(path.zone[index], trip.takes(path.zone_from[index], now), trip.leaves(path.zone_until[index]), number, now)
-		blocks.append(path.zone[index])
-	_blocks_of[number] = blocks
+	var zone: PackedInt32Array = trip.path.zone
+	var from: PackedFloat64Array = trip.path.zone_from
+	var until: PackedFloat64Array = trip.path.zone_until
+	for index: int in zone.size():
+		_add(zone[index], trip.takes(from[index], now), trip.leaves(until[index]), number, now)
+	_blocks_of[number] = zone
 
 
 ## Holds single blocks and those near them until further notice, as an aircraft does that is parked.
@@ -56,13 +56,15 @@ func give_back(number: int) -> void:
 
 ## Whether a trip comes closer than `apart` milliseconds to anybody else's entries.
 func clashes(number: int, trip: GroundTrip, now: int, apart: int) -> bool:
-	var path: TaxiPath = trip.path
-	for index: int in path.own.size():
-		var row: PackedInt64Array = _rows[path.own[index]]
-		if row.is_empty():
+	var own: PackedInt32Array = trip.path.own
+	var own_from: PackedFloat64Array = trip.path.own_from
+	var own_until: PackedFloat64Array = trip.path.own_until
+	for index: int in own.size():
+		var row: PackedInt64Array = _rows[own[index]]
+		if row.is_empty() or row.size() == 3 and row[2] == number:
 			continue
-		var from: int = trip.takes(path.own_from[index], now)
-		var until: int = trip.leaves(path.own_until[index])
+		var from: int = trip.takes(own_from[index], now)
+		var until: int = trip.leaves(own_until[index])
 		for at: int in range(0, row.size(), 3):
 			if row[at + 2] != number and from < row[at + 1] + apart and until + apart > row[at]:
 				return true

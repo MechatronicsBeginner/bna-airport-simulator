@@ -4,8 +4,8 @@ extends RefCounted
 ## from their trips. Both come from the later snapshot, so nobody is missing while one part of the game hands an aircraft to the other.
 
 const ON_THE_WAY: Array[Visit.Phase] = [Visit.Phase.TAXI_IN, Visit.Phase.TAXI_OUT, Visit.Phase.WAITING, Visit.Phase.LINE_UP]
-## Every so many samples of a taxi path, which are 2 m apart, become a place of the way that vehicles on the ramp know.
-const WAY_STEP: int = 2
+## Metres between two places of a taxi path that vehicles on the ramp know.
+const WAY_STEP: float = 4.0
 
 var _pose: GroundPose
 var _turnaround: Turnaround
@@ -58,15 +58,16 @@ static func _way_of(visit: Visit) -> GiveWay.Way:
 	var way: GiveWay.Way = GiveWay.Way.new()
 	way.number = visit.number
 	var path: TaxiPath = visit.trip.path
-	var last: int = path.at.size() - 1
 	var begin: float = visit.trip.begin / float(SimTime.SECOND)
-	for index: int in range(0, last + WAY_STEP, WAY_STEP):
-		var sample: int = mini(index, last)
-		way.east.append(path.east[sample])
-		way.north.append(path.north[sample])
-		way.heading.append(path.heading[sample])
-		way.comes.append(begin + visit.trip.comes_to(sample))
-		way.goes.append(begin + visit.trip.goes_from(sample))
+	var count: int = ceili(path.length / WAY_STEP)
+	for step: int in count + 1:
+		var metres: float = minf(step * WAY_STEP, path.length)
+		var place: Vector3 = path.place_at(metres)
+		way.east.append(place.x)
+		way.north.append(place.y)
+		way.heading.append(place.z)
+		way.comes.append(begin + visit.trip.seconds_at(metres))
+		way.goes.append(begin + visit.trip.seconds_at(metres, true))
 	way.goes[-1] = INF
 	return way
 

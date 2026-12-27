@@ -19,6 +19,7 @@ func _init() -> void:
 		sim.add_module(flights)
 		sim.add_module(ops)
 		sim.start()
+		ops.warm_up()
 		var watch: OpsWatch = OpsWatch.new(ops, flights)
 		var began: int = Time.get_ticks_msec()
 		var end: int = int(float(options["hours"]) * 3600000.0)

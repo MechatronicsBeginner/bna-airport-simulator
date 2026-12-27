@@ -352,6 +352,7 @@ func _start_simulation() -> void:
 	var pose: GroundPose = GroundPose.new(ops.net, flights.ground, flights.types)
 	stage = Stage.new(pose, Turnaround.new(pose, errors))
 	sim.start()
+	ops.warm_up()
 	clock = PlayClock.new(sim)
 	clock.ticked.connect(tape.add)
 	for error: String in errors:

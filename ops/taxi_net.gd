@@ -105,6 +105,7 @@ var _closed: PackedByteArray = []
 var _runways: Array[PackedFloat64Array] = []
 var _stand_block: Dictionary[String, int] = {}
 var _found: Dictionary[String, Array] = {}
+var _rails: TaxiRails
 
 
 static func load_net(errors: PackedStringArray) -> TaxiNet:
@@ -127,6 +128,13 @@ func save_routes() -> void:
 	lines.sort()
 	var file: FileAccess = FileAccess.open(ROUTES, FileAccess.WRITE)
 	file.store_string("{\n\"of\": \"%s\",\n%s\n}\n" % [_mark(), ",\n".join(lines)])
+
+
+## How aircraft follow these lines under some rules. Everybody who uses this network shares it.
+func rails(rules: OpsRules) -> TaxiRails:
+	if _rails == null or not _rails.is_for(rules):
+		_rails = TaxiRails.new(self, rules)
+	return _rails
 
 
 ## The node where a step ends.

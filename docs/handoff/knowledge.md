@@ -70,6 +70,9 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 
 ## Taxiing, tower and gates (version 4, `ops/`)
 
+- `TaxiRails` holds the shape of every line for every surrounding it occurs in (about 2,100 pieces). A path is put together from them in 0.4 ms instead of 3.9.
+  `OpsModule.warm_up()` works all of them out ahead, in about a second. Samples are 1 to 9 m apart, so never count metres in samples: use `TaxiPath.place_at()`.
+- What is kept in stores (`_paths`, `_ways`, pieces) may never change the game, or a loaded game goes on differently. So limits on work count tries, not time.
 - `TaxiNet` finds ways, `TaxiPath` turns them into a path with speeds, `GroundTrip` adds times and waits, `GroundPlan` says who holds which block
   when, `TaxiPlanner` plans a whole trip at once, so nobody can meet head on.
 - The flight module flies approach, landing and takeoff by full physics. It hands an aircraft over at the runway exit and gets it back when it is lined up.
@@ -107,6 +110,8 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - The line into a stand must stay one way. Its first metres lie on the taxilane, so one of its corners can fall on a node there. In version 4.1 the line of C22 was
   cut in two that way: half of it counted as a push of its own, and the aircraft jumped 67 m when the tug began. `tests/test_taxi.gd` now follows every push to
   its stand. One-hour runs do not find such a thing, because only one side of one gate was wrong. Whole random days do.
+- A driver must see to the end of a reserved stretch before driving in (`FARTHEST` in `give_way.gd`). Seeing only 70 m, baggage tugs got shut in between two aircraft: 2 of 12
+  hours went wrong in version 4.2. Known rest: with seed 10 a bus is brushed for one second at (587, 566). The quick test runs seed 7 only.
 - Vehicles that wait for aircraft (`give_way.gd`) must not forget what made them back up. When they did, they came forward again as soon as it was out of
   sight, and dithered until the aircraft was there.
 
@@ -151,7 +156,8 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 - `assets/ground/grass.png` says for every 8 m by 8 m whether any grass grows there. `tools/ground/build_grass.py` makes it from `ground.png` and
   `road_map.png`: run it again when one of them changes.
 - People who stand still are not looked at until their next move (`Row.quiet_until` in `world/people/crew_view.gd`).
-- The tower's longest thought takes about 33 ms in the cloud, so about 11 ms on the laptop, a few times an hour.
+- The tower's longest thought takes 3.2 to 3.5 ms (seed 20017, whole day, December 27; it was 25 ms). It looks four times a second and thinks one way through each
+  time. Measure with `nice -n -20`: the slowest of 576,000 steps is otherwise often another program that got in between (up to 6 ms in one run).
 
 ## Liveries of the 737-800
 

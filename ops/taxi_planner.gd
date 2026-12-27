@@ -9,6 +9,7 @@ extends RefCounted
 ## Milliseconds.
 const STEP: int = 5000
 const SECOND: float = 1000.0
+const SECONDS_A_STEP: float = STEP / SECOND
 ## The search takes stops as sudden. Where a real trip then comes too close to somebody, it searches again with gaps this much wider.
 const TRIES: int = 3
 const WIDER: int = 10000
@@ -70,15 +71,20 @@ func _search(number: int, base: GroundTrip, now: int, patience: int, longest: in
 		limits.resize(count)
 		limits.fill(GroundPlan.FOREVER)
 		most.append(limits)
-	for index: int in path.own.size():
-		var row: PackedInt64Array = _plan.of_block(path.own[index])
-		if row.is_empty():
+	# with longer delays than this nobody is met any more
+	var last_met: int = -1
+	var own: PackedInt32Array = path.own
+	var own_from: PackedFloat64Array = path.own_from
+	var own_until: PackedFloat64Array = path.own_until
+	for index: int in own.size():
+		var row: PackedInt64Array = _plan.of_block(own[index])
+		if row.is_empty() or row.size() == 3 and row[2] == number:
 			continue
-		var held: bool = path.own_from[index] == -INF
-		var first: int = base.takes(path.own_from[index], now)
-		var last: int = base.leaves(path.own_until[index])
-		var from_stage: int = 0 if held else hold_metres.bsearch(path.own_from[index])
-		var to_stage: int = hold_metres.bsearch(path.own_until[index])
+		var held: bool = own_from[index] == -INF
+		var first: int = base.takes(own_from[index], now)
+		var last: int = base.leaves(own_until[index])
+		var from_stage: int = 0 if held else hold_metres.bsearch(own_from[index])
+		var to_stage: int = hold_metres.bsearch(own_until[index])
 		for at: int in range(0, row.size(), 3):
 			if row[at + 2] == number:
 				continue
@@ -86,17 +92,20 @@ func _search(number: int, base: GroundTrip, now: int, patience: int, longest: in
 			var free: int = row[at + 1] + apart
 			# with which delays it would come before the other one has gone
 			var early: int = _early(first, free, held, count)
-			var began: int = first
+			var began: int = 0
 			for stage: int in range(from_stage, to_stage):
-				if early >= 0:
-					most[stage][early] = mini(most[stage][early], over - hold_time[stage])
+				last_met = maxi(last_met, early)
 				began = hold_time[stage]
-				early = _early(began, free, false, count)
+				if early >= 0 and most[stage][early] > over - began:
+					most[stage][early] = over - began
+				# as _early() says, written out because this runs most often of all
+				early = clampi((free - began + STEP - 1) / STEP - 1, -1, count - 1) if free > began else -1
 			var late: int = maxi(floori(float(over - last) / STEP) + 1, 0)
+			last_met = maxi(last_met, early)
 			if late <= early:
 				closed[to_stage][late] += 1
 				closed[to_stage][early + 1] -= 1
-	return _cheapest(base, patience, count, closed, most, hold_time)
+	return _cheapest(base, patience, last_met + 1, closed, most, hold_time)
 
 
 ## The longest delay, in steps, with which something that begins at `first` still begins before `free`. -1 when none does.
@@ -106,9 +115,14 @@ static func _early(first: int, free: int, held: bool, count: int) -> int:
 	return clampi(ceili(float(free - first) / STEP) - 1, -1, count - 1)
 
 
-func _cheapest(base: GroundTrip, patience: int, count: int, closed: Array[PackedInt32Array], most: Array[PackedInt64Array],
+## Waiting longer than until the last one has gone is never cheaper, so the search ends one stop after the delay `free`.
+func _cheapest(base: GroundTrip, patience: int, free: int, closed: Array[PackedInt32Array], most: Array[PackedInt64Array],
 		hold_time: PackedInt64Array) -> GroundTrip:
 	var stages: int = closed.size()
+	var longest_stop: int = 1
+	for sample: int in base.path.holds:
+		longest_stop = maxi(longest_stop, _stop_of(base, sample))
+	var count: int = mini(most[0].size(), free + longest_stop + 1)
 	var costs: PackedFloat64Array = []
 	costs.resize(count)
 	costs.fill(INF)
@@ -117,14 +131,19 @@ func _cheapest(base: GroundTrip, patience: int, count: int, closed: Array[Packed
 		others += closed[0][delay]
 		if others == 0:
 			costs[delay] = delay * STEP / SECOND
+	var stop_cost: float = _rules.stop_cost
 	var came: Array[PackedInt32Array] = []
 	for stage: int in range(1, stages):
-		var speed: float = base.speed_at(base.path.holds[stage - 1])
-		var shortest: int = maxi(ceili(speed * (0.5 / _rules.slow_down + 0.5 / _rules.speed_up) * SECOND / STEP), 1)
+		var shortest: int = _stop_of(base, base.path.holds[stage - 1])
 		# a limit for one delay holds for all shorter ones too
 		var limits: PackedInt64Array = most[stage - 1]
+		var shuts: PackedInt32Array = closed[stage]
+		var limit: int = limits[count - 1]
 		for delay: int in range(count - 2, -1, -1):
-			limits[delay] = mini(limits[delay], limits[delay + 1])
+			if limits[delay] > limit:
+				limits[delay] = limit
+			else:
+				limit = limits[delay]
 		var next: PackedFloat64Array = []
 		next.resize(count)
 		next.fill(INF)
@@ -135,24 +154,28 @@ func _cheapest(base: GroundTrip, patience: int, count: int, closed: Array[Packed
 		var head: int = 0
 		others = 0
 		for delay: int in count:
-			others += closed[stage][delay]
+			others += shuts[delay]
 			var before: int = delay - shortest
 			if before >= 0 and costs[before] < INF:
-				while waiting.size() > head and costs[waiting[-1]] + (before - waiting[-1]) * STEP / SECOND >= costs[before]:
+				while waiting.size() > head and costs[waiting[-1]] + (before - waiting[-1]) * SECONDS_A_STEP >= costs[before]:
 					waiting.remove_at(waiting.size() - 1)
 				waiting.append(before)
-			while head < waiting.size() and limits[waiting[head]] < delay * STEP:
+			var late: int = delay * STEP
+			while head < waiting.size() and limits[waiting[head]] < late:
 				head += 1
 			if others > 0:
 				continue
-			if costs[delay] < INF and limits[delay] >= delay * STEP:
-				next[delay] = costs[delay]
+			var least: float = INF
+			if limits[delay] >= late and costs[delay] < INF:
+				least = costs[delay]
 				from[delay] = delay
 			if head < waiting.size():
-				var cost: float = costs[waiting[head]] + (delay - waiting[head]) * STEP / SECOND + _rules.stop_cost
-				if cost < next[delay]:
-					next[delay] = cost
-					from[delay] = waiting[head]
+				var first: int = waiting[head]
+				var cost: float = costs[first] + (delay - first) * SECONDS_A_STEP + stop_cost
+				if cost < least:
+					least = cost
+					from[delay] = first
+			next[delay] = least
 		came.append(from)
 		costs = next
 	var best: int = 0
@@ -172,3 +195,8 @@ func _cheapest(base: GroundTrip, patience: int, count: int, closed: Array[Packed
 			var speeding_up: float = base.speed_at(sample) * 0.5 / _rules.speed_up
 			stops[sample] = (hold_time[stage - 1] - base.begin + (delays[stage] - delays[0]) * STEP) / SECOND - speeding_up
 	return GroundTrip.along(base.path, _rules, base.begin + delays[0] * STEP, base.first_speed, base.pause, stops)
+
+
+## The delay that slowing down and speeding up again costs, in steps, for a stop at a sample.
+func _stop_of(base: GroundTrip, sample: int) -> int:
+	return maxi(ceili(base.speed_at(sample) * (0.5 / _rules.slow_down + 0.5 / _rules.speed_up) * SECOND / STEP), 1)

@@ -7,9 +7,9 @@ extends SimModule
 
 const LOOK: StringName = &"ops.look"
 const NEWS: StringName = &"ops.news"
-const LOOK_EVERY: int = 500
-## How many ways the tower thinks through in one look, so that no look holds up the picture.
-const TRIES_A_LOOK: int = 2
+const LOOK_EVERY: int = 250
+## How many ways the tower thinks through in one look, for whomever, so that no look holds up the picture. Whoever is left out comes next time.
+const TRIES_A_LOOK: int = 1
 const LOOK_PRIORITY: int = 9
 const SECOND: float = 1000.0
 const HOUR: float = 3600.0
@@ -35,6 +35,8 @@ const LONGEST: Array[int] = [60 * 1000, 600 * 1000]
 const SOON: int = 4000
 ## A path takes about 60 kB.
 const PATHS_KEPT: int = 600
+## Milliseconds before somebody is ready to leave when the tower first thinks about its ways, if it has nothing else to do.
+const THINKS_AHEAD: int = 60 * 1000
 const EXIT_SPEED: float = 15.0 * 1852.0 / 3600.0
 ## How far luck can bring an airline forward that is not next by its share of the flights, counted in flights.
 const LUCK: float = 1.0
@@ -64,6 +66,11 @@ var _owed: Dictionary[String, float] = {}
 var _ways: Dictionary[String, Array] = {}
 var _paths: Dictionary[String, TaxiPath] = {}
 var _published: OpsPicture
+## How many ways the tower may still think through in this look. Counted for the way, not for the time that it takes, so that a fast and a slow
+## computer play the same game.
+var _tries_left: int = 0
+## When it last had to think at once because somebody landed. The look right after that only watches.
+var _landed_at: int = -LOOK_EVERY
 
 
 func _init(flights: FlightModule, errors: PackedStringArray) -> void:
@@ -171,20 +178,39 @@ func _look(sim: Sim) -> void:
 				_try_takeoff(sim, visit)
 			Visit.Phase.ROLLOUT, Visit.Phase.TAKEOFF:
 				runways[visit.runway].still_there(visit.number, sim.now + LOOK_EVERY)
+	_tries_left = TRIES_A_LOOK if sim.now - _landed_at >= LOOK_EVERY else 0
 	for end: String in runways:
 		_move_line(sim, runways[end])
 	if turning:
 		return
 	# arrivals first, then whoever has waited longest
 	asking.sort_custom(func(one: Visit, other: Visit) -> bool: return _asked_at(one) < _asked_at(other))
-	var left: int = TRIES_A_LOOK
 	for visit: Visit in asking:
-		while left > 0 and visit.next_try <= sim.now and (visit.phase == Visit.Phase.EXPECTED or visit.phase == Visit.Phase.PARKED):
-			left -= 1
+		while _tries_left > 0 and visit.next_try <= sim.now and (visit.phase == Visit.Phase.EXPECTED or visit.phase == Visit.Phase.PARKED):
+			_tries_left -= 1
 			if visit.phase == Visit.Phase.EXPECTED:
 				_try_approach(sim, visit)
 			else:
 				_try_departure(sim, visit)
+	if _tries_left > 0:
+		_think_ahead(sim)
+
+
+## While nobody asks: works out one path that somebody will need soon. That only fills the store of paths, so the game comes out the same without it.
+func _think_ahead(sim: Sim) -> void:
+	for visit: Visit in visits:
+		var leaves: bool = visit.phase == Visit.Phase.PARKED and visit.ready_at < sim.now + THINKS_AHEAD
+		if not leaves and visit.phase != Visit.Phase.EXPECTED:
+			continue
+		for end: String in FLOWS[flow]:
+			var place: int = mini(runways[end].queue.size(), int(rules.most_waiting) - 1)
+			for choice: Choice in ways_out(visit.gate, end, place) if leaves else ways_in(end, visit.gate):
+				if not _paths.has(choice.key):
+					if leaves:
+						_path_out(visit.gate, choice, place)
+					else:
+						_path_in(visit.gate, choice)
+					return
 
 
 ## A number to sort by. No two are the same, so the order never depends on how they are sorted.
@@ -416,7 +442,6 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 			if airline.name == visit.airline and not gates.is_empty():
 				visit.gate = gates[0]
 				visit.changes += 1
-	var stand: TaxiNet.Stand = net.stands[visit.gate]
 	var wind: float = _flights.weather.headwind(_flights.runways[FLOWS[flow][0]].heading)
 	var lands: int = sim.now + int((rules.approach_time + rules.approach_wind * wind) * visit.distance / rules.approach_distance * SECOND)
 	var choices: Array[Choice] = []
@@ -428,9 +453,7 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 	var choice: Choice = _next_choice(sim, visit, choices)
 	if choice == null:
 		return
-	var path: TaxiPath = _kept_path(choice.key)
-	if path == null:
-		path = _keep(choice.key, TaxiPath.going(net, rules, [], choice.way, _flights.runways[choice.end].heading, stand.heading, visit.gate))
+	var path: TaxiPath = _path_in(visit.gate, choice)
 	var trip: GroundTrip = _planner.find(visit.number, path, sim.now, lands + int(rules.roll_time * SECOND), 0, LONGEST[_calm(visit, choices)],
 			minf(path.entry_speed, EXIT_SPEED), 0.0, rules.unsure)
 	if trip == null:
@@ -454,6 +477,7 @@ func _watch_approach(sim: Sim, visit: Visit) -> void:
 
 ## Moves the plan of an arrival to the time when it really leaves the runway, and looks for another one if somebody is in the way then.
 func _shift(sim: Sim, visit: Visit, begin: int, speed: float) -> void:
+	_landed_at = sim.now
 	var old: GroundTrip = visit.trip
 	var stops: Dictionary[int, float] = {}
 	for sample: int in old.stops:
@@ -500,9 +524,7 @@ func _try_departure(sim: Sim, visit: Visit) -> void:
 	var use: RunwayUse = runways[choice.end]
 	var place: int = use.queue.size()
 	var calm: int = _calm(visit, choices)
-	var path: TaxiPath = _kept_path(choice.key)
-	if path == null:
-		path = _keep(choice.key, TaxiPath.leaving(net, rules, visit.gate, choice.side, choice.way, net.queues[choice.end].headings[place]))
+	var path: TaxiPath = _path_out(visit.gate, choice, place)
 	var earliest: int = sim.now + int(rules.push_notice * SECOND)
 	var trip: GroundTrip = _planner.find(visit.number, path, sim.now, earliest, PATIENCE[calm], LONGEST[calm], 0.0, visit.pause)
 	if trip == null:
@@ -528,14 +550,15 @@ func _move_line(sim: Sim, use: RunwayUse) -> void:
 		var visit: Visit = find(use.queue[index])
 		if visit.phase == Visit.Phase.TAXI_OUT and visit.trip.is_over(sim.now):
 			visit.enter(Visit.Phase.WAITING, sim.now)
-		if visit.place > index and sim.now >= visit.next_try:
+		if visit.place > index and sim.now >= visit.next_try and _tries_left > 0:
+			_tries_left -= 1
 			visit.next_try = sim.now + SOON
 			if _lead_on(sim, visit, queue.places[index], queue.headings[index], Visit.Phase.TAXI_OUT):
 				visit.place = index
 	if use.queue.is_empty():
 		return
 	var first: Visit = find(use.queue[0])
-	if first.place != 0 or sim.now < first.next_try:
+	if first.place != 0 or sim.now < first.next_try or _tries_left == 0:
 		return
 	# whoever still rolls toward the line needs the runway later
 	var rolls: float = maxf((first.trip.end() - sim.now) / SECOND, 0.0)
@@ -546,6 +569,7 @@ func _move_line(sim: Sim, use: RunwayUse) -> void:
 	for number: int in use.busy:
 		if find(number) != null and find(number).phase >= Visit.Phase.LINE_UP:
 			return
+	_tries_left -= 1
 	first.next_try = sim.now + SOON
 	if _lead_on(sim, first, queue.line_up, queue.line_up_heading, Visit.Phase.LINE_UP):
 		use.queue.remove_at(0)
@@ -586,6 +610,49 @@ func _try_takeoff(sim: Sim, visit: Visit) -> void:
 		"runway": visit.runway, "place": place})
 
 
+## Works out the shape of all lines on all ways that flights could ever take, about a second of work, so that no picture has to wait for it later.
+## The game comes out the same without it.
+func warm_up() -> void:
+	var rails: TaxiRails = net.rails(rules)
+	var seen: Dictionary[PackedInt32Array, bool] = {}
+	for airline: Airline in airlines:
+		for gate: String in airline.gates:
+			var stand: TaxiNet.Stand = net.stands[gate]
+			for end: String in runways:
+				for choice: Choice in ways_in(end, gate):
+					rails.along(choice.way, _flights.runways[end].heading, stand.heading, [])
+				for place: int in int(rules.most_waiting):
+					for choice: Choice in ways_out(gate, end, place):
+						var heading: float = rails.pushed(stand, choice.side).heading[-1]
+						rails.along(choice.way, heading, net.queues[end].headings[place], [])
+						_warm_up_line(rails, choice.way, heading, end, place, seen)
+
+
+## The same for whoever moves up in the line, or onto the runway, before it has stopped at its place.
+func _warm_up_line(rails: TaxiRails, way: PackedInt32Array, from_heading: float, end: String, place: int, seen: Dictionary[PackedInt32Array, bool]) -> void:
+	# what lies farther back than an aircraft remembers has been worked out with the way itself
+	var first: int = way.size()
+	var far: float = 0.0
+	while first > 0 and far < 2.0 * TaxiRails.REMEMBERS:
+		first -= 1
+		far += net.way_of(way[first]).length
+	var key: PackedInt32Array = way.slice(first)
+	key.append(place)
+	if seen.has(key):
+		return
+	seen[key] = true
+	var queue: TaxiNet.Queue = net.queues[end]
+	for next: int in range(-1, place):
+		if next < 0 and place > 0:
+			continue
+		var heading: float = queue.line_up_heading if next < 0 else queue.headings[next]
+		for more: PackedInt32Array in net.routes(queue.places[place], queue.headings[place], queue.line_up if next < 0 else queue.places[next], heading, 1,
+				_is_south(end)):
+			rails.along(way + more, from_heading, heading, [])
+			if next == 0:
+				_warm_up_line(rails, way + more, from_heading, end, 0, seen)
+
+
 ## Looks for all ways that flights could ever take. For tools/ops/save_routes.gd.
 func find_all_ways() -> void:
 	for airline: Airline in airlines:
@@ -599,14 +666,32 @@ func find_all_ways() -> void:
 # Working out a path takes a while, so the last ones are kept
 
 func _kept_path(key: String) -> TaxiPath:
-	return _paths.get(key)
+	var path: TaxiPath = _paths.get(key)
+	if path != null:
+		# the one that nobody has asked for longest stands first
+		_paths.erase(key)
+		_paths[key] = path
+	return path
 
 
 func _keep(key: String, path: TaxiPath) -> TaxiPath:
 	if _paths.size() >= PATHS_KEPT:
-		_paths.erase(_paths.keys()[0])
+		for oldest: String in _paths:
+			_paths.erase(oldest)
+			break
 	_paths[key] = path
 	return path
+
+
+func _path_in(gate: String, choice: Choice) -> TaxiPath:
+	var path: TaxiPath = _kept_path(choice.key)
+	return path if path != null else _keep(choice.key, TaxiPath.going(net, rules, [], choice.way, _flights.runways[choice.end].heading,
+			net.stands[gate].heading, gate))
+
+
+func _path_out(gate: String, choice: Choice, place: int) -> TaxiPath:
+	var path: TaxiPath = _kept_path(choice.key)
+	return path if path != null else _keep(choice.key, TaxiPath.leaving(net, rules, gate, choice.side, choice.way, net.queues[choice.end].headings[place]))
 
 
 func _going(behind: PackedInt32Array, way: PackedInt32Array, from_heading: float, to_heading: float, gate: String) -> TaxiPath:
@@ -633,7 +718,7 @@ func save_state() -> Dictionary:
 		uses[end] = SaveFields.read(runways[end], RunwayUse.STATE)
 	return {"visits": all, "runways": uses, "flow": flow, "turning": turning, "arrived": arrived, "departed": departed, "gone_around": gone_around,
 		"turned_around": turned_around,
-		"squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival, "owed": _owed.duplicate(), "plan": plan.save_state()}
+		"squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival, "landed_at": _landed_at, "owed": _owed.duplicate(), "plan": plan.save_state()}
 
 
 func load_state(state: Dictionary) -> void:
@@ -658,5 +743,6 @@ func load_state(state: Dictionary) -> void:
 	squeezed = state["squeezed"]
 	_next_number = state["next_number"]
 	_next_arrival = state["next_arrival"]
+	_landed_at = state["landed_at"]
 	_owed.assign(state["owed"] as Dictionary)
 	plan.load_state(state["plan"] as Dictionary)

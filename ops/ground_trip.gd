@@ -49,36 +49,59 @@ func moved_to(p_begin: int) -> GroundTrip:
 
 
 func _work_out(rules: OpsRules) -> void:
-	var count: int = path.at.size()
+	# names of its own for everything that the loops touch, because looking into another object at every sample takes twice as long
+	var at: PackedFloat64Array = path.at
+	var fastest: PackedFloat64Array = path.fastest
+	var pushed: int = path.pushed
+	var count: int = at.size()
 	# squares of the speeds, because steady braking changes them evenly along the way
 	var squares: PackedFloat64Array = []
 	squares.resize(count)
 	for index: int in count:
-		squares[index] = path.fastest[index] ** 2
+		squares[index] = fastest[index] * fastest[index]
 	for sample: int in stops:
 		squares[sample] = 0.0
-	if path.pushed > 0:
-		squares[path.pushed] = 0.0
+	if pushed > 0:
+		squares[pushed] = 0.0
 	squares[count - 1] = 0.0
+	var next: float = 0.0
 	for index: int in range(count - 2, -1, -1):
-		var slowing: float = rules.tug_speed_up if index < path.pushed else rules.slow_down
-		squares[index] = minf(squares[index], squares[index + 1] + 2.0 * slowing * (path.at[index + 1] - path.at[index]))
-	squares[0] = first_speed ** 2
-	_comes.resize(count)
-	_goes.resize(count)
-	_speed.resize(count)
-	_speed[0] = first_speed
-	_goes[0] = maxf(stops.get(0, 0.0), 0.0)
+		next += 2.0 * (rules.tug_speed_up if index < pushed else rules.slow_down) * (at[index + 1] - at[index])
+		if squares[index] > next:
+			squares[index] = next
+		else:
+			next = squares[index]
+	var comes: PackedFloat64Array = []
+	var goes: PackedFloat64Array = []
+	var speeds: PackedFloat64Array = []
+	comes.resize(count)
+	goes.resize(count)
+	speeds.resize(count)
+	var before: float = first_speed * first_speed
+	var speed: float = first_speed
+	var clock: float = maxf(stops.get(0, 0.0), 0.0)
+	speeds[0] = first_speed
+	goes[0] = clock
+	var hardest: float = 2.0 * rules.slow_down_most
+	var has_stops: bool = not stops.is_empty()
 	for index: int in range(1, count):
-		var piece: float = path.at[index] - path.at[index - 1]
-		var gaining: float = rules.tug_speed_up if index <= path.pushed else rules.speed_up
-		var before: float = squares[index - 1]
+		var piece: float = at[index] - at[index - 1]
+		var most: float = before + 2.0 * (rules.tug_speed_up if index <= pushed else rules.speed_up) * piece
 		# whoever comes in too fast brakes hard, but not at once
-		squares[index] = clampf(squares[index], minf(before - 2.0 * rules.slow_down_most * piece, before), before + 2.0 * gaining * piece)
-		squares[index] = maxf(squares[index], 0.0)
-		_speed[index] = sqrt(squares[index])
-		_comes[index] = _goes[index - 1] + 2.0 * piece / maxf(_speed[index - 1] + _speed[index], 1.0e-3)
-		_goes[index] = maxf(_comes[index] + (pause if index == path.pushed else 0.0), stops.get(index, NEVER))
+		before = maxf(clampf(squares[index], minf(before - hardest * piece, before), most), 0.0)
+		var last_speed: float = speed
+		speed = sqrt(before)
+		clock += 2.0 * piece / maxf(last_speed + speed, 1.0e-3)
+		speeds[index] = speed
+		comes[index] = clock
+		if index == pushed:
+			clock += pause
+		if has_stops:
+			clock = maxf(clock, stops.get(index, NEVER))
+		goes[index] = clock
+	_comes = comes
+	_goes = goes
+	_speed = speeds
 
 
 ## Milliseconds of game time when it stands at its goal.
@@ -105,8 +128,9 @@ func seconds_at(metres: float, after_wait: bool = false) -> float:
 		return _goes[0] if after_wait else 0.0
 	if metres >= path.length:
 		return _comes[-1]
-	var index: int = path.sample_at(metres)
-	var share: float = (metres - path.at[index]) / (path.at[index + 1] - path.at[index])
+	var at: PackedFloat64Array = path.at
+	var index: int = clampi(at.bsearch(metres, false) - 1, 0, at.size() - 2)
+	var share: float = (metres - at[index]) / (at[index + 1] - at[index])
 	if share <= 0.0 and not after_wait:
 		return _comes[index]
 	return lerpf(_goes[index], _comes[index + 1], share)

@@ -25,6 +25,9 @@ const SQUARE: float = 27.0
 const STEP: float = 2.0
 const AHEAD: float = 70.0
 const BACK: float = 30.0
+## Where an aircraft follows the lane, more than AHEAD is reserved in one piece. Then a driver looks on to where it ends, but not farther than this.
+## Somebody who drove in and found the far end shut could neither go on nor get out in time.
+const FARTHEST: float = 300.0
 ## Seconds that a vehicle keeps free after an aircraft has gone and before it comes.
 const AFTER: float = 1.0
 const BEFORE: float = 2.5
@@ -401,12 +404,19 @@ static func _reserved_near(driver: Driver, axle: float, now: float) -> Sight:
 	if lane.reserved.is_empty():
 		return sight
 	var count: int = lane.spots.size()
-	for index: int in range(floori((axle - driver.long - BACK) / lane.step), ceili((axle + driver.sees) / lane.step) + 1):
+	var index: int = floori((axle - driver.long - BACK) / lane.step) - 1
+	var enough: int = ceili((axle + driver.sees) / lane.step)
+	var farthest: int = mini(ceili((axle + FARTHEST) / lane.step), index + count - 1)
+	# free ground on which the whole vehicle fits
+	var room: int = ceili((driver.long + FRONT + 2.0 * GAP) / lane.step)
+	while index < enough:
+		index += 1
 		var place: int = posmod(index, count)
 		if lane.reserved.has(place):
 			var row: PackedFloat64Array = lane.reserved[place]
 			for at: int in range(0, row.size(), 3):
 				if row[at + 2] > now:
+					enough = mini(maxi(enough, index + room), farthest)
 					sight.metres.append(index * lane.step)
 					sight.from.append(row[at + 1])
 					sight.until.append(row[at + 2])
