@@ -18,7 +18,6 @@ Last full pass: December 24, 2026.
 Wishes for later, not in work unless a job says so:
 
 - The sky looks odd and needs repair.
-- Several windsocks around the airport.
 - Rain and night operations. The wet surface still looks strange.
 - The bus station at Satellite C is wrong. Peter will film the real one. Do not rebuild it before that.
 - Peter's trip may bring photos and video of the airport.
@@ -86,6 +85,8 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 
 - `docs/bna-measurements.md` holds what was measured for the terminal, curbs, concourses and gate numbers.
 - The season is winter, because the aerial photo was taken on December 3, 2021: straw-coloured grass and bare trees.
+- Windsocks: nine, from the FAA chart. The aerial photo clearly shows those at 2L, 20L, 2C and 20C north. 20R stands on a bare pad in the photo that is
+  probably its place. In calm air the hoop leans a little, which is a small fault in the droop formula of `wind_cone.gdshader`.
 - Guessed, so say so if asked: tunnel ceilings and lamps, sign words, hidden sides of the hotel and halls, the ramp side at T1 to T6, Concourse D's glass
   front, the inside of the Concourse A building site, colours of the buses, company names on vehicles, gate lead-in lines, about half of the parked cars.
 - Peter's photos of the airport may belong to others. Measure from them, never use them as pictures in the game.
