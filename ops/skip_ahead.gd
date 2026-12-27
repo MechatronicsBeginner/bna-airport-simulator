@@ -101,6 +101,12 @@ func _go_on() -> void:
 	else:
 		_sim.run_until(mini(_sim.now + PIECE, until))
 		found = goal == Goal.PROBLEM and _newest_problem() > _last_problem
+		if goal == Goal.PROBLEM and not found and _sim.now >= until and until < began + LONGEST_SEARCH:
+			# with the real tower it did not come up, so the search goes on
+			until = began + LONGEST_SEARCH
+			_saved.clear()
+			if until - _sim.now > 2 * RUN_IN:
+				_change(OpsModule.QUICKLY)
 	if found or _sim.now >= until:
 		_change(OpsModule.WATCHED)
 		_over = true
@@ -125,8 +131,7 @@ func _search() -> void:
 	_sim.load_state(back)
 	_sim.run_until(maxi(from, _sim.now))
 	_change(OpsModule.BY_TABLES)
-	# with the real tower the problem may not come up. Then this is as good a place as any to look around
-	until = newest + 2 * RUN_IN
+	until = mini(newest + 2 * RUN_IN, began + LONGEST_SEARCH)
 
 
 func _newest_problem() -> int:

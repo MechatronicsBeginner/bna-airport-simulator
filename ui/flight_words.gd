@@ -46,6 +46,8 @@ static func until(visit: Visit, state: AircraftState, to_go: float, time: float)
 ## Seconds as a crew would say them: "1:20 min" while it is short, whole minutes later.
 static func span(seconds: float) -> String:
 	var whole: int = maxi(roundi(seconds), 0)
+	if whole >= SimTime.HOUR / SimTime.SECOND:
+		return "%d h %02d min" % [whole / 3600, whole / 60 % 60]
 	return "%d:%02d min" % [whole / 60, whole % 60] if whole < 300 else "%d min" % roundi(whole / 60.0)
 
 

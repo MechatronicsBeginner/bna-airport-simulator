@@ -11,6 +11,7 @@ const CAUSE_WIDTH: float = 140.0
 const DETAIL_WIDTH: float = 180.0
 const MIN_WIDTH: float = 420.0
 const MIN_POOL_SIZE: int = 1
+const HOURS: int = SimTime.DAY / SimTime.HOUR
 
 
 class PoolRow:
@@ -185,22 +186,25 @@ func _refresh() -> void:
 		_causes_box.remove_child(child)
 		child.queue_free()
 
-	var total_pushes: int = LogBook.total(_ops.book.pushes)
+	var today: int = SimTime.day_of(_sim.now)
+	var from: int = (today - 1) * HOURS
+	var total_pushes: int = LogBook.total(_ops.book.pushes, from)
 	if total_pushes == 0:
-		_summary.text = "No flights have left yet."
+		_summary.text = "No flights have left yet today."
 		return
 
-	var avg_s: float = _ops.book.average_delay()
-	var total_late: int = LogBook.total(_ops.book.late)
+	var avg_s: float = _ops.book.average_delay(from)
+	var total_late: int = LogBook.total(_ops.book.late, from)
 	_summary.text = "%d departed · Average delay %s · %d over 15 min late" % [total_pushes, hours_minutes(avg_s), total_late]
 
-	if _ops.book.causes.is_empty():
+	var causes: Dictionary = _ops.book.causes_on(today)
+	if causes.is_empty():
 		_causes_box.add_child(UiStyle.label("Everybody left on time", _k, UiStyle.TEXT_SIZE, UiStyle.GOOD))
 		return
 
 	var entries: Array[Array] = []
-	for cause: String in _ops.book.causes:
-		var data: Array = _ops.book.causes[cause]
+	for cause: String in causes:
+		var data: Array = causes[cause]
 		entries.append([cause, int(data[0]), int(data[1])])
 	entries.sort_custom(func(one: Array, other: Array) -> bool:
 		if int(one[2]) != int(other[2]):

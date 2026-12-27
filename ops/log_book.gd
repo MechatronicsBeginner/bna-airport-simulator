@@ -2,7 +2,7 @@ class_name LogBook
 extends RefCounted
 ## What the airport did in every hour since the first midnight: for the player's reports, and to compare one way of running time with another.
 
-const STATE: PackedStringArray = ["landings", "takeoffs", "pushes", "late", "waited", "causes"]
+const STATE: PackedStringArray = ["landings", "takeoffs", "pushes", "late", "waited", "causes", "today", "day"]
 ## An aircraft counts as late when it leaves the gate this long after its time, in milliseconds. The airlines' own rule is 15 minutes.
 const LATE_FROM: int = 15 * SimTime.MINUTE
 
@@ -14,6 +14,9 @@ var late: PackedInt32Array = []
 var waited: PackedInt32Array = []
 ## By cause of a delay, see Services.cause(): how many flights it made late the most, and the seconds that those left after their time.
 var causes: Dictionary = {}
+## The same for one day alone: the day of the last flight that left late.
+var today: Dictionary = {}
+var day: int = 0
 
 
 func note_landing(time: int) -> void:
@@ -29,11 +32,20 @@ func note_push(time: int, due: int, cause: String = "") -> void:
 	pushes[hour] += 1
 	waited[hour] += maxi(time - due, 0) / SimTime.SECOND
 	if cause != "":
-		var sum: Array = causes.get_or_add(cause, [0, 0])
-		sum[0] += 1
-		sum[1] += (time - due) / SimTime.SECOND
+		if day != SimTime.day_of(time):
+			day = SimTime.day_of(time)
+			today = {}
+		for sums: Dictionary in [causes, today]:
+			var sum: Array = sums.get_or_add(cause, [0, 0])
+			sum[0] += 1
+			sum[1] += (time - due) / SimTime.SECOND
 	if time - due >= LATE_FROM:
 		late[hour] += 1
+
+
+## The causes of one day. Only the last day with a delay is known.
+func causes_on(wanted: int) -> Dictionary:
+	return today if day == wanted else {}
 
 
 ## The sum of one of the lists from one hour to before another one.

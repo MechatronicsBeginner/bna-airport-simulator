@@ -25,7 +25,7 @@ const TOWER: Vector3 = Vector3(265.5, 48.8, -889.7)
 ## Seconds the list of controls stays open after the start.
 const HELP_TIME: float = 25.0
 ## Real-time milliseconds granted to SkipAhead per frame.
-const SKIP_SLICE_MS: int = 30
+const SKIP_SLICE_MS: int = 60
 ## Pictures drawn behind the loading screen, because the first ones take the graphics chip longest.
 const WARM_UP: int = 12
 ## The loudspeakers never get more than this, in dB below full scale.
@@ -364,6 +364,8 @@ func _start_skip(goal: SkipAhead.Goal) -> void:
 		button.button_pressed = false
 	_saves.release_inputs()
 	_skip = SkipAhead.new(sim, ops, goal)
+	# nobody sees the world behind the bar, and drawing it would take longer than the skipping
+	get_viewport().disable_3d = true
 	_skip_overlay.begin(goal)
 
 
@@ -371,17 +373,17 @@ func _finish_skip() -> void:
 	var goal: SkipAhead.Goal = _skip.goal
 	var found: bool = _skip.found
 	_skip = null
+	get_viewport().disable_3d = false
 	_skip_overlay.visible = false
 	_restart_view()
-	_sync_autosave_day()
+	_check_autosave()
 	if goal == SkipAhead.Goal.PROBLEM:
 		_gates_button.button_pressed = true
 		if not found:
 			_chart.show_notice("No problems this season")
 		elif not ops.problems.is_empty():
 			_chart.focus_problem(ops.problems[-1])
-	else:
-		_chart.show_notice("")
+			follow(int(ops.problems[-1]["number"]))
 
 
 func _on_game_loaded() -> void:
@@ -424,11 +426,14 @@ func _restart_view() -> void:
 	_waits_for_landing = false
 	_told_ways = -INF
 	_edge = ""
+	airport.begin_again()
 	controls.select(null)
+	number = 0
 	_chart.look_again()
 	_crews.look_again()
 	_list.look_again()
 	_show_everybody()
+	follow_next_landing()
 	show_now(0.0, 0.0)
 
 
@@ -586,7 +591,10 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_chart.visible = false
 	_chart.chosen.connect(follow)
 	left.add_child(_chart)
-	_gates_button.toggled.connect(func(on: bool) -> void: _chart.visible = on; _chart.look_again())
+	_gates_button.toggled.connect(func(on: bool) -> void:
+		_chart.visible = on
+		_chart.show_notice("")
+		_chart.look_again())
 	_crews = CrewPanel.new(k, sim, ops)
 	_crews.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_crews.visible = false
@@ -625,8 +633,6 @@ func _build_panels(layer: CanvasLayer) -> void:
 			clock.paused = false)
 	_time_bar.next_asked.connect(follow_next_landing)
 	_time_bar.skip_asked.connect(_start_skip)
-	_skip_overlay = SkipOverlay.new(k)
-	_panels.add_child(_skip_overlay)
 	_strip = FlightStrip.new(k)
 	_panels.add_child(_strip)
 	_card = LandingCard.new(k)
@@ -639,6 +645,9 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_panels.add_child(_replay_bar)
 	picture_test = PictureTest.new(rig, k)
 	_panels.add_child(picture_test)
+	# last, so that it covers all the others
+	_skip_overlay = SkipOverlay.new(k)
+	_panels.add_child(_skip_overlay)
 	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar, picture_test]:
 		each.resized.connect(_arrange.bind(tops))
 	for each: Control in [_list, _chart, _crews, _saves, weather, help]:
@@ -646,12 +655,14 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_arrange(tops)
 
 
-## The strip sits in the middle of the top edge, or one row lower on a narrow screen.
+## The strip sits in the top edge between the buttons and the clock, as near to the middle as it can, or one row lower on a narrow screen.
 func _arrange(tops: Control) -> void:
 	var edge: float = UiStyle.EDGE * controls.ui_scale()
-	var room: float = _panels.size.x - 2.0 * maxf(tops.size.x, _time_bar.size.x) - 4.0 * edge
-	var row: float = 0.0 if _strip.size.x < room else _time_bar.size.y + edge * 0.6
-	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
+	var from: float = tops.size.x + 2.0 * edge
+	var until: float = _panels.size.x - _time_bar.size.x - 2.0 * edge - _strip.size.x
+	var middle: float = (_panels.size.x - _strip.size.x) / 2.0
+	var row: float = 0.0 if from <= until else _time_bar.size.y + edge * 0.6
+	_strip.position = Vector2(clampf(middle, from, until) if row == 0.0 else middle, edge + row).round()
 	# in the lower row an open panel would lie under it
 	var any_panel: bool = _flights_button.button_pressed or _gates_button.button_pressed \
 			or _crews_button.button_pressed or _saves_button.button_pressed \

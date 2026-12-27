@@ -132,7 +132,7 @@ func _run_scale_check(k: float) -> void:
 	# Verify empty states at start (no departed flights, no saves).
 	crews.look_again()
 	crews.show_crews(0.0)
-	equal(crews.summary_text(), "No flights have left yet.", "no 0/0 before departures")
+	equal(crews.summary_text(), "No flights have left yet today.", "no 0/0 before departures")
 	saves.refresh()
 	equal(saves.empty_text(), "No saved games yet", "empty saves message")
 	check(FlightList.ROW_HEIGHT >= UiStyle.BUTTON_HEIGHT, "flight list row height updated")
@@ -195,8 +195,9 @@ func _run_scale_check(k: float) -> void:
 					break
 
 		# Tap a parked gate once for details, twice to follow.
-		if not checked_gate_tap and not works.is_empty():
-			var gate: String = works.keys()[0]
+		var parked: Array = pic.visits.filter(func(visit: Visit) -> bool: return visit.phase == Visit.Phase.PARKED)
+		if not checked_gate_tap and not parked.is_empty():
+			var gate: String = (parked[0] as Visit).gate
 			chart.tap_gate(gate)
 			check(chart.detail_text().contains("Planned") and chart.detail_text().contains("Expected"), "detail shows times")
 			chart.tap_gate(gate)

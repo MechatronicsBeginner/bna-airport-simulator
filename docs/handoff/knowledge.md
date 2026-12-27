@@ -197,3 +197,7 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 
 `plan_traffic.py`, `place_vehicles.py`, `place_stations.py`, `place_people.py`, `place_riders.py`, `build_wear.py`, then the markings. The stations and riders only when
 the bus stops change. `tools/workshop/shade.py` needs the `.glb` files of all models, not only of the changed one.
+- A game that goes to another moment (skip, load) must tell everything that remembers the last one: `Game._restart_view()`. `GiveWay` takes a step back in time for a replay, in
+  which no driver decides anything, so it needs `begin_again()`. `tests/play_screens.gd` plays the real game through its buttons and checks this; run it after changes in `ui/`.
+- Skipped days know no delays beyond about 9 minutes unless a crew is too small: the waits are averages of twentieths. So "Next problem" finds what the crews cause, and with
+  the crews of a new game it finds nothing in a whole season.

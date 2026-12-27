@@ -11,14 +11,7 @@ Only `ui/` and `tests/`. The simulation is finished: `ops/`, `core/`, `flight/` 
 
 ## Right now
 
-All 5 steps are done and committed:
-1. Gate chart (`ui/panels/gate_chart.gd`), `G` shortcut, numeric gate sorting, `FlightList` row height set to `UiStyle.BUTTON_HEIGHT`.
-2. Crews panel (`ui/panels/crew_panel.gd`) with pool sizing, busy counts, average delay, and causes worst-first (no prices).
-3. Skip menu in `ui/panels/time_bar.gd`, opaque progress overlay `ui/panels/skip_overlay.gd` (no cancel button), `PlayClock.restart()`, `Stage.clear()`, and unified `_restart_view()` reset in `ui/game.gd`; replay closes the screens and disables skip/save/load.
-4. Saves panel (`ui/panels/save_panel.gd`) with overwrite/load confirmation, daily 05:00 autosave with `SaveFile.prune()` on `user://autosaves/` only, and `WeatherPanel.show_weather()` (plus `WeatherPanel.choose()` clearing previous buttons in `ButtonGroup`).
-5. Scripted test `tests/milestone_screens.gd` covering a 06:00–06:00 day at 100% and 125% scaling, all button minimum sizes >= 44 px and `FOCUS_NONE`, and edge cases.
-
-Everything below exists in `ops/` and `core/` and is tested there (`tests/test_pools.gd`, `test_skip.gd`, `test_saves.gd` show how it is used).
+All five steps are done by Gemini, reviewed and completed by Claude on December 27. This file goes when Version 5 is merged into `main`.
 
 ## Next steps, one commit each
 

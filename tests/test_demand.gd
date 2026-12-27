@@ -29,6 +29,16 @@ func test_a_day_has_its_hours() -> void:
 	equal(ops.squeezed, 0, "aircraft without a free way")
 
 
+## A game begins in the middle of the morning push. Everybody at the gates leaves in the course of that morning.
+func test_nobody_stands_all_day_when_a_game_begins() -> void:
+	var errors: PackedStringArray = []
+	for seed_number: int in 8:
+		var ops: OpsModule = _airport(40 + seed_number, 6, errors).module(&"ops") as OpsModule
+		check(ops.visits.size() > 5, "only %d aircraft" % ops.visits.size())
+		for visit: Visit in ops.visits:
+			check(visit.due_out < 9 * SimTime.HOUR, "%s leaves at %s" % [visit.callsign, SimTime.text(visit.due_out)])
+
+
 func test_the_next_flight_comes_when_the_hours_say() -> void:
 	var errors: PackedStringArray = []
 	var demand: Demand = Demand.load_table(errors)

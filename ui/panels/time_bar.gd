@@ -35,7 +35,7 @@ func _init(k: float) -> void:
 
 	_clock_label = UiStyle.label("", k, UiStyle.TEXT_SIZE, UiStyle.QUIET)
 	_clock_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_clock_label.custom_minimum_size.x = 110.0 * k
+	_clock_label.custom_minimum_size.x = 100.0 * k
 	row.add_child(_clock_label)
 
 	_pause = UiStyle.button("Pause", k, true)

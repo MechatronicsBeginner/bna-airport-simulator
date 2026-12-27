@@ -15,7 +15,7 @@ var _wait: float = 0.0
 func _init(k: float) -> void:
 	name = "FlightStrip"
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", roundi(20.0 * k))
+	row.add_theme_constant_override("separation", roundi(14.0 * k))
 	add_child(row)
 	var who: VBoxContainer = VBoxContainer.new()
 	who.add_theme_constant_override("separation", 0)
@@ -28,7 +28,7 @@ func _init(k: float) -> void:
 	for _i: int in 4:
 		var cell: VBoxContainer = VBoxContainer.new()
 		cell.add_theme_constant_override("separation", 0)
-		cell.custom_minimum_size.x = 112.0 * k
+		cell.custom_minimum_size.x = 106.0 * k
 		row.add_child(cell)
 		var value: Label = UiStyle.label("", k, 18)
 		var title: Label = UiStyle.label("", k, UiStyle.SMALL_SIZE, UiStyle.QUIET)

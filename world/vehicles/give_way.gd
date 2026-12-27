@@ -229,6 +229,12 @@ func see(ways: Array[Way], others: PackedVector3Array) -> void:
 				lane.forget(number)
 
 
+## Forgets everybody, after the game has gone to another moment. Going back alone would look like a replay, in which nobody decides anything.
+func begin_again() -> void:
+	see([], PackedVector3Array())
+	_latest = -INF
+
+
 ## Goes on to `now`, in seconds of game time, and sets how late every vehicle is.
 func go_to(now: float) -> void:
 	if now < _latest:

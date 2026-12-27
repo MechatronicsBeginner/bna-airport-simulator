@@ -12,7 +12,7 @@ const TICK_MINUTES: int = 30
 const GRID_MINUTES: int = 15
 const EVERY: float = 0.5
 const ROW_HEIGHT: float = 40.0
-const LABEL_WIDTH: float = 156.0
+const LABEL_WIDTH: float = 194.0
 const TIMELINE_WIDTH: float = 640.0
 const HEADER_HEIGHT: float = 28.0
 const BAR_HEIGHT: float = 4.0
@@ -35,6 +35,8 @@ const GRID_COLOUR: Color = Color(0.9098, 0.9294, 0.949, 0.08)
 const TICK_COLOUR: Color = Color(0.9098, 0.9294, 0.949, 0.18)
 const ROW_ALT_COLOUR: Color = Color(0.9098, 0.9294, 0.949, 0.03)
 const SELECTED_COLOUR: Color = Color(0.95, 0.65, 0.2, 0.14)
+const LEGEND: String = "Bars from the top: passengers, bags, fuel, catering, push. An orange one makes the flight late. " \
+		+ "White line: planned. Green or red: expected."
 const PLAN_COLOUR: Color = Color(0.9098, 0.9294, 0.949, 0.88)
 
 ## Pixels from the panel's upper edge to where it has to end. What does not fit scrolls.
@@ -57,6 +59,7 @@ var _detail_times: Label
 var _detail_reason: Label
 var _follow_button: Button
 var _notice: Label
+var _legend: Label
 var _wait: float = 0.0
 var _moment_ms: float = 0.0
 var _sim_now: int = 0
@@ -106,6 +109,11 @@ func _init(k: float, ops: OpsModule) -> void:
 	_canvas.draw.connect(_draw_canvas)
 	_canvas.gui_input.connect(_on_canvas_input)
 	_scroll.add_child(_canvas)
+
+	_legend = UiStyle.label(LEGEND, k, UiStyle.SMALL_SIZE, UiStyle.QUIET)
+	_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_legend.custom_minimum_size.x = (LABEL_WIDTH + TIMELINE_WIDTH) * k
+	root.add_child(_legend)
 
 	_notice = UiStyle.label("", k, UiStyle.SMALL_SIZE, UiStyle.ACCENT)
 	_notice.visible = false
@@ -198,11 +206,13 @@ func focus_problem(problem: Dictionary) -> void:
 		_selected_row = index
 		_selected_gate = gate
 		_selected_number = number
-		_ensure_row_visible(index)
+		# the rows have their places only after the next picture
+		if is_inside_tree():
+			get_tree().process_frame.connect(_ensure_row_visible.bind(index), CONNECT_ONE_SHOT)
 	var cause: String = str(problem.get("cause", ""))
 	var who: String = str(problem.get("callsign", ""))
 	var when_text: String = FlightWords.day_clock(float(problem.get("time", _sim_now)))
-	show_notice("Problem at %s: %s at gate %s — %s" % [when_text, who, gate, FlightWords.delay_sentence(cause)])
+	show_notice("Problem at %s: %s at gate %s. %s" % [when_text, who, gate, FlightWords.delay_sentence(cause)])
 	_wait = 0.0
 	_update_detail()
 	_canvas.queue_redraw()
@@ -216,7 +226,7 @@ func fit() -> void:
 	var header_h: float = _header.custom_minimum_size.y
 	var detail_h: float = _detail.get_combined_minimum_size().y
 	var notice_h: float = (_notice.get_combined_minimum_size().y + 6.0 * _k) if _notice.visible else 0.0
-	var gaps: float = 12.0 * _k
+	var gaps: float = 24.0 * _k + _legend.get_combined_minimum_size().y
 	var available: float = maxf(room - frame - header_h - detail_h - notice_h - gaps, ROW_HEIGHT * _k)
 	var needs_h: float = _gates.size() * ROW_HEIGHT * _k
 	_scroll.custom_minimum_size = Vector2((LABEL_WIDTH + TIMELINE_WIDTH + SCROLL_ALLOWANCE) * _k, minf(available, needs_h))
@@ -399,7 +409,7 @@ func _draw_canvas() -> void:
 
 		if work != null:
 			var top: float = y + (row_h - (CHAINS.size() * BAR_HEIGHT + (CHAINS.size() - 1) * BAR_GAP) * _k) * 0.5
-			var critical: String = work_visit.critical if work_visit != null else ""
+			var critical: String = work_visit.critical if work_visit != null and _is_late(work_visit) else ""
 			for chain_index: int in CHAINS.size():
 				var chain: String = CHAINS[chain_index]
 				if not work.chains.has(chain):
@@ -423,7 +433,7 @@ func _draw_canvas() -> void:
 					_canvas.draw_line(Vector2(dx, y + 4.0 * _k), Vector2(dx, y + row_h - 4.0 * _k), PLAN_COLOUR, maxf(1.5 * _k, 1.0))
 				if ready_s >= start_s and ready_s <= end_s:
 					var rx: float = _time_to_x(ready_s)
-					var late: bool = work_visit.ready_at > work_visit.due_out + int(Services.ON_TIME * SimTime.SECOND)
+					var late: bool = _is_late(work_visit)
 					var rc: Color = UiStyle.BAD if late else UiStyle.GOOD
 					_canvas.draw_line(Vector2(rx, y + 6.0 * _k), Vector2(rx, y + row_h - 6.0 * _k), rc, maxf(2.0 * _k, 2.0))
 				if due_s > end_s or ready_s > end_s:
@@ -442,7 +452,7 @@ func _draw_canvas() -> void:
 		var sub_colour: Color = UiStyle.QUIET
 		if work_visit != null:
 			var tag: String = work_visit.callsign
-			if work_visit.critical != "":
+			if work_visit.critical != "" and _is_late(work_visit):
 				tag = "%s · %s" % [work_visit.callsign, work_visit.critical]
 				sub_colour = UiStyle.ACCENT
 			sub_text = tag
@@ -458,6 +468,11 @@ func _draw_canvas() -> void:
 		_canvas.draw_line(Vector2(gx, 0.0), Vector2(gx, _gates.size() * row_h), line_colour, maxf(1.5 * _k, 1.5) if offset_min == 0 else 1.0)
 
 	_last_draw_usec = Time.get_ticks_usec() - began
+
+
+## Only then one of the chains matters: as long as a flight is on time, its plan decides when it leaves.
+static func _is_late(visit: Visit) -> bool:
+	return visit.ready_at > visit.due_out + int(Services.ON_TIME * SimTime.SECOND)
 
 
 func _draw_arrow(font: Font, pos: Vector2, font_size: int, colour: Color) -> void:
@@ -483,16 +498,18 @@ func _update_detail() -> void:
 	_selected_number = visit.number
 	_detail_title.text = "Gate %s · %s" % [gate, visit.callsign]
 	var planned: String = FlightWords.clock(visit.due_out)
-	var expected_ms: int = maxi(visit.ready_at, _sim_now) if visit.phase == Visit.Phase.PARKED else visit.due_out
+	# once it is pushed back, nobody knows any more when it docked, so the reason was noted then
+	var is_pushed: bool = visit.phase > Visit.Phase.PARKED
+	var expected_ms: int = visit.pushed_at if is_pushed else maxi(visit.ready_at, _sim_now)
 	var expected: String = FlightWords.clock(expected_ms)
 	if visit.phase < Visit.Phase.PARKED:
 		_detail_times.text = "Due in %s · Due out %s" % [FlightWords.clock(visit.due_in), planned]
 		_detail_reason.text = "Expected arrival." if visit.phase == Visit.Phase.EXPECTED else "On approach to %s." % visit.runway
 	else:
-		var crit_word: String = " · Worst: %s" % visit.critical if visit.critical != "" else ""
-		_detail_times.text = "Planned %s · Expected %s%s" % [planned, expected, crit_word]
+		var crit_word: String = " · Slowest: %s" % visit.critical if visit.critical != "" and _is_late(visit) else ""
+		_detail_times.text = "Planned %s · %s %s%s" % [planned, "Left" if is_pushed else "Expected", expected, crit_word]
 		var least: float = _ops.times[visit.type_id].gate_time_least
-		var reason: String = _ops.services.cause(visit, expected_ms, least)
+		var reason: String = visit.cause if is_pushed else _ops.services.cause(visit, expected_ms, least)
 		_detail_reason.text = FlightWords.delay_sentence(reason)
 	var followable: bool = _has_state.is_valid() and bool(_has_state.call(visit.number))
 	_follow_button.disabled = not followable

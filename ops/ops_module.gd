@@ -185,7 +185,10 @@ func start(sim: Sim) -> void:
 		var takes: AircraftTimes = times[visit.type_id]
 		visit.ready_at = sim.now + int((index + chance.randf()) / count * takes.gate_time_most * SECOND)
 		if demand.is_before_the_push_ends(sim.now):
-			visit.ready_at = maxi(demand.morning_after(sim.now, chance), visit.ready_at)
+			var leaves: int = demand.morning_after(sim.now, chance)
+			# whoever would have left before the game began is gone, and another one stands there. Nobody waits for tomorrow's morning
+			if SimTime.day_of(leaves) == SimTime.day_of(sim.now):
+				visit.ready_at = maxi(leaves, visit.ready_at)
 		visit.due_out = visit.ready_at
 		# it came before the game began, so that its turnaround is already going on
 		visit.since = mini(sim.now, visit.ready_at - int(chance.randf_range(takes.gate_time_least, takes.gate_time_most) * SECOND))
@@ -927,6 +930,7 @@ func load_state(state: Dictionary) -> void:
 	pace = state["pace"]
 	turn = state["turn"]
 	SaveFields.write(_quick, state["quick"] as Dictionary)
+	book = LogBook.new()
 	SaveFields.write(book, state["book"] as Dictionary)
 	_next_number = state["next_number"]
 	next_arrival = state["next_arrival"]

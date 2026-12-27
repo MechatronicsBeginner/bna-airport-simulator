@@ -105,6 +105,11 @@ func ringing() -> PackedVector3Array:
 	return _bridges.ringing()
 
 
+## Forgets what was before, after skipping time or loading a game.
+func begin_again() -> void:
+	_ramp.begin_again()
+
+
 ## Lets the vehicles on the ramp wait for aircraft that go these ways, and for the push tugs on their way home.
 func let_pass(ways: Array[GiveWay.Way]) -> void:
 	_ramp.let_pass(ways + _gates.ways_home(), _gates.tugs_on_their_way())
