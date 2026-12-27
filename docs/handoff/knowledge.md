@@ -70,6 +70,9 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 
 ## Taxiing, tower and gates (version 4, `ops/`)
 
+- `TaxiRails` holds the shape of every line for every surrounding it occurs in (about 2,100 pieces). A path is put together from them in 0.4 ms instead of 3.9.
+  `OpsModule.warm_up()` works all of them out ahead, in about a second. Samples are 1 to 9 m apart, so never count metres in samples: use `TaxiPath.place_at()`.
+- What is kept in stores (`_paths`, `_ways`, pieces) may never change the game, or a loaded game goes on differently. So limits on work count tries, not time.
 - `TaxiNet` finds ways, `TaxiPath` turns them into a path with speeds, `GroundTrip` adds times and waits, `GroundPlan` says who holds which block
   when, `TaxiPlanner` plans a whole trip at once, so nobody can meet head on.
 - The flight module flies approach, landing and takeoff by full physics. It hands an aircraft over at the runway exit and gets it back when it is lined up.
@@ -95,6 +98,21 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
 - Orbit and chase views rise until nose, middle and tail are seen over roofs and jet bridges, and orbit picks an open side (`view/cameras/open_sight.gd`).
   They read `assets/buildings/roofs.png`, which `tools/ground/build_roofs.py` measures in the finished models. Run it again after every change of a building.
+- Skipping: `ops/skip_ahead.gd` is what a screen uses. It changes the pace of `OpsModule` by the command `ops.pace`: "watched" (full physics),
+  "by tables" (real tower, flights from `data/flight_tables/`) and "quick" (`ops/quick_tower.gd`, a few events for each visit). It never draws in
+  between: in the quick pace visits have no trip, so a snapshot cannot be shown. The last 25 minutes always go by tables.
+- After a change in `flight/` or `data/aircraft/` rerun `tools/flight/make_tables.gd`, and after one of the tower, the ways or the demand
+  `tools/ops/measure_tower.gd`. Then compare with `tests/skip_days.gd` (12 days, half an hour on four cores; `watched=tables` in two minutes).
+- Crews (`ops/services.gd`, `data/ops/pools.tsv`, `data/ops/services.tsv`): everything is booked at the moment when an aircraft docks, so its delay is known at once.
+  Bookings lie in `Visit.services`; the store in `Services` only makes them faster to search. A tug stays booked while its aircraft waits for a free taxiway.
+  Whoever is at work finishes when the player sends crews home. The sizes in the table are for 22 arrivals an hour: with 12 fuel trucks nobody waits, with 4 it takes an hour.
+- `Sim.save_state()` gives a deep copy. When what a module saves changes, raise `Sim.SAVE_VERSION`, add a step to `core/save_upgrades.gd` and keep a save
+  of the last version in `tests/saves/`. No version of the game with saves is out yet, so version 2 may still grow until Stop Gate 2.
+- `ops/gate_jobs.gd` is the timetable of all work at a gate and covers every gate. `gate_offers.tsv` only says which vehicles have a way there to be
+  drawn: 16 gates show no fuel truck, 13 no catering truck, although the work is done. `GateWork.chains` has all services, `GateWork.jobs` only what is drawn.
+- Flights follow the hours of `data/ops/hourly_demand.tsv` (its numbers are estimates). Tests that need a full airport call `ops.keep_steady()` before
+  `sim.start()`. The game begins at 6:00, a simulation without `run_until()` before `start()` at midnight, when nothing happens.
+- `Visit.due_out` is the timetable, `ready_at` the moment when it can really leave, `ops/log_book.gd` counts landings, takeoffs, pushes and delays by hour.
 - Everything at a gate follows from the visit and the time (`ops/turnaround.gd`, `data/ops/gate_jobs.tsv`), so replays and saves need nothing extra.
   `tools/vehicles/flight_gates.py` lays the ways of vehicles and tug, `tools/people/flight_crews.py` those of the crews around them. People carry their
   shift in `assets/people/shifts.tsv`: rest near the wall, way in, a round that repeats, way out.
@@ -107,6 +125,8 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - The line into a stand must stay one way. Its first metres lie on the taxilane, so one of its corners can fall on a node there. In version 4.1 the line of C22 was
   cut in two that way: half of it counted as a push of its own, and the aircraft jumped 67 m when the tug began. `tests/test_taxi.gd` now follows every push to
   its stand. One-hour runs do not find such a thing, because only one side of one gate was wrong. Whole random days do.
+- A driver must see to the end of a reserved stretch before driving in (`FARTHEST` in `give_way.gd`). Seeing only 70 m, baggage tugs got shut in between two aircraft: 2 of 12
+  hours went wrong in version 4.2. Known rest: with seed 10 a bus is brushed for one second at (587, 566). The quick test runs seed 7 only.
 - Vehicles that wait for aircraft (`give_way.gd`) must not forget what made them back up. When they did, they came forward again as soon as it was out of
   sight, and dithered until the aircraft was there.
 
@@ -151,7 +171,8 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 - `assets/ground/grass.png` says for every 8 m by 8 m whether any grass grows there. `tools/ground/build_grass.py` makes it from `ground.png` and
   `road_map.png`: run it again when one of them changes.
 - People who stand still are not looked at until their next move (`Row.quiet_until` in `world/people/crew_view.gd`).
-- The tower's longest thought takes about 33 ms in the cloud, so about 11 ms on the laptop, a few times an hour.
+- The tower's longest thought takes 3.2 to 3.5 ms (seed 20017, whole day, December 27; it was 25 ms). It looks four times a second and thinks one way through each
+  time. Measure with `nice -n -20`: the slowest of 576,000 steps is otherwise often another program that got in between (up to 6 ms in one run).
 
 ## Liveries of the 737-800
 
@@ -176,3 +197,7 @@ From the [airport's page](https://flynashville.com/flights/airline-information),
 
 `plan_traffic.py`, `place_vehicles.py`, `place_stations.py`, `place_people.py`, `place_riders.py`, `build_wear.py`, then the markings. The stations and riders only when
 the bus stops change. `tools/workshop/shade.py` needs the `.glb` files of all models, not only of the changed one.
+- A game that goes to another moment (skip, load) must tell everything that remembers the last one: `Game._restart_view()`. `GiveWay` takes a step back in time for a replay, in
+  which no driver decides anything, so it needs `begin_again()`. `tests/play_screens.gd` plays the real game through its buttons and checks this; run it after changes in `ui/`.
+- Skipped days know no delays beyond about 9 minutes unless a crew is too small: the waits are averages of twentieths. So "Next problem" finds what the crews cause, and with
+  the crews of a new game it finds nothing in a whole season.

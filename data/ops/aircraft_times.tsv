@@ -1,0 +1,9 @@
+# How long each type of aircraft takes for what the airport has to plan ahead. One row for each type, named like its table in data/aircraft.
+# approach_time, approach_wind: measured with tools/ops/measure_flights.gd: from approach_distance (rules.tsv) to the threshold in calm air, and how
+#   much longer it takes for each metre a second of headwind.
+# roll_time: measured likewise: from the threshold to the exit, 54 to 67 s.
+# exit_from: measured in the simulation: with ordinary braking a 737-800 can leave the runway from here on, metres past the threshold.
+# takeoff_roll: measured likewise: from the clearance until the wheels have left the ground, 39 to 50 s.
+# gate_time_least, gate_time_most: Southwest plans 737 turnarounds of 35 to 50 minutes, the other airlines up to an hour.
+type	approach_time [s]	approach_wind [s/(m/s)]	roll_time [s]	exit_from [m]	takeoff_roll [s]	gate_time_least [min]	gate_time_most [min]
+b738	180	3.2	60	2000	50	38	60

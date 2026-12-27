@@ -6,6 +6,8 @@ extends Node3D
 ## The start script on the laptop adds report=PATH, see SpeedLog.
 ## Pictures without a player: see PictureRun.
 
+## Hour of the first day at which a new game begins: the aircraft that stayed the night leave.
+const FIRST_HOUR: float = 6.0
 const TYPE: String = "b738"
 ## Drawings of aircraft that are built while the game loads: as many as the airport had at once in the tests.
 const DRAWINGS: int = 31
@@ -22,6 +24,8 @@ const AIM_POINT: float = 420.0
 const TOWER: Vector3 = Vector3(265.5, 48.8, -889.7)
 ## Seconds the list of controls stays open after the start.
 const HELP_TIME: float = 25.0
+## Real-time milliseconds granted to SkipAhead per frame.
+const SKIP_SLICE_MS: int = 60
 ## Pictures drawn behind the loading screen, because the first ones take the graphics chip longest.
 const WARM_UP: int = 12
 ## The loudspeakers never get more than this, in dB below full scale.
@@ -59,7 +63,16 @@ var _strip: FlightStrip
 var _card: LandingCard
 var _replay_bar: ReplayBar
 var _list: FlightList
+var _chart: GateChart
+var _crews: CrewPanel
+var _saves: SavePanel
+var _skip_overlay: SkipOverlay
+var _skip: SkipAhead = null
+var _last_autosave_day: int = 0
 var _flights_button: Button
+var _gates_button: Button
+var _crews_button: Button
+var _saves_button: Button
 var _weather_button: Button
 var _around_button: Button
 var _sound_button: Button
@@ -120,11 +133,18 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _ready_to_play:
 		return
+	if _skip != null:
+		_skip.work(SKIP_SLICE_MS)
+		_skip_overlay.set_progress(_skip.share())
+		if _skip.is_over():
+			_finish_skip()
+		return
 	var began: int = Time.get_ticks_usec()
 	if replay.active:
 		show_now(0.0 if _replay_bar.held() else replay.advance(delta), delta)
 	else:
 		show_now(clock.advance(delta), delta)
+		_check_autosave()
 	_spent = Time.get_ticks_usec() - began
 
 
@@ -152,15 +172,15 @@ func show_now(passed: float, delta: float) -> void:
 	if replay.active:
 		_replay_bar.show_moment()
 	else:
-		_time_bar.show_clock(clock.paused, clock.speed)
+		_time_bar.show_clock(clock.paused, clock.speed, moment)
 	puffs.show_time(moment, _flight(clock.after).weather)
 	var speed: float = replay.speed if replay.active else float(clock.speed)
 	sounds.play_moment(tape, everybody, moment, passed, speed, rig.position, RIDING.get(rig.view, 0.0))
 	sounds.ring(airport.ringing(), passed, speed)
-	_show_panels(after, moment, delta)
+	_show_panels(after, works, moment, delta)
 
 
-func _show_panels(after: Snapshot, moment: float, delta: float) -> void:
+func _show_panels(after: Snapshot, works: Dictionary[String, GateWork], moment: float, delta: float) -> void:
 	var picture: OpsPicture = after.parts[&"ops"] as OpsPicture
 	var visit: Visit = picture.find(number)
 	var state: AircraftState = aircraft.state_of(number)
@@ -178,6 +198,10 @@ func _show_panels(after: Snapshot, moment: float, delta: float) -> void:
 		_stand_at_edge(state.runway)
 	if _list.visible:
 		_list.show_flights(picture.visits, aircraft.state_of, _to_go, number, moment, delta)
+	if _chart.visible:
+		_chart.show_gates(picture.visits, works, moment, sim.now, delta, func(num: int) -> bool: return aircraft.view_of(num) != null)
+	if _crews.visible:
+		_crews.show_crews(delta)
 	weather.show_runways(picture.ends)
 	_around_button.disabled = replay.active or state == null or state.phase not in ["approach", "flare"]
 
@@ -208,12 +232,16 @@ func seconds_on_screen() -> float:
 
 ## Follows an aircraft with the camera.
 func follow(wanted: int) -> void:
+	if _skip != null:
+		return
 	if aircraft.view_of(wanted) != null:
 		controls.select(aircraft.view_of(wanted))
 
 
 ## Follows whoever lands next after the one that is followed now. If nobody is on approach, the camera waits until somebody is.
 func follow_next_landing() -> void:
+	if _skip != null:
+		return
 	stop_replay()
 	var next: int = _next_to_land()
 	if next != 0:
@@ -269,10 +297,16 @@ func _begin() -> void:
 
 ## Makes the weather what the panel says.
 func _change_weather() -> void:
+	if _skip != null:
+		return
 	picture_test.stop()
 	var refusal: String = sim.submit(FlightModule.WEATHER, weather.weather())
 	assert(refusal == "", refusal)
 	clock.refresh()
+	_apply_weather()
+
+
+func _apply_weather() -> void:
 	var light: Array = weather.light()
 	var now: Weather = _flight(clock.after).weather
 	airport.set_wind(now.wind_from, now.wind_speed)
@@ -280,6 +314,8 @@ func _change_weather() -> void:
 
 
 func toggle_pause() -> void:
+	if _skip != null:
+		return
 	if replay.active:
 		replay.paused = not replay.paused
 	else:
@@ -288,12 +324,15 @@ func toggle_pause() -> void:
 
 ## Shows the landing of the followed aircraft again from shortly before the touchdown, or the last landing of all.
 func start_replay() -> void:
+	if _skip != null:
+		return
 	if tape.touchdown_of(number) < 0.0 and tape.last_landed() > 0:
 		number = tape.last_landed()
 	var touchdown: float = tape.touchdown_of(number)
 	replay.start(touchdown)
 	if not replay.active:
 		return
+	_set_live_screens_enabled(false)
 	_replay_bar.begin(touchdown)
 	_replay_bar.visible = true
 	_time_bar.visible = false
@@ -301,13 +340,106 @@ func start_replay() -> void:
 
 func stop_replay() -> void:
 	replay.stop()
+	_set_live_screens_enabled(true)
 	_replay_bar.visible = false
 	_time_bar.visible = true
 
 
+func _set_live_screens_enabled(enabled: bool) -> void:
+	if not enabled:
+		for button: Button in [_gates_button, _crews_button, _saves_button]:
+			button.button_pressed = false
+		_saves.release_inputs()
+	_gates_button.disabled = not enabled
+	_crews_button.disabled = not enabled
+	_saves_button.disabled = not enabled
+	_time_bar.set_skip_enabled(enabled)
+
+
+func _start_skip(goal: SkipAhead.Goal) -> void:
+	if _skip != null or replay.active:
+		return
+	_time_bar.close_skip_menu()
+	for button: Button in [_flights_button, _gates_button, _crews_button, _saves_button, _weather_button, _help_button]:
+		button.button_pressed = false
+	_saves.release_inputs()
+	_skip = SkipAhead.new(sim, ops, goal)
+	# nobody sees the world behind the bar, and drawing it would take longer than the skipping
+	get_viewport().disable_3d = true
+	_skip_overlay.begin(goal)
+
+
+func _finish_skip() -> void:
+	var goal: SkipAhead.Goal = _skip.goal
+	var found: bool = _skip.found
+	_skip = null
+	get_viewport().disable_3d = false
+	_skip_overlay.visible = false
+	_restart_view()
+	_check_autosave()
+	if goal == SkipAhead.Goal.PROBLEM:
+		_gates_button.button_pressed = true
+		if not found:
+			_chart.show_notice("No problems this season")
+		elif not ops.problems.is_empty():
+			_chart.focus_problem(ops.problems[-1])
+			follow(int(ops.problems[-1]["number"]))
+
+
+func _on_game_loaded() -> void:
+	_saves_button.button_pressed = false
+	_saves.release_inputs()
+	_restart_view()
+	weather.show_weather(_flight(clock.after).weather)
+	_apply_weather()
+	_sync_autosave_day()
+
+
+func _check_autosave() -> void:
+	var day: int = SimTime.day_of(sim.now)
+	var time_of_day: int = SimTime.time_of_day(sim.now)
+	if day > _last_autosave_day and time_of_day >= SavePanel.AUTOSAVE_HOUR * SimTime.HOUR:
+		_last_autosave_day = day
+		_saves.write_autosave()
+
+
+func _sync_autosave_day() -> void:
+	var day: int = SimTime.day_of(sim.now)
+	var time_of_day: int = SimTime.time_of_day(sim.now)
+	_last_autosave_day = day if time_of_day >= SavePanel.AUTOSAVE_HOUR * SimTime.HOUR else day - 1
+
+
+## Resets every view/cache that remembers the old moment after skipping time or loading a save.
+func _restart_view() -> void:
+	clock.restart()
+	tape.clear()
+	stop_replay()
+	stage.clear()
+	puffs.clear(clock.moment())
+	if clock.ticked.is_connected(sounds.record):
+		clock.ticked.disconnect(sounds.record)
+	sounds.queue_free()
+	sounds = FlightSounds.new()
+	add_child(sounds)
+	clock.ticked.connect(sounds.record)
+	_notes.clear()
+	_waits_for_landing = false
+	_told_ways = -INF
+	_edge = ""
+	airport.begin_again()
+	controls.select(null)
+	number = 0
+	_chart.look_again()
+	_crews.look_again()
+	_list.look_again()
+	_show_everybody()
+	follow_next_landing()
+	show_now(0.0, 0.0)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
-	if not _ready_to_play or not key.pressed or key.echo:
+	if not _ready_to_play or _skip != null or not key.pressed or key.echo:
 		return
 	match key.keycode:
 		KEY_SPACE:
@@ -316,6 +448,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			follow_next_landing()
 		KEY_L:
 			_flights_button.button_pressed = not _flights_button.button_pressed
+		KEY_G:
+			if not _gates_button.disabled:
+				_gates_button.button_pressed = not _gates_button.button_pressed
 		KEY_F11:
 			var full: bool = get_window().mode == Window.MODE_FULLSCREEN
 			get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
@@ -351,7 +486,10 @@ func _start_simulation() -> void:
 	sim.add_module(ops)
 	var pose: GroundPose = GroundPose.new(ops.net, flights.ground, flights.types)
 	stage = Stage.new(pose, Turnaround.new(pose, errors))
+	sim.run_until(int(FIRST_HOUR * SimTime.HOUR))
 	sim.start()
+	ops.warm_up()
+	_sync_autosave_day()
 	clock = PlayClock.new(sim)
 	clock.ticked.connect(tape.add)
 	for error: String in errors:
@@ -418,10 +556,18 @@ func _build_panels(layer: CanvasLayer) -> void:
 	tops.add_child(row)
 	_flights_button = UiStyle.button("Flights", k, true)
 	row.add_child(_flights_button)
+	_gates_button = UiStyle.button("Gates", k, true)
+	row.add_child(_gates_button)
+	_crews_button = UiStyle.button("Crews", k, true)
+	row.add_child(_crews_button)
+	_saves_button = UiStyle.button("Saves", k, true)
+	row.add_child(_saves_button)
 	_weather_button = UiStyle.button("Weather", k, true)
 	row.add_child(_weather_button)
 	_around_button = UiStyle.button("Go around", k)
-	_around_button.pressed.connect(func() -> void: sim.submit(FlightModule.GO_AROUND, {"number": number}))
+	_around_button.pressed.connect(func() -> void:
+		if _skip == null:
+			sim.submit(FlightModule.GO_AROUND, {"number": number}))
 	row.add_child(_around_button)
 	_sound_button = UiStyle.button("Sound", k, true)
 	_sound_button.button_pressed = true
@@ -440,6 +586,32 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_list.chosen.connect(follow)
 	left.add_child(_list)
 	_flights_button.toggled.connect(func(on: bool) -> void: _list.visible = on; _list.look_again())
+	_chart = GateChart.new(k, ops)
+	_chart.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_chart.visible = false
+	_chart.chosen.connect(follow)
+	left.add_child(_chart)
+	_gates_button.toggled.connect(func(on: bool) -> void:
+		_chart.visible = on
+		_chart.show_notice("")
+		_chart.look_again())
+	_crews = CrewPanel.new(k, sim, ops)
+	_crews.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_crews.visible = false
+	_crews.changed.connect(func() -> void: clock.refresh(); _chart.look_again())
+	left.add_child(_crews)
+	_crews_button.toggled.connect(func(on: bool) -> void: _crews.visible = on; _crews.look_again())
+	_saves = SavePanel.new(k, sim)
+	_saves.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_saves.visible = false
+	_saves.loaded.connect(_on_game_loaded)
+	left.add_child(_saves)
+	_saves_button.toggled.connect(func(on: bool) -> void:
+		_saves.visible = on
+		if on:
+			_saves.refresh()
+		else:
+			_saves.release_inputs())
 	weather = WeatherPanel.new(k)
 	weather.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	weather.visible = false
@@ -449,14 +621,18 @@ func _build_panels(layer: CanvasLayer) -> void:
 	# all open below the buttons, so only one at a time
 	var one_of: ButtonGroup = ButtonGroup.new()
 	one_of.allow_unpress = true
-	for button: Button in [_flights_button, _weather_button, _help_button]:
+	for button: Button in [_flights_button, _gates_button, _crews_button, _saves_button, _weather_button, _help_button]:
 		button.button_group = one_of
 	_time_bar = TimeBar.new(k)
 	_panels.add_child(_time_bar)
 	_time_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, roundi(UiStyle.EDGE * k))
 	_time_bar.pause_asked.connect(toggle_pause)
-	_time_bar.speed_asked.connect(func(speed: int) -> void: clock.speed = speed; clock.paused = false)
+	_time_bar.speed_asked.connect(func(speed: int) -> void:
+		if _skip == null:
+			clock.speed = speed
+			clock.paused = false)
 	_time_bar.next_asked.connect(follow_next_landing)
+	_time_bar.skip_asked.connect(_start_skip)
 	_strip = FlightStrip.new(k)
 	_panels.add_child(_strip)
 	_card = LandingCard.new(k)
@@ -469,26 +645,38 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_panels.add_child(_replay_bar)
 	picture_test = PictureTest.new(rig, k)
 	_panels.add_child(picture_test)
+	# last, so that it covers all the others
+	_skip_overlay = SkipOverlay.new(k)
+	_panels.add_child(_skip_overlay)
 	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar, picture_test]:
 		each.resized.connect(_arrange.bind(tops))
-	for each: Control in [_list, weather, help]:
+	for each: Control in [_list, _chart, _crews, _saves, weather, help]:
 		each.visibility_changed.connect(_arrange.bind(tops))
 	_arrange(tops)
 
 
-## The strip sits in the middle of the top edge, or one row lower on a narrow screen.
+## The strip sits in the top edge between the buttons and the clock, as near to the middle as it can, or one row lower on a narrow screen.
 func _arrange(tops: Control) -> void:
 	var edge: float = UiStyle.EDGE * controls.ui_scale()
-	var room: float = _panels.size.x - 2.0 * maxf(tops.size.x, _time_bar.size.x) - 4.0 * edge
-	var row: float = 0.0 if _strip.size.x < room else _time_bar.size.y + edge * 0.6
-	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
+	var from: float = tops.size.x + 2.0 * edge
+	var until: float = _panels.size.x - _time_bar.size.x - 2.0 * edge - _strip.size.x
+	var middle: float = (_panels.size.x - _strip.size.x) / 2.0
+	var row: float = 0.0 if from <= until else _time_bar.size.y + edge * 0.6
+	_strip.position = Vector2(clampf(middle, from, until) if row == 0.0 else middle, edge + row).round()
 	# in the lower row an open panel would lie under it
-	_strip.visible = row == 0.0 or not (_flights_button.button_pressed or _weather_button.button_pressed or _help_button.button_pressed)
+	var any_panel: bool = _flights_button.button_pressed or _gates_button.button_pressed \
+			or _crews_button.button_pressed or _saves_button.button_pressed \
+			or _weather_button.button_pressed or _help_button.button_pressed
+	_strip.visible = row == 0.0 or not any_panel
 	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
 	var bar_top: float = _panels.size.y - (CameraBar.BUTTON.y + 2.0 * CameraBar.PADDING + CameraBar.BOTTOM) * controls.ui_scale()
 	# the size of a panel is not known before its first picture, what it needs is
-	_list.room = bar_top - edge - tops.get_combined_minimum_size().y - _list.get_parent().get_theme_constant("separation") - edge * 0.6
+	var sep: float = _list.get_parent().get_theme_constant("separation")
+	var panel_room: float = bar_top - edge - tops.get_combined_minimum_size().y - sep - edge * 0.6
+	_list.room = panel_room
+	_chart.room = panel_room
+	_saves.room = panel_room
 	_replay_bar.position = Vector2((_panels.size.x - _replay_bar.size.x) / 2.0, bar_top - _replay_bar.size.y - edge * 0.6).round()
 	picture_test.position = Vector2((_panels.size.x - picture_test.size.x) / 2.0, _replay_bar.position.y - picture_test.size.y - edge * 0.6).round()
 
@@ -498,7 +686,10 @@ func _read_choices() -> void:
 	for option: String in rows:
 		if _options.has(option):
 			weather.choose(rows[option], _options[option])
-	var panels: Dictionary[String, Button] = {"flights": _flights_button, "weather": _weather_button, "help": _help_button}
+	var panels: Dictionary[String, Button] = {
+		"flights": _flights_button, "gates": _gates_button, "crews": _crews_button, "saves": _saves_button,
+		"weather": _weather_button, "help": _help_button,
+	}
 	for panel: String in panels:
 		panels[panel].button_pressed = _options.get("panel", "") == panel
 

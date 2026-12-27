@@ -13,6 +13,7 @@ func test_twenty_minutes_with_real_flights() -> void:
 	var ops: OpsModule = OpsModule.new(flights, errors)
 	sim.add_module(flights)
 	sim.add_module(ops)
+	ops.keep_steady()
 	flights.weather.wind_from = deg_to_rad(180.0)
 	flights.weather.wind_speed = 5.0
 	equal("\n".join(errors), "", "the airport")

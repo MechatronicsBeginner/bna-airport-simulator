@@ -25,6 +25,9 @@ const SQUARE: float = 27.0
 const STEP: float = 2.0
 const AHEAD: float = 70.0
 const BACK: float = 30.0
+## Where an aircraft follows the lane, more than AHEAD is reserved in one piece. Then a driver looks on to where it ends, but not farther than this.
+## Somebody who drove in and found the far end shut could neither go on nor get out in time.
+const FARTHEST: float = 300.0
 ## Seconds that a vehicle keeps free after an aircraft has gone and before it comes.
 const AFTER: float = 1.0
 const BEFORE: float = 2.5
@@ -39,8 +42,8 @@ const BRAKES: float = 1.4
 const BRAKES_HARD: float = 4.0
 const GAINS: float = 0.8
 const BACKS_UP: float = 1.3
-## How much faster than planned somebody drives who is late. With less than SOON seconds left to make up for it gets slower again.
-const HURRIES: float = 0.2
+## How much faster than planned somebody drives who is late. With 0.2, delays from one crossing to the next added up to 8 minutes on a busy ramp. With less than SOON seconds left to make up for it gets slower again.
+const HURRIES: float = 0.3
 const SOON: float = 2.0
 ## Seconds between two looks. How many steps ahead other vehicles matter.
 const EVERY: float = 0.25
@@ -226,6 +229,12 @@ func see(ways: Array[Way], others: PackedVector3Array) -> void:
 				lane.forget(number)
 
 
+## Forgets everybody, after the game has gone to another moment. Going back alone would look like a replay, in which nobody decides anything.
+func begin_again() -> void:
+	see([], PackedVector3Array())
+	_latest = -INF
+
+
 ## Goes on to `now`, in seconds of game time, and sets how late every vehicle is.
 func go_to(now: float) -> void:
 	if now < _latest:
@@ -401,12 +410,19 @@ static func _reserved_near(driver: Driver, axle: float, now: float) -> Sight:
 	if lane.reserved.is_empty():
 		return sight
 	var count: int = lane.spots.size()
-	for index: int in range(floori((axle - driver.long - BACK) / lane.step), ceili((axle + driver.sees) / lane.step) + 1):
+	var index: int = floori((axle - driver.long - BACK) / lane.step) - 1
+	var enough: int = ceili((axle + driver.sees) / lane.step)
+	var farthest: int = mini(ceili((axle + FARTHEST) / lane.step), index + count - 1)
+	# free ground on which the whole vehicle fits
+	var room: int = ceili((driver.long + FRONT + 2.0 * GAP) / lane.step)
+	while index < enough:
+		index += 1
 		var place: int = posmod(index, count)
 		if lane.reserved.has(place):
 			var row: PackedFloat64Array = lane.reserved[place]
 			for at: int in range(0, row.size(), 3):
 				if row[at + 2] > now:
+					enough = mini(maxi(enough, index + room), farthest)
 					sight.metres.append(index * lane.step)
 					sight.from.append(row[at + 1])
 					sight.until.append(row[at + 2])

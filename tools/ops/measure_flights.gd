@@ -1,5 +1,5 @@
 extends SceneTree
-## Flies approaches and takeoffs by the full physics and prints how long they take, for the times in data/ops/rules.tsv.
+## Flies approaches and takeoffs by the full physics and prints how long they take, for the times in data/ops/aircraft_times.tsv.
 ##
 ## Arguments after --: flights=6 (for every runway, wind and surface).
 
@@ -31,7 +31,7 @@ func _measure(ops: OpsModule, flights: FlightModule, end: String, wind: float, s
 	flights.news_to = &""
 	flights.weather.change({"wind_from": heading if wind >= 0.0 else heading + PI, "wind_speed": absf(wind), "wind_gust": absf(wind) * 1.3, "surface": surface})
 	sim.start()
-	var choice: OpsModule.Choice = ops.ways_in(end, "C21")[0]
+	var choice: OpsModule.Choice = ops.ways_in(end, "C21", OpsModule.TYPE)[0]
 	var approach: PackedFloat64Array = []
 	var roll: PackedFloat64Array = []
 	var start: PackedFloat64Array = []

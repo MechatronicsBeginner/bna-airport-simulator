@@ -8,7 +8,9 @@ const NEVER: float = INF
 var gate: String
 ## The aircraft's number in the simulation.
 var number: int
-## When each job of data/ops/gate_jobs.tsv begins and ends.
+## When each service begins and ends: passengers, bags, fuel, catering and push. Every aircraft gets all of them.
+var chains: Dictionary[String, Vector2] = {}
+## When each job of data/ops/gate_jobs.tsv begins and ends that can be seen here. A vehicle without a way to this gate does its work unseen.
 var jobs: Dictionary[String, Vector2] = {}
 ## When the tug begins to push, and when its bar is off again. NEVER while nobody knows.
 var pushed: float = NEVER

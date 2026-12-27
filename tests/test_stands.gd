@@ -6,8 +6,8 @@ const CONCOURSES: String = "res://data/airport/concourses.tsv"
 ## Metres between two places on an outline that are looked up on the map of roofs, and what is lower than this does not reach a wing.
 const GRID: float = 1.0
 const LOW: float = 2.0
-## An aircraft on its way out is looked at every so many places of its path, up to so many metres after the push.
-const EVERY: int = 4
+## An aircraft on its way out is looked at every so many metres of its path, up to so many metres after the push.
+const EVERY: float = 8.0
 const ONWARD: float = 60.0
 ## Metres that a vehicle on its round keeps from a standing aircraft, and between the places of the round that are looked at.
 const ROOM: float = 1.0
@@ -79,12 +79,10 @@ func test_aircraft_have_room_at_their_stands_and_on_the_way_out() -> void:
 				continue
 			var gone: PackedStringArray = stand.sides[side].empty.duplicate()
 			gone.append(gate)
-			for index: int in range(0, path.at.size(), EVERY):
-				if path.at[index] > path.at[path.pushed] + ONWARD:
-					break
+			for step: int in int((path.at[path.pushed] + ONWARD) / EVERY) + 1:
 				looked += 1
-				var plane: Array[GroundShapes.Shape] = GroundShapes.aircraft(gate, Vector3(path.east[index], path.north[index], path.heading[index]))
-				_look(gate, "%.0f m on its way out" % path.at[index], plane, roofs, bridges, planes, gone, faults)
+				var plane: Array[GroundShapes.Shape] = GroundShapes.aircraft(gate, path.place_at(step * EVERY))
+				_look(gate, "%.0f m on its way out" % (step * EVERY), plane, roofs, bridges, planes, gone, faults)
 	print("        %d gates, %d places on the ways out" % [_taken.size(), looked])
 	check(_taken.size() > 25 and looked > 1000, "too little was looked at")
 	check(faults.is_empty(), "%d faults: %s" % [faults.size(), "; ".join(faults.values().slice(0, 12))])

@@ -1,0 +1,7 @@
+# Crews and vehicles that all gates share. The player decides how many there are.
+# size: how many there are at the beginning. Design: enough for the busiest hours, with little to spare. most: more the player cannot have.
+pool	name	size	most
+bag_crews	Bag crews	19	40
+fuel_trucks	Fuel trucks	12	30
+catering_trucks	Catering trucks	11	30
+tugs	Push tugs	9	20

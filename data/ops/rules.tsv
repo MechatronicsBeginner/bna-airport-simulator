@@ -1,4 +1,5 @@
-# The numbers that the airport runs by. "Estimate" marks those without a measured source.
+# The numbers that the airport runs by. "Estimate" marks those without a measured source. Those that differ from one
+# type of aircraft to the next are in aircraft_times.tsv, and how many flights come at which hour is in hourly_demand.tsv.
 name	value	unit	source
 taxi_speed	20	kt	Boeing 737 flight crew training manual: about 20 kt on straight taxiways
 lane_speed	13	kt	Estimate: crews go slower between the gates
@@ -21,23 +22,18 @@ hold_at_least_every	200	m	Design: as above, where nothing crosses
 wait_most	600	s	Design: the longest wait that is planned ahead
 stop_cost	25	s	Design: a stop on the way counts as much as this much waiting at the gate
 approach_distance	15000	m	Design: an approach is flown by the full physics from here on, 8 nautical miles
-approach_time	180	s	Measured with tools/ops/measure_flights.gd: from there to the threshold in calm air
-approach_wind	3.2	s/(m/s)	Measured likewise: how much longer it takes for each metre a second of headwind
 first_distance	4500	m	Design: the first arrival of a new game begins here, so that something happens within a minute
 landing_gap	95	s	FAA order 7110.65: 3 nautical miles behind another airliner, about 75 s, and time to leave the runway
 landing_gap_mixed	150	s	Design: as above, with room for one takeoff in between
+line_up_takes	42	s	Measured with tools/ops/measure_tower.gd: from the clearance to line up until it stands on the runway. Only for days that are skipped
 takeoff_gap	60	s	FAA order 7110.65: 6000 ft and airborne at the least; about a minute in practice
 line_up_before	110	s	Design: an aircraft enters the runway only when the next arrival is this far from the threshold
 takeoff_before	52	s	Design: and begins to roll only when it is still this far
-takeoff_roll	50	s	Measured with tools/ops/measure_flights.gd: from the clearance until the wheels have left the ground, 39 to 50 s
 decision_time	14	s	Design: an arrival goes around when the runway will not be free and it is this far from the threshold, about half a mile
 again_after	480	s	Estimate: from a go-around back to the final approach
-exit_from	2000	m	Measured in the simulation: with ordinary braking a 737-800 can leave the runway from here on
-roll_time	60	s	Measured with tools/ops/measure_flights.gd: from the threshold to the exit, 54 to 67 s
 unsure	20	s	Design: extra time that an arrival keeps free around it, because nobody knows to the second when it leaves the runway
-gate_time_least	38	min	Southwest plans 737 turnarounds of 35 to 50 minutes
-gate_time_most	60	min	As above, and an hour for the other airlines
-arrivals_an_hour	22	1	Design: about half of what BNA has at its busiest, because only 27 gates have flights so far
+planned_in	7	min	Design: what the timetable allows from the threshold to the gate. In the simulation it takes 4 to 8 minutes
+steady_arrivals	22	1	Design: flights an hour, day and night alike, in the tests that keep the airport full. The game itself follows hourly_demand.tsv
 filled_at_start	16	1	Design: gates that are taken when a new game begins
 retry	15	s	Design: time between two tries to find a free way
 most_waiting	5	1	Design: places in the line at a runway end

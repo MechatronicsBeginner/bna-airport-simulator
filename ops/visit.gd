@@ -7,7 +7,7 @@ enum Phase {EXPECTED, APPROACH, ROLLOUT, TAXI_IN, PARKED, TAXI_OUT, WAITING, LIN
 const NAMES: PackedStringArray = ["expected", "on approach", "landing", "taxiing in", "at the gate", "taxiing out", "waiting for the runway",
 	"lining up", "taking off"]
 const STATE: PackedStringArray = ["number", "airline", "paint", "callsign", "type_id", "gate", "phase", "runway", "since", "next_try", "tries",
-	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at"]
+	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out", "is_problem", "services", "critical", "cause"]
 
 var number: int
 var airline: String
@@ -22,6 +22,9 @@ var runway: String = ""
 var since: int = 0
 var next_try: int = 0
 var ready_at: int = 0
+## When the timetable wants it at the gate and off again. It leaves later if it came too late for a whole turnaround.
+var due_in: int = 0
+var due_out: int = 0
 var tries: int = 0
 ## Its place in the line at the runway, 0 at the hold line.
 var place: int = 0
@@ -31,8 +34,15 @@ var pause: float = 0.0
 var distance: float = 0.0
 ## How the flight module left it at the runway exit, see Aircraft.handover(). Empty for one that was here when the game began.
 var handed_over: Dictionary = {}
-## When the tug began to push, milliseconds.
+## When the tug began to push, milliseconds. While time is skipped also when it will cross the threshold.
 var pushed_at: int = 0
+## By service of data/ops/services.tsv: when its crew begins, when it is done and when that crew can begin elsewhere, in milliseconds.
+var services: Dictionary = {}
+## The chain that is done last, on which the time at the gate depends, and why it left late, or "". See Services.
+var critical: String = ""
+var cause: String = ""
+## Whether it has been noted as one that left much too late.
+var is_problem: bool = false
 var trip: GroundTrip:
 	set(value):
 		trip = value
@@ -53,6 +63,7 @@ func copy() -> Visit:
 	var out: Visit = Visit.new()
 	for field: String in STATE:
 		out.set(field, get(field))
+	out.services = services.duplicate(true)
 	out.trip = trip
 	out.changes = changes
 	return out

@@ -138,6 +138,11 @@ func _init(kit: KitModels, people: PeopleModels) -> void:
 	show_at(0.0)
 
 
+## The game has gone to another moment.
+func begin_again() -> void:
+	_drivers.begin_again()
+
+
 ## Lets everybody wait for aircraft that go these ways, and for other vehicles, see give_way.gd.
 func let_pass(ways: Array[GiveWay.Way], others: PackedVector3Array) -> void:
 	_drivers.see(ways, others)

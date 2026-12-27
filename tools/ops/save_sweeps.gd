@@ -4,6 +4,8 @@ extends SceneTree
 ##
 ## Every way that ops can choose to and from the gates of data/ops/airlines.tsv counts, sample by sample.
 
+## Metres between two places of a path that are noted.
+const EVERY: float = 2.0
 const FILE: String = "res://data/airport/taxi_sweeps.json"
 const ABOUT: String = ("Where the nose wheel of an aircraft to or from each gate can be, with its heading: east [m], north [m], heading [deg], "
 		+ "one after the other. The lanes are what lies farther than 120 m from the own gate. Made by tools/ops/save_sweeps.gd; do not edit.")
@@ -53,13 +55,14 @@ func _init() -> void:
 
 
 func _note(gates: Dictionary[String, Dictionary], gate: String, path: TaxiPath) -> void:
-	var stand: int = path.at.size() - 1 if path.to_stand == gate else 0
-	for index: int in path.at.size():
-		var east: float = path.east[index]
-		var north: float = path.north[index]
+	var stand: Vector3 = path.place_at(path.length if path.to_stand == gate else 0.0)
+	for step: int in int(path.length / EVERY) + 1:
+		var place: Vector3 = path.place_at(step * EVERY)
+		var east: float = place.x
+		var north: float = place.y
 		if east < WEST or east > EAST or north < SOUTH or north > NORTH:
 			continue
-		var far: float = Vector2(east - path.east[stand], north - path.north[stand]).length()
+		var far: float = Vector2(east - stand.x, north - stand.y).length()
 		var places: Dictionary = gates[gate if far < NEAR else LANES]
-		var turn: float = fposmod(rad_to_deg(path.heading[index]), 360.0)
+		var turn: float = fposmod(rad_to_deg(place.z), 360.0)
 		places[Vector3i(roundi(east / SAME), roundi(north / SAME), roundi(turn / SAME_TURN))] = Vector3(east, north, turn)

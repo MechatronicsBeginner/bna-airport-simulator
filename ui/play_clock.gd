@@ -54,6 +54,13 @@ func refresh() -> void:
 	after = _sim.snapshot()
 
 
+## Resets the clock to the simulation's current moment after skipping time or loading a save.
+func restart() -> void:
+	after = _sim.snapshot()
+	before = after
+	_shown = _sim.now
+
+
 ## The moment on screen, milliseconds of game time.
 func moment() -> float:
 	return clampf(_shown, before.time, after.time)

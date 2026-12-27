@@ -1,0 +1,31 @@
+# Flights over the day, by the hour in which it begins. ESTIMATE: the airport publishes no hourly counts that could be read for this, so the shape follows
+# what a hub-and-spoke city like Nashville is known for: aircraft that stayed the night leave in a push before 8, waves at noon and in the afternoon,
+# a bank of arrivals in the evening that stays until morning, and hardly anybody from 1 to 5.
+# arrivals: flights that want to come. The busiest hours ask for about as much as 27 gates can take, which is half of the real airport's gates.
+# overnight: share of them that stays until the morning. Together about 22 aircraft.
+# morning: when those leave, as shares that add up to 100.
+hour	arrivals [1/h]	overnight [%]	morning [%]
+0	2	100	0
+1	0.3	100	0
+2	0	0	0
+3	0	0	0
+4	0	0	0
+5	1	0	20
+6	5	0	70
+7	14	0	10
+8	20	0	0
+9	19	0	0
+10	17	0	0
+11	21	0	0
+12	23	0	0
+13	20	0	0
+14	18	0	0
+15	21	0	0
+16	24	0	0
+17	23	0	0
+18	21	0	0
+19	22	0	0
+20	23	10	0
+21	20	25	0
+22	13	50	0
+23	7	85	0
