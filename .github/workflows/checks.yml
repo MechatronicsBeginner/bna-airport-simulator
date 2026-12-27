@@ -37,4 +37,5 @@ jobs:
       - name: Import the project
         run: timeout 1200 "$RUNNER_TEMP/$GODOT" --headless --path . --import
       - name: Quick tests
-        run: timeout 300 "$RUNNER_TEMP/$GODOT" --headless --path . --script res://tests/run.gd
+        # one program per test file: one after the other they take more than five minutes since the days of saves, crews and skipping came in
+        run: G="$RUNNER_TEMP/$GODOT" timeout 600 tools/test_side_by_side.sh
