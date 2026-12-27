@@ -6,11 +6,11 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Active State
 
-- **Now:** STOP GATE 2. Sprints 0 to 3 are done and in `main`
-- **Branch and holder:** `job/version-5`, Claude, nothing in work. `job/random-days`, nobody, ready for the 1,000 days
-- **Last verified commit:** 902d3cd on `job/version-5`, plus documents only
-- **Next:** Peter plays and answers whether it is fun. Nothing new begins before that
-- **Stop gate:** Stop Gate 2 waits for Peter
+- **Now:** STOP GATE 2 did not pass. Peter on December 27: "there is no game, I am not really running anything". What there is to do for the player is being designed anew
+- **Branch and holder:** `job/version-5`, Claude, nothing in work. `job/random-days`, nobody: wait, because the new design may change `ops/`
+- **Last verified commit:** 8d7bb93 on `job/version-5` (whoever gives way waits close to the others), merged into `main`
+- **Next:** Peter decides on the mechanics. No sprint begins before that
+- **Stop gate:** Stop Gate 2 stays closed
 
 ## Operating Rules for This Queue
 - Execute items strictly in order without pausing for usage checks or intermediate approvals.
@@ -89,7 +89,7 @@ demand is an estimate: no published hourly numbers for BNA were found.
 **Pause autonomous progression here and notify Peter.**
 1. [x] Merge Version 5 to `main`.
 2. [x] (card on `job/random-days`, the run itself is open) Queue `random-days` (1,000-day soak test on the finalized Version 5 `ops/` network) for Peter to run unattended locally or on his Linux server.
-3. [ ] Peter playtests Version 5 via `git pull` + `G --path .` and answers: *Is running this airport fun?*
+3. [ ] Peter playtests Version 5 via `git pull` + `G --path .` and answers: *Is running this airport fun?* First answer, December 27: no, there is nothing to do but watch.
 
 ---
 

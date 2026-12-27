@@ -172,7 +172,8 @@ func _cheapest(base: GroundTrip, patience: int, free: int, closed: Array[PackedI
 			if head < waiting.size():
 				var first: int = waiting[head]
 				var cost: float = costs[first] + (delay - first) * SECONDS_A_STEP + stop_cost
-				if cost < least:
+				# it is the same wait anywhere on the way, so it is spent at the last place before the others, where one can see what it is for
+				if cost <= least:
 					least = cost
 					from[delay] = first
 			next[delay] = least

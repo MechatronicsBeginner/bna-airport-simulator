@@ -7,7 +7,8 @@ enum Phase {EXPECTED, APPROACH, ROLLOUT, TAXI_IN, PARKED, TAXI_OUT, WAITING, LIN
 const NAMES: PackedStringArray = ["expected", "on approach", "landing", "taxiing in", "at the gate", "taxiing out", "waiting for the runway",
 	"lining up", "taking off"]
 const STATE: PackedStringArray = ["number", "airline", "paint", "callsign", "type_id", "gate", "phase", "runway", "since", "next_try", "tries",
-	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out", "is_problem", "services", "critical", "cause"]
+	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out", "is_problem", "services", "critical", "cause",
+	"gives_way_to"]
 
 var number: int
 var airline: String
@@ -43,6 +44,8 @@ var critical: String = ""
 var cause: String = ""
 ## Whether it has been noted as one that left much too late.
 var is_problem: bool = false
+## For each stop on its trip, by sample of the path: the callsign of whoever goes first.
+var gives_way_to: Dictionary = {}
 var trip: GroundTrip:
 	set(value):
 		trip = value
@@ -87,6 +90,8 @@ func doing(time: float) -> String:
 			return "pushing back"
 		if phase == Phase.TAXI_OUT and trip.path.from_stand != "" and time < trip.time_at(trip.path.at[trip.path.pushed], true):
 			return "starting engines"
-		if trip.moment(time)[2] <= 0.0:
-			return "gives way"
+		var moment: PackedFloat64Array = trip.moment(time)
+		if moment[2] <= 0.0:
+			var other: String = gives_way_to.get(int(moment[0]), "")
+			return "gives way to %s" % other if other != "" else "gives way"
 	return NAMES[phase]
