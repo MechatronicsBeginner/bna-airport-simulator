@@ -5,7 +5,7 @@ extends RefCounted
 ## see TowerWaits. A few events for each visit take the place of four looks a second.
 
 ## What an event is about. Saved games hold these numbers.
-enum Step {ARRIVAL, APPROACH, LANDED, DOCKED, LATE, READY, AT_LINE, RUNWAY, AIRBORNE}
+enum Step {ARRIVAL, APPROACH, LANDED, DOCKED, LATE, READY, AT_LINE, RUNWAY, AIRBORNE, ROLLS}
 
 const SECOND: float = 1000.0
 ## Milliseconds from the threshold until the wheels touch, and until somebody may enter the runway behind.
@@ -120,6 +120,8 @@ func handle(sim: Sim, ops: OpsModule, data: Dictionary) -> void:
 		Step.AT_LINE:
 			visit.enter(Visit.Phase.WAITING, sim.now)
 			_serve(sim, ops, visit.runway)
+		Step.ROLLS:
+			visit.enter(Visit.Phase.TAKEOFF, sim.now)
 		Step.AIRBORNE:
 			ops.book.note_takeoff(sim.now)
 			ops.say_goodbye(sim, visit)
@@ -205,9 +207,10 @@ func _leave(sim: Sim, ops: OpsModule, visit: Visit) -> void:
 		break
 	var traffic: int = moving(ops)
 	visit.pushed_at = sim.now + int((ops.rules.push_notice + waits.draw(TowerWaits.PUSH, traffic, _chance(sim))) * SECOND)
+	# before it leaves the gate: the reason for a delay depends on when it docked
+	ops.note_push(sim, visit)
 	ops.runways[best.end].queue.append(visit.number)
 	visit.enter(Visit.Phase.TAXI_OUT, sim.now)
-	ops.note_push(sim, visit)
 	takes += waits.draw(TowerWaits.TAXI_OUT, traffic, _chance(sim))
 	_tell(sim, ops, visit.pushed_at + int(takes * SECOND), Step.AT_LINE, visit.number)
 
@@ -241,7 +244,8 @@ func _serve(sim: Sim, ops: OpsModule, end_name: String) -> void:
 	rolls = maxi(rolls, use.last_airborne + int(rules.takeoff_gap * SECOND))
 	use.last_airborne = rolls + int((takes.takeoff_roll) * SECOND)
 	use.queue.remove_at(use.queue.find(visit.number))
-	visit.enter(Visit.Phase.TAKEOFF, sim.now)
+	visit.enter(Visit.Phase.LINE_UP, sim.now)
+	_tell(sim, ops, rolls, Step.ROLLS, visit.number)
 	_tell(sim, ops, use.last_airborne, Step.AIRBORNE, visit.number)
 
 

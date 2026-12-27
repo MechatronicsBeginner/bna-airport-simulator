@@ -96,6 +96,19 @@ func test_nobody_is_in_two_places() -> void:
 			check(busy <= ops.services.pools[pool].size, "%s: %d %s at work" % [SimTime.text(sim.now), busy, pool])
 
 
+## Days that are skipped give the same reasons as days that are watched.
+func test_skipped_days_know_the_reasons() -> void:
+	var sim: Sim = _airport(64, HOUR_BEGINS)
+	var ops: OpsModule = sim.module(&"ops") as OpsModule
+	sim.submit(OpsModule.SIZE_POOL, {"pool": "fuel_trucks", "size": FEW_TRUCKS})
+	sim.submit(OpsModule.PACE, {"pace": OpsModule.QUICKLY})
+	sim.run_until(HOUR_ENDS * SimTime.HOUR)
+	_print("%d fuel trucks, skipped" % FEW_TRUCKS, ops)
+	check(ops.book.average_delay() > 600.0, "too few trucks cost nothing")
+	for cause: String in ops.book.causes:
+		check(cause == "fuel" or _late(ops, cause) < _late(ops, "fuel"), "%s counts as a worse reason than the fuel" % cause)
+
+
 func _docked(number: int, since: int, takes: AircraftTimes) -> Visit:
 	var visit: Visit = Visit.new()
 	visit.number = number
