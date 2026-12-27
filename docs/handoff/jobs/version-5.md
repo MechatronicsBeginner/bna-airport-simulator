@@ -13,6 +13,7 @@ Peter can run the airport as a manager: every flight is served from shared crews
 Everything is built, the screens by Gemini are reviewed and in. Stop Gate 2: Peter plays `main` and answers whether running this airport is fun. On December 27 Peter saw
 Southwest 4206 stand still near the runway for somebody a mile away (seed 1798394129). Repaired: whoever waits does so close to the others, arrivals keep a margin around
 their plan until they have left the runway, and the flight list says who goes first. Any further fault that Peter reports is repaired here.
+Skipped and watched days agree within 1 % with flights by tables. The comparison with the full physics was not repeated after this repair.
 
 ## Next steps
 
