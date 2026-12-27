@@ -1,7 +1,7 @@
 # What one has to know that the code does not say
 
 For every AI that works here. Facts only, with a date where they can change. Correct a line when it turns out wrong, do not add a second one.
-Last full pass: December 25, 2026.
+Last full pass: December 25, 2026. Storage, delivery and gates checked on December 27, 2026.
 
 ## What Peter wants
 
@@ -21,7 +21,8 @@ Wishes for later, not in work unless a job says so:
 - Rain and night operations. The wet surface still looks strange.
 - The whole area around the satellite is wrong. Peter sent six pictures on December 24 and said how it works: "The area where he busses drop
   passengers off at the satellite concourse is raised up so you walk in at the correct height. it's like a ramp with the turning loop being down and
-  the exit also going down". **Claude** rebuilds it from them (the pictures and the measures are in Claude's project files).
+  the exit also going down". **Parked on purpose until Peter has approved Stop Gate 2** (`docs/SPRINT_QUEUE.md`): the unfinished building, raised lane, buses and
+  measures lie on `job/satellite-parked`, with a job card. One test, `test_riders`, fails there. Do not merge that branch and do not start on it.
 - Peter's trip may bring photos and video of the airport.
 
 Weak points nobody has fixed: Donelson Pike's old route, missing localizers for 20R, 20L and 13, no roads beyond 3 km, free and gear cameras that pass
@@ -33,10 +34,14 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - **Peter's laptop**: Windows, NVIDIA RTX 3500 Ada with 12 GB, i7-13800H, 32 GB, 2560x1600 at a fixed 165 Hz. The game draws here for real.
 - **Claude's cloud workspace**: Linux without a graphics chip. Pictures take 15 to 40 seconds each and cannot show faults of the NVIDIA chip.
 - **GitHub**: quick tests after every push, about 2 minutes, after changed pictures up to 10.
-- Not on GitHub, only in Claude's project files: built versions, map and laser scan sources, and work data for the ground. So tools under
+- **GitHub is the only truth** for code, specifications and the state of jobs. `docs/cloud-storage-audit.md` lists every place and what it holds.
+- Not on GitHub, only in Claude's project files: map and laser scan sources, work data for the ground, old versions. So tools under
   `tools/ground`, `tools/map`, `tools/workshop`, `tools/terminal`, `tools/people` and `tools/hangar` cannot run on the laptop.
-- Claude builds and sends versions. Peter gets them through a Google Drive folder. The start file skips unpacking when a version of the same name is
-  there, so every build needs a new name.
+- **Peter plays from Git** since December 25: `bna-play` in PowerShell fetches and starts `C:\BNA\game`. No builds and no uploads, unless Peter asks for a milestone archive.
+- Google Drive (`Airport Simulator/`) is a vault: `01_Sources/`, `02_Reference/`, `03_CAD_737/` (Peter's 737 and `737_import_spec.md`), `04_Milestone_Builds/`
+  (versions 1 to 4.2). Archives go into the last one, never into the root. Do not search Drive while coding.
+- A packed version's start file skips unpacking when a version of the same name is there, so every build needs a new name.
+- Project threads of Claude start outside the repository, where the reminder does not fire: first `git fetch --all --prune`, then `handoff.gd -- start`.
 
 ## Traps in the engine
 
@@ -69,8 +74,10 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
   when, `TaxiPlanner` plans a whole trip at once, so nobody can meet head on.
 - The flight module flies approach, landing and takeoff by full physics. It hands an aircraft over at the runway exit and gets it back when it is lined up.
 - South flow uses 20R and 20L, north flow 2L and 2R, all for landings and takeoffs. No flights on 2C and 13/31.
-- 27 gates have flights (`data/ops/airlines.tsv`). At B1 and C1 a plane stands all day (`data/airport/parked.tsv`), because a tug could not turn it round
-  there. C2 and C3 have no way out, T2 and T3 exclude each other, T4 has no bridge in Peter's picture of 2023, so no plane stands at T4.
+- **27 gates have flights** (`data/ops/airlines.tsv`), out of 50 measured stands. 46 stands have a way out with a tug to every runway end. The other four are B1, C1, C2
+  and C3: the tug could not turn an aircraft round there. At B1 and C1 a plane stands all day (`data/airport/parked.tsv`). The 19 stands with a way out but without
+  flights are free for later. T2 and T3 exclude each other, T4 has no bridge in Peter's picture of 2023, so no plane stands at T4. Older texts said 25 or 31
+  gates and no way out of C20, D11 and T6. That was the network before all stands were measured anew. `tests/test_stands.gd` checks it now.
 - Taxiways are one-way (`data/ops/one_ways.tsv`, headings for the south flow, the north flow is the opposite). Going against counts three times as long,
   lanes between gates twice. Without that rule, aircraft waited up to 45 minutes.
 - After a change to the network, these rules, or which gates have flights, rebuild in this order: `tools/ops/build_taxi.py`, `tools/ops/save_routes.gd`,

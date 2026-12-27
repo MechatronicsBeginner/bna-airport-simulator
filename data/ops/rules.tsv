@@ -37,7 +37,7 @@ roll_time	60	s	Measured with tools/ops/measure_flights.gd: from the threshold to
 unsure	20	s	Design: extra time that an arrival keeps free around it, because nobody knows to the second when it leaves the runway
 gate_time_least	38	min	Southwest plans 737 turnarounds of 35 to 50 minutes
 gate_time_most	60	min	As above, and an hour for the other airlines
-arrivals_an_hour	22	1	Design: about half of what BNA has at its busiest, because only 25 gates take part so far
+arrivals_an_hour	22	1	Design: about half of what BNA has at its busiest, because only 27 gates have flights so far
 filled_at_start	16	1	Design: gates that are taken when a new game begins
 retry	15	s	Design: time between two tries to find a free way
 most_waiting	5	1	Design: places in the line at a runway end

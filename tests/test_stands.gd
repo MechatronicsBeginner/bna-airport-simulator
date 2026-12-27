@@ -40,6 +40,25 @@ func test_airlines_are_at_their_concourses() -> void:
 		check(allowed.has(gate), "%s belongs to no concourse" % gate)
 
 
+## How many gates take part follows from the network and the tables. Nobody has to count them by hand in a text.
+func test_every_gate_with_flights_can_be_left_and_served() -> void:
+	var with_flights: PackedStringArray = []
+	for airline: Airline in _ops.airlines:
+		with_flights.append_array(airline.gates)
+	with_flights.sort()
+	for gate: String in with_flights:
+		equal(with_flights.count(gate), 1, "airlines at gate %s" % gate)
+		for end: String in _ops.runways:
+			check(not _ops.ways_out(gate, end, 0).is_empty(), "no way out of %s to runway %s" % [gate, end])
+			check(not _ops.ways_in(end, gate).is_empty(), "no way from runway %s to %s" % [end, gate])
+	var served: PackedStringArray = []
+	for row: Dictionary in Tables.load_table(Turnaround.OFFERS, [Tables.text("gate"), Tables.text("vehicles")] as Array[Tables.Column], _errors):
+		served.append(str(row["gate"]))
+	served.sort()
+	equal(served, with_flights, "gates with vehicles and gates with flights")
+	equal("\n".join(_errors), "", "the tables")
+
+
 func test_aircraft_have_room_at_their_stands_and_on_the_way_out() -> void:
 	equal("\n".join(_errors), "", "the tables")
 	var roofs: RoofMap = RoofMap.new()
