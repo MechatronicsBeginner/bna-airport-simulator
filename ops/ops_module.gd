@@ -13,6 +13,8 @@ const NEWS: StringName = &"ops.news"
 const QUICK: StringName = &"ops.quick"
 ## The command, with "pace": one of the PACES.
 const PACE: StringName = &"ops.pace"
+## The command, with "pool" and "size": how many crews or vehicles of a kind there are.
+const SIZE_POOL: StringName = &"ops.size_pool"
 const WATCHED: String = "watched"
 const BY_TABLES: String = "by tables"
 const QUICKLY: String = "quick"
@@ -56,6 +58,7 @@ var net: TaxiNet
 var rules: OpsRules
 var times: Dictionary[String, AircraftTimes] = {}
 var demand: Demand
+var services: Services
 var book: LogBook = LogBook.new()
 var plan: GroundPlan
 var airlines: Array[Airline] = []
@@ -102,6 +105,7 @@ func _init(flights: FlightModule, errors: PackedStringArray) -> void:
 	net = TaxiNet.load_net(errors)
 	rules = OpsRules.load_rules(errors)
 	times = AircraftTimes.load_all(flights.types.keys(), errors)
+	services = Services.load_all(errors)
 	demand = Demand.load_table(errors)
 	airlines = Airline.load_all(net, errors)
 	_quick = QuickTower.new(errors)
@@ -121,14 +125,28 @@ func event_kinds() -> Array[StringName]:
 
 
 func command_types() -> Array[StringName]:
-	return [PACE]
+	return [PACE, SIZE_POOL]
 
 
 func apply(sim: Sim, command: Command) -> String:
+	if command.type == SIZE_POOL:
+		return _size_pool(sim, command.data)
 	var wanted: String = command.data.get("pace", "")
 	if wanted not in PACES:
 		return "Unknown pace: %s." % wanted
 	_change_pace(sim, wanted)
+	return ""
+
+
+func _size_pool(sim: Sim, data: Dictionary) -> String:
+	var pool: Services.Pool = services.pools.get(data.get("pool", ""))
+	if pool == null:
+		return "There is no such crew."
+	var size: int = data.get("size", 0)
+	if size < 1 or size > pool.most:
+		return "%s: from 1 to %d." % [pool.name, pool.most]
+	pool.size = size
+	services.plan_again(visits, sim.now, times)
 	return ""
 
 
@@ -171,6 +189,7 @@ func start(sim: Sim) -> void:
 		visit.due_out = visit.ready_at
 		# it came before the game began, so that its turnaround is already going on
 		visit.since = mini(sim.now, visit.ready_at - int(chance.randf_range(takes.gate_time_least, takes.gate_time_most) * SECOND))
+		services.plan(visit, visits, takes.gate_time_least)
 		plan.park(visit.number, net, net.block_of_stand(visit.gate), sim.now)
 	var first: Visit = _expect(sim)
 	if first != null:
@@ -245,6 +264,8 @@ func _look(sim: Sim) -> void:
 				watch_lateness(sim, visit)
 				if sim.now >= visit.ready_at:
 					asking.append(visit)
+					if services.hold_tug(visit, visits, sim.now):
+						services.plan_again(visits, sim.now, times, Services.PUSH)
 			Visit.Phase.LINE_UP:
 				_try_takeoff(sim, visit)
 			Visit.Phase.ROLLOUT, Visit.Phase.TAKEOFF:
@@ -318,8 +339,7 @@ func _hear(sim: Sim, news: Dictionary) -> void:
 			gone_around += 1
 		FlightModule.GONE:
 			if visit.phase == Visit.Phase.TAKEOFF:
-				visits.erase(visit)
-				departed += 1
+				say_goodbye(sim, visit)
 			else:
 				visit.enter(Visit.Phase.EXPECTED, sim.now)
 				visit.distance = rules.approach_distance
@@ -631,8 +651,22 @@ func _dock(sim: Sim, visit: Visit) -> void:
 ## It has stopped at its gate.
 func settle(visit: Visit, when: int) -> void:
 	visit.enter(Visit.Phase.PARKED, when)
-	visit.ready_at = maxi(visit.due_out, visit.since + int(times[visit.type_id].gate_time_least * SECOND))
+	services.plan(visit, visits, times[visit.type_id].gate_time_least)
 	arrived += 1
+
+
+## The tug begins to push. That is when it shows how late the aircraft is, and when the next one gets the tug.
+func note_push(sim: Sim, visit: Visit) -> void:
+	visit.cause = services.cause(visit, visit.pushed_at, times[visit.type_id].gate_time_least)
+	book.note_push(visit.pushed_at, visit.due_out, visit.cause)
+	if services.note_push(visit, visits):
+		services.plan_again(visits, sim.now, times, Services.PUSH)
+
+
+func say_goodbye(sim: Sim, visit: Visit) -> void:
+	visits.erase(visit)
+	services.note_gone(visit, sim.now)
+	departed += 1
 
 
 ## Notes a flight that should have left the gate long ago.
@@ -640,7 +674,8 @@ func watch_lateness(sim: Sim, visit: Visit) -> void:
 	if visit.is_problem or sim.now < visit.due_out + LogBook.LATE_FROM:
 		return
 	visit.is_problem = true
-	problems.append({"time": sim.now, "number": visit.number, "callsign": visit.callsign, "gate": visit.gate})
+	problems.append({"time": sim.now, "number": visit.number, "callsign": visit.callsign, "gate": visit.gate,
+		"cause": services.cause(visit, sim.now, times[visit.type_id].gate_time_least)})
 	if problems.size() > PROBLEMS_KEPT:
 		problems.pop_front()
 
@@ -668,7 +703,7 @@ func _try_departure(sim: Sim, visit: Visit) -> void:
 	visit.place = place
 	visit.runway = choice.end
 	visit.pushed_at = trip.begin
-	book.note_push(trip.begin, visit.due_out)
+	note_push(sim, visit)
 	use.queue.append(visit.number)
 	_go(sim, visit, trip, Visit.Phase.TAXI_OUT)
 
@@ -853,7 +888,10 @@ func save_state() -> Dictionary:
 	var uses: Dictionary = {}
 	for end: String in runways:
 		uses[end] = SaveFields.read(runways[end], RunwayUse.STATE)
-	return {"visits": all, "runways": uses, "flow": flow, "turning": turning, "arrived": arrived, "departed": departed, "gone_around": gone_around,
+	var sizes: Dictionary = {}
+	for pool: String in services.pools:
+		sizes[pool] = services.pools[pool].size
+	return {"pools": sizes, "visits": all, "runways": uses, "flow": flow, "turning": turning, "arrived": arrived, "departed": departed, "gone_around": gone_around,
 		"turned_around": turned_around, "turned_away": turned_away, "squeezed": squeezed, "next_number": _next_number, "next_arrival": next_arrival,
 		"landed_at": _landed_at, "owed": _owed.duplicate(), "steady": demand.steady, "problems": problems.duplicate(true),
 		"pace": pace, "turn": turn, "quick": SaveFields.read(_quick, QuickTower.STATE), "book": SaveFields.read(book, LogBook.STATE),
@@ -882,6 +920,9 @@ func load_state(state: Dictionary) -> void:
 	turned_away = state["turned_away"]
 	squeezed = state["squeezed"]
 	demand.steady = state["steady"]
+	services.forget()
+	for pool: String in state["pools"]:
+		services.pools[pool].size = state["pools"][pool]
 	problems.assign(state["problems"] as Array)
 	pace = state["pace"]
 	turn = state["turn"]

@@ -54,8 +54,7 @@ func begin(sim: Sim, ops: OpsModule) -> void:
 					use.last_airborne = maxi(int(use.busy[visit.number]), sim.now)
 					_tell(sim, ops, use.last_airborne, Step.AIRBORNE, visit.number)
 				else:
-					ops.visits.erase(visit)
-					ops.departed += 1
+					ops.say_goodbye(sim, visit)
 		visit.trip = null
 	for end: String in ops.runways:
 		var use: RunwayUse = ops.runways[end]
@@ -81,8 +80,7 @@ func end(sim: Sim, ops: OpsModule) -> void:
 				ops.settle(visit, sim.now)
 			Visit.Phase.TAXI_OUT, Visit.Phase.WAITING, Visit.Phase.LINE_UP, Visit.Phase.TAKEOFF:
 				ops.book.note_takeoff(sim.now)
-				ops.departed += 1
-				ops.visits.erase(visit)
+				ops.say_goodbye(sim, visit)
 	for end_name: String in ops.runways:
 		var use: RunwayUse = ops.runways[end_name]
 		use.arrivals.clear()
@@ -124,8 +122,7 @@ func handle(sim: Sim, ops: OpsModule, data: Dictionary) -> void:
 			_serve(sim, ops, visit.runway)
 		Step.AIRBORNE:
 			ops.book.note_takeoff(sim.now)
-			ops.departed += 1
-			ops.visits.erase(visit)
+			ops.say_goodbye(sim, visit)
 			_serve(sim, ops, visit.runway)
 
 
@@ -184,6 +181,10 @@ func _wait_at_gate(sim: Sim, ops: OpsModule, visit: Visit) -> void:
 
 
 func _leave(sim: Sim, ops: OpsModule, visit: Visit) -> void:
+	if sim.now < visit.ready_at:
+		# it had to wait for a tug that came home late
+		_wait_at_gate(sim, ops, visit)
+		return
 	var best: OpsModule.Choice = null
 	for end_name: String in ops.ends_in_use():
 		var place: int = ops.runways[end_name].queue.size()
@@ -206,7 +207,7 @@ func _leave(sim: Sim, ops: OpsModule, visit: Visit) -> void:
 	visit.pushed_at = sim.now + int((ops.rules.push_notice + waits.draw(TowerWaits.PUSH, traffic, _chance(sim))) * SECOND)
 	ops.runways[best.end].queue.append(visit.number)
 	visit.enter(Visit.Phase.TAXI_OUT, sim.now)
-	ops.book.note_push(visit.pushed_at, visit.due_out)
+	ops.note_push(sim, visit)
 	takes += waits.draw(TowerWaits.TAXI_OUT, traffic, _chance(sim))
 	_tell(sim, ops, visit.pushed_at + int(takes * SECOND), Step.AT_LINE, visit.number)
 

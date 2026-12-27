@@ -1,0 +1,10 @@
+# What the shared crews do around a 737 during a turnaround, in the order in which it is planned. The times fit to those in gate_jobs.tsv.
+# from: docked counts from the moment when the aircraft has stopped, ready counts back from the moment when it can leave.
+# begins: when the crew is wanted. takes: how long it works. before_ready: from its end so much time must pass until the aircraft can leave.
+# away: seconds until the crew can begin elsewhere. For a tug that is the push, unhooking and the way home. Estimates, like all in gate_jobs.tsv.
+service	chain	pool	from	begins [s]	takes [s]	before_ready [s]	away [s]
+unload	bags	bag_crews	docked	70	880	0	180
+fuel	fuel	fuel_trucks	docked	360	1200	330	240
+catering	catering	catering_trucks	docked	480	1050	330	240
+load	bags	bag_crews	ready	-1120	835	285	180
+push	push	tugs	ready	-330	330	0	540

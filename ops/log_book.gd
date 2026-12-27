@@ -2,7 +2,7 @@ class_name LogBook
 extends RefCounted
 ## What the airport did in every hour since the first midnight: for the player's reports, and to compare one way of running time with another.
 
-const STATE: PackedStringArray = ["landings", "takeoffs", "pushes", "late", "waited"]
+const STATE: PackedStringArray = ["landings", "takeoffs", "pushes", "late", "waited", "causes"]
 ## An aircraft counts as late when it leaves the gate this long after its time, in milliseconds. The airlines' own rule is 15 minutes.
 const LATE_FROM: int = 15 * SimTime.MINUTE
 
@@ -12,6 +12,8 @@ var pushes: PackedInt32Array = []
 ## How many of those that were pushed back were late, and the seconds that all of them together left after their time.
 var late: PackedInt32Array = []
 var waited: PackedInt32Array = []
+## By cause of a delay, see Services.cause(): how many flights it made late the most, and the seconds that those left after their time.
+var causes: Dictionary = {}
 
 
 func note_landing(time: int) -> void:
@@ -22,10 +24,14 @@ func note_takeoff(time: int) -> void:
 	takeoffs[_hour(time)] += 1
 
 
-func note_push(time: int, due: int) -> void:
+func note_push(time: int, due: int, cause: String = "") -> void:
 	var hour: int = _hour(time)
 	pushes[hour] += 1
 	waited[hour] += maxi(time - due, 0) / SimTime.SECOND
+	if cause != "":
+		var sum: Array = causes.get_or_add(cause, [0, 0])
+		sum[0] += 1
+		sum[1] += (time - due) / SimTime.SECOND
 	if time - due >= LATE_FROM:
 		late[hour] += 1
 

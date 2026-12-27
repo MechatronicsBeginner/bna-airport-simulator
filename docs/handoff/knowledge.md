@@ -103,6 +103,9 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
   between: in the quick pace visits have no trip, so a snapshot cannot be shown. The last 25 minutes always go by tables.
 - After a change in `flight/` or `data/aircraft/` rerun `tools/flight/make_tables.gd`, and after one of the tower, the ways or the demand
   `tools/ops/measure_tower.gd`. Then compare with `tests/skip_days.gd` (12 days, half an hour on four cores; `watched=tables` in two minutes).
+- Crews (`ops/services.gd`, `data/ops/pools.tsv`, `data/ops/services.tsv`): everything is booked at the moment when an aircraft docks, so its delay is known at once.
+  Bookings lie in `Visit.services`; the store in `Services` only makes them faster to search. A tug stays booked while its aircraft waits for a free taxiway.
+  Whoever is at work finishes when the player sends crews home. The sizes in the table are for 22 arrivals an hour: with 12 fuel trucks nobody waits, with 4 it takes an hour.
 - `Sim.save_state()` gives a deep copy. When what a module saves changes, raise `Sim.SAVE_VERSION`, add a step to `core/save_upgrades.gd` and keep a save
   of the last version in `tests/saves/`. No version of the game with saves is out yet, so version 2 may still grow until Stop Gate 2.
 - `ops/gate_jobs.gd` is the timetable of all work at a gate and covers every gate. `gate_offers.tsv` only says which vehicles have a way there to be

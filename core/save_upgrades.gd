@@ -22,10 +22,10 @@ static func _to_2(state: Dictionary) -> void:
 	if not modules.has("ops"):
 		return
 	var ops: Dictionary = modules["ops"]
-	ops.merge({"steady": 22.0, "turned_away": 0, "problems": [], "pace": "watched", "turn": 0, "quick": {}, "book": {}})
+	ops.merge({"steady": 22.0, "turned_away": 0, "problems": [], "pace": "watched", "turn": 0, "quick": {}, "book": {}, "pools": {}})
 	for visit: Dictionary in ops["visits"]:
 		# nobody had a time to be late for
-		visit.merge({"due_in": visit["since"], "due_out": maxi(int(visit["ready_at"]), int(state["now"])), "is_problem": false})
+		visit.merge({"due_in": visit["since"], "due_out": maxi(int(visit["ready_at"]), int(state["now"])), "is_problem": false, "services": {}, "critical": "", "cause": ""})
 	for event: Array in state["queue"]["events"]:
 		if event[3] == "ops.look":
 			event[4] = {"turn": 0}

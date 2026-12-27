@@ -7,7 +7,7 @@ enum Phase {EXPECTED, APPROACH, ROLLOUT, TAXI_IN, PARKED, TAXI_OUT, WAITING, LIN
 const NAMES: PackedStringArray = ["expected", "on approach", "landing", "taxiing in", "at the gate", "taxiing out", "waiting for the runway",
 	"lining up", "taking off"]
 const STATE: PackedStringArray = ["number", "airline", "paint", "callsign", "type_id", "gate", "phase", "runway", "since", "next_try", "tries",
-	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out", "is_problem"]
+	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out", "is_problem", "services", "critical", "cause"]
 
 var number: int
 var airline: String
@@ -36,6 +36,11 @@ var distance: float = 0.0
 var handed_over: Dictionary = {}
 ## When the tug began to push, milliseconds. While time is skipped also when it will cross the threshold.
 var pushed_at: int = 0
+## By service of data/ops/services.tsv: when its crew begins, when it is done and when that crew can begin elsewhere, in milliseconds.
+var services: Dictionary = {}
+## The chain that is done last, on which the time at the gate depends, and why it left late, or "". See Services.
+var critical: String = ""
+var cause: String = ""
 ## Whether it has been noted as one that left much too late.
 var is_problem: bool = false
 var trip: GroundTrip:
@@ -58,6 +63,7 @@ func copy() -> Visit:
 	var out: Visit = Visit.new()
 	for field: String in STATE:
 		out.set(field, get(field))
+	out.services = services.duplicate(true)
 	out.trip = trip
 	out.changes = changes
 	return out

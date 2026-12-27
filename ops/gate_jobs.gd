@@ -19,9 +19,12 @@ var times: Dictionary[String, Vector2] = {}
 var needs: Dictionary[String, String] = {}
 var chain_of: Dictionary[String, String] = {}
 
+var _services: Services
+
 
 static func load_jobs(errors: PackedStringArray) -> GateJobs:
 	var jobs: GateJobs = GateJobs.new()
+	jobs._services = Services.load_all(errors)
 	var columns: Array[Tables.Column] = [
 		Tables.text("job"), Tables.number("begins", "s", -3600.0, 3600.0), Tables.number("ends", "s", -3600.0, 3600.0), Tables.text("chain"),
 		Tables.text("needs"), Tables.text("what"),
@@ -39,16 +42,33 @@ static func load_jobs(errors: PackedStringArray) -> GateJobs:
 	return jobs
 
 
-## When every job at an aircraft begins and ends, in seconds of game time.
+## The crews at an aircraft are this much slower than the table, or faster below 1.
+static func pace_of(number: int) -> float:
+	return 1.0 + VARIES * (2.0 * fposmod(number * SPREAD, 1.0) - 1.0)
+
+
+## When every job at an aircraft begins and ends, in seconds of game time. Whoever has to wait for a crew begins later.
 func for_visit(visit: Visit) -> Dictionary[String, Vector2]:
-	var pace: float = 1.0 + VARIES * (2.0 * fposmod(visit.number * SPREAD, 1.0) - 1.0)
+	var pace: float = pace_of(visit.number)
 	# once it is pushed, nobody knows any more when it stopped here, and everything that counted from then is over
 	var docked: float = visit.since / float(SimTime.SECOND) if visit.phase == Visit.Phase.PARKED else -INF
 	var ready: float = visit.ready_at / float(SimTime.SECOND)
+	# by chain: the seconds that its first and its last service begin later than the table says
+	var first: Dictionary[String, float] = {}
+	var last: Dictionary[String, float] = {}
+	for name: String in visit.services:
+		var service: Services.Service = _services.all[name]
+		var begins: float = float(visit.services[name][Services.BEGINS]) / SimTime.SECOND
+		if service.is_last:
+			last[service.chain] = begins - ready - service.begins * pace
+		elif is_finite(docked):
+			first[service.chain] = begins - docked - service.begins * pace
 	var out: Dictionary[String, Vector2] = {}
 	for job: String in times:
 		var time: Vector2 = times[job] * pace
-		out[job] = Vector2(time.x + (docked if time.x >= 0.0 else ready), time.y + (docked if time.y > 0.0 else ready))
+		var chain: String = chain_of[job]
+		out[job] = Vector2(time.x + (docked + first.get(chain, 0.0) if time.x >= 0.0 else ready + last.get(chain, 0.0)),
+				time.y + (docked + first.get(chain, 0.0) if time.y > 0.0 else ready + last.get(chain, 0.0)))
 	return out
 
 
