@@ -10,7 +10,8 @@ Peter can run the airport as a manager: every flight is served from shared crews
 
 ## Right now
 
-Everything is built, the screens by Gemini are reviewed and in. Stop Gate 2: Peter plays `main` and answers whether running this airport is fun. Nothing is in work.
+Everything is built, the screens by Gemini are reviewed and in. Stop Gate 2: Peter plays `main` and answers whether running this airport is fun. Peter saw Southwest 4206 stand still near the
+runway for somebody a mile away (seed 1798394129). In work: wait near the others, a margin around arrivals, and the name of whoever goes first.
 
 ## Next steps
 

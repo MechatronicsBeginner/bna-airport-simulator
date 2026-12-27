@@ -6,7 +6,7 @@ signal chosen(number: int)
 
 const GROUPS: Array[String] = ["Arriving", "At the gates", "Leaving"]
 ## Pixels at 100 percent scaling: flight, gate, what it does, until when.
-const WIDTHS: Array[float] = [148.0, 40.0, 172.0, 124.0]
+const WIDTHS: Array[float] = [148.0, 40.0, 204.0, 124.0]
 const ROW_HEIGHT: float = UiStyle.BUTTON_HEIGHT
 const PADDING: float = 8.0
 const CHIP: float = 10.0

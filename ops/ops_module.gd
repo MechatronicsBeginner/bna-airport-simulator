@@ -324,11 +324,11 @@ func _hear(sim: Sim, news: Dictionary) -> void:
 			use.forget(visit.number)
 			use.last_landing = sim.now
 			book.note_landing(sim.now)
-			_shift(sim, visit, sim.now + int(float(news["seconds"]) * SECOND), visit.trip.first_speed)
+			_shift(sim, visit, sim.now + int(float(news["seconds"]) * SECOND), visit.trip.first_speed, rules.unsure)
 			use.busy[visit.number] = visit.trip.time_at(visit.trip.path.off_runway)
 		FlightModule.AT_EXIT:
 			visit.handed_over = news["state"]
-			_shift(sim, visit, sim.now, float(visit.handed_over["speed"]))
+			_shift(sim, visit, sim.now, float(visit.handed_over["speed"]), 0.0)
 			visit.enter(Visit.Phase.TAXI_IN, sim.now)
 			use.busy[visit.number] = visit.trip.time_at(visit.trip.path.off_runway)
 			_note_offset(visit)
@@ -605,7 +605,9 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 	visit.runway = choice.end
 	visit.trip = trip
 	visit.enter(Visit.Phase.APPROACH, sim.now)
-	plan.take(visit.number, trip, sim.now)
+	# whoever is cleared to push back meanwhile must not count on the very second
+	plan.take(visit.number, trip, sim.now, int(rules.unsure * SECOND))
+	_note_who_goes_first(sim, visit)
 	_planner.forget(visit.number)
 	runways[choice.end].arrivals.append(visit.number)
 	sim.schedule(sim.now, FlightModule.LAND, {"number": visit.number, "type": visit.type_id, "paint": visit.paint, "callsign": visit.callsign,
@@ -619,8 +621,9 @@ func _watch_approach(sim: Sim, visit: Visit) -> void:
 		sim.schedule(sim.now, FlightModule.GO_AROUND, {"number": visit.number})
 
 
-## Moves the plan of an arrival to the time when it really leaves the runway, and looks for another one if somebody is in the way then.
-func _shift(sim: Sim, visit: Visit, begin: int, speed: float) -> void:
+## Moves the plan of an arrival to the time when it leaves the runway, and looks for another one if somebody is in the way then. `spare` seconds
+## are kept free around it while that time is still a guess.
+func _shift(sim: Sim, visit: Visit, begin: int, speed: float, spare: float) -> void:
 	_landed_at = sim.now
 	var old: GroundTrip = visit.trip
 	var stops: Dictionary[int, float] = {}
@@ -642,7 +645,8 @@ func _shift(sim: Sim, visit: Visit, begin: int, speed: float) -> void:
 		else:
 			trip = other
 	visit.trip = trip
-	plan.take(visit.number, trip, sim.now)
+	plan.take(visit.number, trip, sim.now, int(spare * SECOND))
+	_note_who_goes_first(sim, visit)
 	_planner.forget(visit.number)
 
 
@@ -715,7 +719,25 @@ func _go(sim: Sim, visit: Visit, trip: GroundTrip, phase: Visit.Phase) -> void:
 	visit.trip = trip
 	visit.enter(phase, sim.now)
 	plan.take(visit.number, trip, sim.now)
+	_note_who_goes_first(sim, visit)
 	_planner.forget(visit.number)
+
+
+## For each stop on its trip: whom it would meet if it did not wait there. The player sees the name.
+func _note_who_goes_first(sim: Sim, visit: Visit) -> void:
+	visit.gives_way_to = {}
+	for sample: int in visit.trip.stops:
+		var others: Dictionary[int, float] = visit.trip.stops.duplicate()
+		others.erase(sample)
+		var onward: GroundTrip = GroundTrip.along(visit.trip.path, rules, visit.trip.begin, visit.trip.first_speed, visit.trip.pause, others)
+		var ahead: int = 0
+		# an arrival also stops for those who would only come close, because more is kept free around it
+		for apart: float in [rules.apart, rules.apart + rules.unsure]:
+			if ahead == 0:
+				ahead = plan.who_is_ahead(visit.number, onward, onward.path.at[sample], sim.now, int(apart * SECOND))
+		var first: Visit = find(ahead)
+		if first != null:
+			visit.gives_way_to[sample] = first.callsign
 
 
 ## Lets everybody in the line move up, and the first one onto the runway.

@@ -20,6 +20,73 @@ func test_an_hour_without_a_touch() -> void:
 	check(ops.arrived >= 12 and ops.departed >= 8, "%d arrived and %d left" % [ops.arrived, ops.departed])
 
 
+## Whoever has to wait for somebody waits close to where their ways meet, not a mile before, and the player sees who goes first.
+func test_who_gives_way_stops_near_the_others() -> void:
+	var errors: PackedStringArray = []
+	var sim: Sim = _airport(50, errors)
+	var ops: OpsModule = sim.module(&"ops") as OpsModule
+	var seen: Dictionary[GroundTrip, bool] = {}
+	var gaps: Array[float] = []
+	var nameless: int = 0
+	while sim.now < 180 * MINUTE:
+		sim.run_until(sim.now + 500)
+		for visit: Visit in ops.visits:
+			if visit.trip == null or seen.has(visit.trip) or visit.trip.stops.is_empty():
+				continue
+			seen[visit.trip] = true
+			for sample: int in visit.trip.stops:
+				var other: Visit = null
+				for each: Visit in ops.visits:
+					if each.callsign == visit.gives_way_to.get(sample, ""):
+						other = each
+				if other == null:
+					nameless += 1
+				else:
+					gaps.append(_metres_to(ops.plan, visit, other, visit.trip.path.at[sample]))
+	check(gaps.size() > 30, "only %d stops" % gaps.size())
+	check(nameless * 10 <= gaps.size(), "%d stops without a name, %d with one" % [nameless, gaps.size()])
+	gaps.sort()
+	print("        %d stops, half of them within %.0f m of the other one's way" % [gaps.size(), gaps[gaps.size() / 2]])
+	check(gaps[gaps.size() / 2] < 150.0, "half of the stops are more than %.0f m before the others" % gaps[gaps.size() / 2])
+
+
+## From a stop to the first block ahead that the other one has in its plan.
+static func _metres_to(plan: GroundPlan, visit: Visit, other: Visit, stop: float) -> float:
+	var path: TaxiPath = visit.trip.path
+	var nearest: float = INF
+	for index: int in path.own.size():
+		var row: PackedInt64Array = plan.of_block(path.own[index])
+		for at: int in range(0, row.size(), 3):
+			if row[at + 2] == other.number and path.own_from[index] >= stop:
+				nearest = minf(nearest, path.own_from[index] - stop)
+	return nearest
+
+
+## The game in which Peter saw it: Southwest 4206 left the runway ten seconds later than planned, Southwest 1817 had been cleared to push back
+## by the old plan, and so the arrival stood still for 90 seconds with nobody in sight.
+func test_a_late_exit_stops_nobody_for_a_push() -> void:
+	var errors: PackedStringArray = []
+	var sim: Sim = Sim.new(1798394129)
+	var flights: FlightModule = FlightModule.at_airport(errors)
+	sim.add_module(flights)
+	var ops: OpsModule = OpsModule.new(flights, errors)
+	sim.add_module(ops)
+	sim.run_until(6 * SimTime.HOUR)
+	sim.start()
+	sim.run_until(6 * SimTime.HOUR + 3 * MINUTE)
+	var arrival: Visit = null
+	var pushed: int = 0
+	for visit: Visit in ops.visits:
+		if visit.callsign == "Southwest 4206":
+			arrival = visit
+		elif visit.phase == Visit.Phase.TAXI_OUT:
+			pushed += 1
+	check(arrival != null and arrival.phase == Visit.Phase.TAXI_IN, "the arrival is not on its way in")
+	check(pushed > 0, "nobody is pushed back, so that this tests nothing")
+	if arrival != null and arrival.trip != null:
+		equal(arrival.trip.stops.size(), 0, "stops of the arrival")
+
+
 func test_a_saved_airport_goes_on_exactly() -> void:
 	var errors: PackedStringArray = []
 	var first: Sim = _airport(9, errors)

@@ -91,7 +91,7 @@ static func _where(visit: Visit, state: AircraftState, time: float) -> String:
 		Visit.Phase.APPROACH, Visit.Phase.ROLLOUT:
 			return "%s, gate %s" % [words, visit.gate]
 		Visit.Phase.TAXI_IN:
-			return "%s to gate %s" % [words, visit.gate]
+			return "%s, gate %s" % [words, visit.gate] if words.begins_with("gives way") else "%s to gate %s" % [words, visit.gate]
 		Visit.Phase.PARKED:
 			return "at gate %s" % visit.gate
 	return words
