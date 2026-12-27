@@ -62,8 +62,10 @@ var _card: LandingCard
 var _replay_bar: ReplayBar
 var _list: FlightList
 var _chart: GateChart
+var _crews: CrewPanel
 var _flights_button: Button
 var _gates_button: Button
+var _crews_button: Button
 var _weather_button: Button
 var _around_button: Button
 var _sound_button: Button
@@ -184,6 +186,8 @@ func _show_panels(after: Snapshot, works: Dictionary[String, GateWork], moment: 
 		_list.show_flights(picture.visits, aircraft.state_of, _to_go, number, moment, delta)
 	if _chart.visible:
 		_chart.show_gates(picture.visits, works, moment, sim.now, delta, func(num: int) -> bool: return aircraft.view_of(num) != null)
+	if _crews.visible:
+		_crews.show_crews(delta)
 	weather.show_runways(picture.ends)
 	_around_button.disabled = replay.active or state == null or state.phase not in ["approach", "flare"]
 
@@ -430,6 +434,8 @@ func _build_panels(layer: CanvasLayer) -> void:
 	row.add_child(_flights_button)
 	_gates_button = UiStyle.button("Gates", k, true)
 	row.add_child(_gates_button)
+	_crews_button = UiStyle.button("Crews", k, true)
+	row.add_child(_crews_button)
 	_weather_button = UiStyle.button("Weather", k, true)
 	row.add_child(_weather_button)
 	_around_button = UiStyle.button("Go around", k)
@@ -458,6 +464,12 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_chart.chosen.connect(follow)
 	left.add_child(_chart)
 	_gates_button.toggled.connect(func(on: bool) -> void: _chart.visible = on; _chart.look_again())
+	_crews = CrewPanel.new(k, sim, ops)
+	_crews.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_crews.visible = false
+	_crews.changed.connect(func() -> void: clock.refresh(); _chart.look_again())
+	left.add_child(_crews)
+	_crews_button.toggled.connect(func(on: bool) -> void: _crews.visible = on; _crews.look_again())
 	weather = WeatherPanel.new(k)
 	weather.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	weather.visible = false
@@ -467,7 +479,7 @@ func _build_panels(layer: CanvasLayer) -> void:
 	# all open below the buttons, so only one at a time
 	var one_of: ButtonGroup = ButtonGroup.new()
 	one_of.allow_unpress = true
-	for button: Button in [_flights_button, _gates_button, _weather_button, _help_button]:
+	for button: Button in [_flights_button, _gates_button, _crews_button, _weather_button, _help_button]:
 		button.button_group = one_of
 	_time_bar = TimeBar.new(k)
 	_panels.add_child(_time_bar)
@@ -489,7 +501,7 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_panels.add_child(picture_test)
 	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar, picture_test]:
 		each.resized.connect(_arrange.bind(tops))
-	for each: Control in [_list, _chart, weather, help]:
+	for each: Control in [_list, _chart, _crews, weather, help]:
 		each.visibility_changed.connect(_arrange.bind(tops))
 	_arrange(tops)
 
@@ -502,7 +514,7 @@ func _arrange(tops: Control) -> void:
 	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
 	# in the lower row an open panel would lie under it
 	var any_panel: bool = _flights_button.button_pressed or _gates_button.button_pressed \
-			or _weather_button.button_pressed or _help_button.button_pressed
+			or _crews_button.button_pressed or _weather_button.button_pressed or _help_button.button_pressed
 	_strip.visible = row == 0.0 or not any_panel
 	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
@@ -522,7 +534,7 @@ func _read_choices() -> void:
 		if _options.has(option):
 			weather.choose(rows[option], _options[option])
 	var panels: Dictionary[String, Button] = {
-		"flights": _flights_button, "gates": _gates_button, "weather": _weather_button, "help": _help_button,
+		"flights": _flights_button, "gates": _gates_button, "crews": _crews_button, "weather": _weather_button, "help": _help_button,
 	}
 	for panel: String in panels:
 		panels[panel].button_pressed = _options.get("panel", "") == panel
