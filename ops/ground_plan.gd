@@ -21,14 +21,15 @@ func of_block(block: int) -> PackedInt64Array:
 	return _rows[block]
 
 
-## Puts a trip into the plan in place of whatever this aircraft had. What it already stands on is taken from `now` on.
-func take(number: int, trip: GroundTrip, now: int) -> void:
+## Puts a trip into the plan in place of whatever this aircraft had. What it already stands on is taken from `now` on. `spare` milliseconds more
+## before and after are kept for somebody of whom nobody knows to the second when the trip begins.
+func take(number: int, trip: GroundTrip, now: int, spare: int = 0) -> void:
 	give_back(number)
 	var zone: PackedInt32Array = trip.path.zone
 	var from: PackedFloat64Array = trip.path.zone_from
 	var until: PackedFloat64Array = trip.path.zone_until
 	for index: int in zone.size():
-		_add(zone[index], trip.takes(from[index], now), trip.leaves(until[index]), number, now)
+		_add(zone[index], trip.takes(from[index], now) - spare, trip.leaves(until[index]) + spare, number, now)
 	_blocks_of[number] = zone
 
 
@@ -69,6 +70,24 @@ func clashes(number: int, trip: GroundTrip, now: int, apart: int) -> bool:
 			if row[at + 2] != number and from < row[at + 1] + apart and until + apart > row[at]:
 				return true
 	return false
+
+
+## Who comes first where this trip crosses the way of others after so many metres: the number of the first one that it would meet, 0 if none.
+func who_is_ahead(number: int, trip: GroundTrip, metres: float, now: int, apart: int) -> int:
+	var path: TaxiPath = trip.path
+	var ahead: int = 0
+	var nearest: float = INF
+	for index: int in path.own.size():
+		if path.own_from[index] < metres or path.own_from[index] >= nearest:
+			continue
+		var row: PackedInt64Array = _rows[path.own[index]]
+		var from: int = trip.takes(path.own_from[index], now)
+		var until: int = trip.leaves(path.own_until[index])
+		for at: int in range(0, row.size(), 3):
+			if row[at + 2] != number and from < row[at + 1] + apart and until + apart > row[at]:
+				ahead = row[at + 2]
+				nearest = path.own_from[index]
+	return ahead
 
 
 func save_state() -> Dictionary:

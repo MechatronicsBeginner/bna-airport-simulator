@@ -201,3 +201,7 @@ the bus stops change. `tools/workshop/shade.py` needs the `.glb` files of all mo
   which no driver decides anything, so it needs `begin_again()`. `tests/play_screens.gd` plays the real game through its buttons and checks this; run it after changes in `ui/`.
 - Skipped days know no delays beyond about 9 minutes unless a crew is too small: the waits are averages of twentieths. So "Next problem" finds what the crews cause, and with
   the crews of a new game it finds nothing in a whole season.
+- **A game that Peter saw can be played again.** Its seed is the clock time in seconds at which it was started (`Game._start_simulation()`). From the time of a screenshot, the game's
+  clock and a callsign with its gate, trying the seeds of 20 minutes finds the game in about three minutes. It goes the same way as long as nobody gave a command before.
+- `TaxiPlanner` finds many ways that cost the same, because waiting costs the same everywhere. Which of them it takes is decided by one comparison in `_cheapest()`: with `<=` it
+  waits at the last place before the others, with `<` at the first one after the runway, a mile away. The tests for touches see no difference, only `tests/test_ops.gd` does.
