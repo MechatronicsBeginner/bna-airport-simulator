@@ -6,10 +6,10 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Active State
 
-- **Now:** Sprint 0, last checks of `main` before the push
-- **Branch and holder:** `main`, Claude
-- **Last verified commit:** none yet
-- **Next:** Sprint 1 on `job/version-5`
+- **Now:** Sprint 1, the route-finding spike
+- **Branch and holder:** `job/version-5`, Claude
+- **Last verified commit:** 5b1c5bc on `main` (Sprint 0)
+- **Next:** Sprint 2, gate offers. This file is kept current on `job/version-5` until Stop Gate 2
 - **Stop gate:** Stop Gate 2 is ahead. Nothing waits for Peter
 
 ## Operating Rules for This Queue
@@ -23,15 +23,15 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Sprint 0 — Repo Consolidation & Spec Hygiene (Claude)
 **Goal:** One clean `main` branch with zero stale contradictions.
-1. [ ] Merge `job/windsocks` (10 commits) and `job/living-airport` (58 commits) into `main`.
-   - [ ] Park unfinished `tools/terminal/satellite.py` / bus-stop scenery work on a separate branch (`job/satellite-parked`) so it does not block `main` or bloat binaries.
-   - [ ] Delete finished job files (`windsocks.md`, `living-airport.md`) from `main` per `docs/handoff/jobs/TEMPLATE.md`.
-2. [ ] Commit this file to `docs/SPRINT_QUEUE.md`.
-3. [ ] Reconcile three documented spec conflicts in `docs/`:
-   - [ ] Physics step rate: verify actual rate in `core/`/`flight/` and align `docs/blueprint.md` (currently 120 Hz) with `docs/handoff/README.md` (currently 125 Hz).
-   - [ ] Active gate count: reconcile `data/ops/rules.tsv` (25), `data/ops/airlines.tsv` + `gate_offers.tsv` (27), and `docs/handoff/knowledge.md` (31, claiming no pushback at C20/D11/T6).
-   - [ ] Update `docs/handoff/knowledge.md` to reflect that Satellite C bus-stop work is intentionally parked until after Stop 2.
-4. [ ] Read-only `docs/cloud-storage-audit.md`, and `docs/handoff/knowledge.md` in line with the storage and delivery layout of December 25.
+1. [x] (d99a12f, 55904af) Merge `job/windsocks` (10 commits) and `job/living-airport` (58 commits) into `main`.
+   - [x] (4a6aac5 on job/satellite-parked) Park unfinished `tools/terminal/satellite.py` / bus-stop scenery work on a separate branch (`job/satellite-parked`) so it does not block `main` or bloat binaries.
+   - [x] (5b1c5bc) Delete finished job files (`windsocks.md`, `living-airport.md`) from `main` per `docs/handoff/jobs/TEMPLATE.md`.
+2. [x] (5b1c5bc) Commit this file to `docs/SPRINT_QUEUE.md`.
+3. [x] (5b1c5bc) Reconcile three documented spec conflicts in `docs/`:
+   - [x] (no change needed: 2 steps in 16 ms are 125 a second, and both texts say so) Physics step rate: verify actual rate in `core/`/`flight/` and align `docs/blueprint.md` (currently 120 Hz) with `docs/handoff/README.md` (currently 125 Hz).
+   - [x] (5b1c5bc) Active gate count: reconcile `data/ops/rules.tsv` (25), `data/ops/airlines.tsv` + `gate_offers.tsv` (27), and `docs/handoff/knowledge.md` (31, claiming no pushback at C20/D11/T6).
+   - [x] (5b1c5bc) Update `docs/handoff/knowledge.md` to reflect that Satellite C bus-stop work is intentionally parked until after Stop 2.
+4. [x] (5b1c5bc) Read-only `docs/cloud-storage-audit.md`, and `docs/handoff/knowledge.md` in line with the storage and delivery layout of December 25.
 
 **Done when:** `main` passes `tests/run.gd` and `handoff.gd -- check` with 0 problems.
 
