@@ -31,8 +31,6 @@ var wait_most: float = NAN
 var stop_cost: float = NAN
 
 var approach_distance: float = NAN
-var approach_time: float = NAN
-var approach_wind: float = NAN
 var first_distance: float = NAN
 ## Seconds between two arrivals at the threshold, without and with a takeoff in between.
 var landing_gap: float = NAN
@@ -41,17 +39,11 @@ var takeoff_gap: float = NAN
 ## Seconds that the next arrival must still be away when an aircraft enters the runway, and when it begins to roll.
 var line_up_before: float = NAN
 var takeoff_before: float = NAN
-## Seconds from the beginning of the takeoff until the aircraft is in the air.
-var takeoff_roll: float = NAN
 var decision_time: float = NAN
 var again_after: float = NAN
-## Metres past the threshold.
-var exit_from: float = NAN
-var roll_time: float = NAN
 var unsure: float = NAN
-var gate_time_least: float = NAN
-var gate_time_most: float = NAN
-var arrivals_an_hour: float = NAN
+var planned_in: float = NAN
+var steady_arrivals: float = NAN
 var filled_at_start: float = NAN
 var retry: float = NAN
 var most_waiting: float = NAN

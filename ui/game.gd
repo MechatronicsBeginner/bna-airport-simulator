@@ -6,6 +6,8 @@ extends Node3D
 ## The start script on the laptop adds report=PATH, see SpeedLog.
 ## Pictures without a player: see PictureRun.
 
+## Hour of the first day at which a new game begins: the aircraft that stayed the night leave.
+const FIRST_HOUR: float = 6.0
 const TYPE: String = "b738"
 ## Drawings of aircraft that are built while the game loads: as many as the airport had at once in the tests.
 const DRAWINGS: int = 31
@@ -351,6 +353,7 @@ func _start_simulation() -> void:
 	sim.add_module(ops)
 	var pose: GroundPose = GroundPose.new(ops.net, flights.ground, flights.types)
 	stage = Stage.new(pose, Turnaround.new(pose, errors))
+	sim.run_until(int(FIRST_HOUR * SimTime.HOUR))
 	sim.start()
 	ops.warm_up()
 	clock = PlayClock.new(sim)

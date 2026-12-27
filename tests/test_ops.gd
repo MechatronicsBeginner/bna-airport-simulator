@@ -80,7 +80,9 @@ func _airport(seed_number: int, errors: PackedStringArray, begins: bool = true) 
 	var sim: Sim = Sim.new(seed_number)
 	var flights: PaperFlights = PaperFlights.at_paper_airport(sim, errors)
 	sim.add_module(flights)
-	sim.add_module(OpsModule.new(flights, errors))
+	var ops: OpsModule = OpsModule.new(flights, errors)
+	ops.keep_steady()
+	sim.add_module(ops)
 	if begins:
 		sim.start()
 	return sim

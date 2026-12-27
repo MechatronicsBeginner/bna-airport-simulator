@@ -17,6 +17,7 @@ func test_no_vehicle_touches_an_aircraft() -> void:
 	var ops: OpsModule = OpsModule.new(flights, errors)
 	sim.add_module(flights)
 	sim.add_module(ops)
+	ops.keep_steady()
 	equal("\n".join(errors), "", "the airport")
 	sim.start()
 	var pose: GroundPose = GroundPose.new(ops.net, flights.ground, flights.types)

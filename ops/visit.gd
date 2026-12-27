@@ -7,7 +7,7 @@ enum Phase {EXPECTED, APPROACH, ROLLOUT, TAXI_IN, PARKED, TAXI_OUT, WAITING, LIN
 const NAMES: PackedStringArray = ["expected", "on approach", "landing", "taxiing in", "at the gate", "taxiing out", "waiting for the runway",
 	"lining up", "taking off"]
 const STATE: PackedStringArray = ["number", "airline", "paint", "callsign", "type_id", "gate", "phase", "runway", "since", "next_try", "tries",
-	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at"]
+	"ready_at", "place", "pause", "distance", "handed_over", "pushed_at", "due_in", "due_out"]
 
 var number: int
 var airline: String
@@ -22,6 +22,9 @@ var runway: String = ""
 var since: int = 0
 var next_try: int = 0
 var ready_at: int = 0
+## When the timetable wants it at the gate and off again. It leaves later if it came too late for a whole turnaround.
+var due_in: int = 0
+var due_out: int = 0
 var tries: int = 0
 ## Its place in the line at the runway, 0 at the hold line.
 var place: int = 0

@@ -42,8 +42,8 @@ const BRAKES: float = 1.4
 const BRAKES_HARD: float = 4.0
 const GAINS: float = 0.8
 const BACKS_UP: float = 1.3
-## How much faster than planned somebody drives who is late. With less than SOON seconds left to make up for it gets slower again.
-const HURRIES: float = 0.2
+## How much faster than planned somebody drives who is late. With 0.2, delays from one crossing to the next added up to 8 minutes on a busy ramp. With less than SOON seconds left to make up for it gets slower again.
+const HURRIES: float = 0.3
 const SOON: float = 2.0
 ## Seconds between two looks. How many steps ahead other vehicles matter.
 const EVERY: float = 0.25

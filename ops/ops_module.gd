@@ -2,7 +2,7 @@ class_name OpsModule
 extends SimModule
 ## The airport at work: brings aircraft in, sends them to their gates, serves them there and lets them leave again.
 ##
-## Twice a second the tower looks around and lets everybody take the next step for whom the way is free. A step is always planned to its end
+## Four times a second the tower looks around and lets everybody take the next step for whom the way is free. A step is always planned to its end
 ## before it begins. What happens in the air comes as news from the flight module, which flies by the full physics.
 
 const LOOK: StringName = &"ops.look"
@@ -12,7 +12,6 @@ const LOOK_EVERY: int = 250
 const TRIES_A_LOOK: int = 1
 const LOOK_PRIORITY: int = 9
 const SECOND: float = 1000.0
-const HOUR: float = 3600.0
 ## The runway ends that are used together, by direction.
 const FLOWS: Array[Array] = [["20R", "20L"], ["2L", "2R"]]
 const TYPE: String = "b738"
@@ -43,6 +42,9 @@ const LUCK: float = 1.0
 
 var net: TaxiNet
 var rules: OpsRules
+var times: Dictionary[String, AircraftTimes] = {}
+var demand: Demand
+var book: LogBook = LogBook.new()
 var plan: GroundPlan
 var airlines: Array[Airline] = []
 var visits: Array[Visit] = []
@@ -56,6 +58,8 @@ var gone_around: int = 0
 var turned_around: int = 0
 ## How often no free way was left for an aircraft that had to go on. Must stay 0.
 var squeezed: int = 0
+## Flights that could not come because no gate of their airline, or of any, was free.
+var turned_away: int = 0
 
 var _flights: FlightModule
 var _planner: TaxiPlanner
@@ -78,6 +82,8 @@ func _init(flights: FlightModule, errors: PackedStringArray) -> void:
 	_flights.news_to = NEWS
 	net = TaxiNet.load_net(errors)
 	rules = OpsRules.load_rules(errors)
+	times = AircraftTimes.load_all(flights.types.keys(), errors)
+	demand = Demand.load_table(errors)
 	airlines = Airline.load_all(net, errors)
 	plan = GroundPlan.new(net.near.size())
 	_planner = TaxiPlanner.new(rules, plan)
@@ -103,14 +109,18 @@ func start(sim: Sim) -> void:
 		if visit == null:
 			break
 		visit.enter(Visit.Phase.PARKED, sim.now)
-		visit.ready_at = sim.now + int((index + chance.randf()) / count * rules.gate_time_most * SECOND)
+		var takes: AircraftTimes = times[visit.type_id]
+		visit.ready_at = sim.now + int((index + chance.randf()) / count * takes.gate_time_most * SECOND)
+		if demand.is_before_the_push_ends(sim.now):
+			visit.ready_at = maxi(demand.morning_after(sim.now, chance), visit.ready_at)
+		visit.due_out = visit.ready_at
 		# it came before the game began, so that its turnaround is already going on
-		visit.since = mini(sim.now, visit.ready_at - int(chance.randf_range(rules.gate_time_least, rules.gate_time_most) * SECOND))
+		visit.since = mini(sim.now, visit.ready_at - int(chance.randf_range(takes.gate_time_least, takes.gate_time_most) * SECOND))
 		plan.park(visit.number, net, net.block_of_stand(visit.gate), sim.now)
 	var first: Visit = _expect(sim)
 	if first != null:
 		first.distance = rules.first_distance
-	_next_arrival = sim.now + _until_next(sim)
+	_next_arrival = _next_after(sim)
 	sim.schedule(sim.now, LOOK, {}, LOOK_PRIORITY)
 
 
@@ -156,8 +166,9 @@ func _is_up_to_date() -> bool:
 ## The next step for everybody who can take one.
 func _look(sim: Sim) -> void:
 	if sim.now >= _next_arrival:
-		_expect(sim)
-		_next_arrival = sim.now + _until_next(sim)
+		if _expect(sim) == null:
+			turned_away += 1
+		_next_arrival = _next_after(sim)
 	for end: String in runways:
 		runways[end].tidy(sim.now)
 	_choose_flow()
@@ -204,7 +215,7 @@ func _think_ahead(sim: Sim) -> void:
 			continue
 		for end: String in FLOWS[flow]:
 			var place: int = mini(runways[end].queue.size(), int(rules.most_waiting) - 1)
-			for choice: Choice in ways_out(visit.gate, end, place) if leaves else ways_in(end, visit.gate):
+			for choice: Choice in ways_out(visit.gate, end, place) if leaves else ways_in(end, visit.gate, visit.type_id):
 				if not _paths.has(choice.key):
 					if leaves:
 						_path_out(visit.gate, choice, place)
@@ -228,6 +239,7 @@ func _hear(sim: Sim, news: Dictionary) -> void:
 			visit.enter(Visit.Phase.ROLLOUT, sim.now)
 			use.forget(visit.number)
 			use.last_landing = sim.now
+			book.note_landing(sim.now)
 			_shift(sim, visit, sim.now + int(float(news["seconds"]) * SECOND), visit.trip.first_speed)
 			use.busy[visit.number] = visit.trip.time_at(visit.trip.path.off_runway)
 		FlightModule.AT_EXIT:
@@ -239,6 +251,7 @@ func _hear(sim: Sim, news: Dictionary) -> void:
 		FlightModule.AIRBORNE:
 			use.busy.erase(visit.number)
 			use.last_airborne = sim.now
+			book.note_takeoff(sim.now)
 		FlightModule.WENT_AROUND:
 			use.forget(visit.number)
 			plan.give_back(visit.number)
@@ -266,8 +279,13 @@ func _note_offset(visit: Visit) -> void:
 
 # Who comes, and when
 
-func _until_next(sim: Sim) -> int:
-	return int(HOUR / rules.arrivals_an_hour * sim.random.stream(&"ops").randf_range(0.5, 1.5) * SECOND)
+## Keeps the airport full day and night, for tests. To be called before the game begins.
+func keep_steady() -> void:
+	demand.steady = rules.steady_arrivals
+
+
+func _next_after(sim: Sim) -> int:
+	return demand.next_after(sim.now, sim.random.stream(&"ops").randf_range(0.5, 1.5))
 
 
 ## A new flight for a gate that is free, or null when none is.
@@ -305,6 +323,11 @@ func _expect(sim: Sim) -> Visit:
 	visit.gate = gates[chance.randi_range(0, gates.size() - 1)]
 	visit.distance = rules.approach_distance
 	visit.pause = chance.randf_range(rules.start_up_least, rules.start_up_most)
+	var takes: AircraftTimes = times[visit.type_id]
+	visit.due_in = sim.now + int((takes.approach_time + rules.planned_in) * SECOND)
+	visit.due_out = visit.due_in + int(chance.randf_range(takes.gate_time_least, takes.gate_time_most) * SECOND)
+	if demand.stays_overnight(sim.now, chance):
+		visit.due_out = maxi(demand.morning_after(sim.now, chance), visit.due_out)
 	visit.enter(Visit.Phase.EXPECTED, sim.now)
 	visits.append(visit)
 	return visit
@@ -378,15 +401,15 @@ static func _is_south(end: String) -> bool:
 
 
 ## All ways from the first good exit of a runway to a gate.
-func ways_in(end: String, gate: String) -> Array[Choice]:
-	var key: String = "in %s %s" % [end, gate]
+func ways_in(end: String, gate: String, type_id: String = TYPE) -> Array[Choice]:
+	var key: String = "in %s %s %s" % [type_id, end, gate]
 	if _ways.has(key):
 		return _ways[key]
 	var stand: TaxiNet.Stand = net.stands[gate]
 	var south: bool = _is_south(end)
 	var choices: Array[Choice] = []
 	for exit: Array in net.exits[end]:
-		if float(exit[1]) < rules.exit_from or not choices.is_empty():
+		if float(exit[1]) < times[type_id].exit_from or not choices.is_empty():
 			continue
 		for way: PackedInt32Array in net.routes(int(exit[0]), _flights.runways[end].heading, stand.node, stand.heading, WAYS, south):
 			var choice: Choice = Choice.new(end, net.cost_of(way, south) / USUAL_SPEED, way, "%s %d" % [key, choices.size()])
@@ -442,19 +465,20 @@ func _try_approach(sim: Sim, visit: Visit) -> void:
 			if airline.name == visit.airline and not gates.is_empty():
 				visit.gate = gates[0]
 				visit.changes += 1
+	var takes: AircraftTimes = times[visit.type_id]
 	var wind: float = _flights.weather.headwind(_flights.runways[FLOWS[flow][0]].heading)
-	var lands: int = sim.now + int((rules.approach_time + rules.approach_wind * wind) * visit.distance / rules.approach_distance * SECOND)
+	var lands: int = sim.now + int((takes.approach_time + takes.approach_wind * wind) * visit.distance / rules.approach_distance * SECOND)
 	var choices: Array[Choice] = []
 	for end: String in FLOWS[flow]:
 		var use: RunwayUse = runways[end]
 		var gap: float = rules.landing_gap if use.queue.is_empty() else rules.landing_gap_mixed
 		if _last_arrival(use, sim.now) + int(gap * SECOND) <= lands:
-			choices.append_array(ways_in(end, visit.gate))
+			choices.append_array(ways_in(end, visit.gate, visit.type_id))
 	var choice: Choice = _next_choice(sim, visit, choices)
 	if choice == null:
 		return
 	var path: TaxiPath = _path_in(visit.gate, choice)
-	var trip: GroundTrip = _planner.find(visit.number, path, sim.now, lands + int(rules.roll_time * SECOND), 0, LONGEST[_calm(visit, choices)],
+	var trip: GroundTrip = _planner.find(visit.number, path, sim.now, lands + int(takes.roll_time * SECOND), 0, LONGEST[_calm(visit, choices)],
 			minf(path.entry_speed, EXIT_SPEED), 0.0, rules.unsure)
 	if trip == null:
 		return
@@ -505,7 +529,7 @@ func _shift(sim: Sim, visit: Visit, begin: int, speed: float) -> void:
 func _dock(sim: Sim, visit: Visit) -> void:
 	visit.enter(Visit.Phase.PARKED, sim.now)
 	visit.since = visit.trip.end()
-	visit.ready_at = sim.now + int(sim.random.stream(&"ops").randf_range(rules.gate_time_least, rules.gate_time_most) * SECOND)
+	visit.ready_at = maxi(visit.due_out, visit.since + int(times[visit.type_id].gate_time_least * SECOND))
 	arrived += 1
 
 
@@ -532,6 +556,7 @@ func _try_departure(sim: Sim, visit: Visit) -> void:
 	visit.place = place
 	visit.runway = choice.end
 	visit.pushed_at = trip.begin
+	book.note_push(trip.begin, visit.due_out)
 	use.queue.append(visit.number)
 	_go(sim, visit, trip, Visit.Phase.TAXI_OUT)
 
@@ -605,7 +630,7 @@ func _try_takeoff(sim: Sim, visit: Visit) -> void:
 	var place: float = _flights.runways[visit.runway].along(path.east[-1], path.north[-1]) - type.wheelbase + type.main_back()
 	plan.give_back(visit.number)
 	visit.enter(Visit.Phase.TAKEOFF, sim.now)
-	use.busy[visit.number] = sim.now + int(rules.takeoff_roll * SECOND)
+	use.busy[visit.number] = sim.now + int(times[visit.type_id].takeoff_roll * SECOND)
 	sim.schedule(sim.now, FlightModule.TAKE_OFF, {"number": visit.number, "type": visit.type_id, "paint": visit.paint, "callsign": visit.callsign,
 		"runway": visit.runway, "place": place})
 
@@ -717,8 +742,9 @@ func save_state() -> Dictionary:
 	for end: String in runways:
 		uses[end] = SaveFields.read(runways[end], RunwayUse.STATE)
 	return {"visits": all, "runways": uses, "flow": flow, "turning": turning, "arrived": arrived, "departed": departed, "gone_around": gone_around,
-		"turned_around": turned_around,
-		"squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival, "landed_at": _landed_at, "owed": _owed.duplicate(), "plan": plan.save_state()}
+		"turned_around": turned_around, "turned_away": turned_away, "squeezed": squeezed, "next_number": _next_number, "next_arrival": _next_arrival,
+		"landed_at": _landed_at, "owed": _owed.duplicate(), "steady": demand.steady, "book": SaveFields.read(book, LogBook.STATE),
+		"plan": plan.save_state()}
 
 
 func load_state(state: Dictionary) -> void:
@@ -740,7 +766,10 @@ func load_state(state: Dictionary) -> void:
 	departed = state["departed"]
 	gone_around = state["gone_around"]
 	turned_around = state["turned_around"]
+	turned_away = state["turned_away"]
 	squeezed = state["squeezed"]
+	demand.steady = state["steady"]
+	SaveFields.write(book, state["book"] as Dictionary)
 	_next_number = state["next_number"]
 	_next_arrival = state["next_arrival"]
 	_landed_at = state["landed_at"]

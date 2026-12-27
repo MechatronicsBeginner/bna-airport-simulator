@@ -98,6 +98,11 @@ approach, no catering truck at C26, no rear bag train and no fuel truck at D9 (n
 - Aim: 20 to 24 arrivals an hour, 45 to 60 minutes at the gate. All flights are 737-800s for now.
 - Orbit and chase views rise until nose, middle and tail are seen over roofs and jet bridges, and orbit picks an open side (`view/cameras/open_sight.gd`).
   They read `assets/buildings/roofs.png`, which `tools/ground/build_roofs.py` measures in the finished models. Run it again after every change of a building.
+- `ops/gate_jobs.gd` is the timetable of all work at a gate and covers every gate. `gate_offers.tsv` only says which vehicles have a way there to be
+  drawn: 16 gates show no fuel truck, 13 no catering truck, although the work is done. `GateWork.chains` has all services, `GateWork.jobs` only what is drawn.
+- Flights follow the hours of `data/ops/hourly_demand.tsv` (its numbers are estimates). Tests that need a full airport call `ops.keep_steady()` before
+  `sim.start()`. The game begins at 6:00, a simulation without `run_until()` before `start()` at midnight, when nothing happens.
+- `Visit.due_out` is the timetable, `ready_at` the moment when it can really leave, `ops/log_book.gd` counts landings, takeoffs, pushes and delays by hour.
 - Everything at a gate follows from the visit and the time (`ops/turnaround.gd`, `data/ops/gate_jobs.tsv`), so replays and saves need nothing extra.
   `tools/vehicles/flight_gates.py` lays the ways of vehicles and tug, `tools/people/flight_crews.py` those of the crews around them. People carry their
   shift in `assets/people/shifts.tsv`: rest near the wall, way in, a round that repeats, way out.
