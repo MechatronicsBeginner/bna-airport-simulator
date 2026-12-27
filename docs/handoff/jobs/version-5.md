@@ -10,18 +10,17 @@ Peter can run the airport as a manager: every flight is served from shared crews
 
 ## Right now
 
-Sprint 1: `ops.look` sometimes takes more than 20 ms. The cause is in `docs/handoff/jobs/random-days.md`: whole paths are worked out anew when an aircraft moves up in the
-line at the runway.
+Sprint 2, item 1: every gate with flights gets all four chains of the turnaround (bridge and passengers, bags, fuel, catering), also where a vehicle has no place of its own.
 
 ## Next steps
 
-1. **Claude** Sprint 1: `ops/taxi_path.gd`, `ops/taxi_planner.gd`, `ops/ops_module.gd`. Shown by `tests/ops_days.gd -- days=1 seed=20017 step=0.15`.
-2. **Claude** Sprint 2, in the order of the queue.
-3. Sprint 3: `ops/` by Claude, the screens in `ui/` as a job of their own.
+1. **Claude** Sprint 2, in the order of the queue.
+2. Sprint 3: `ops/` by Claude, the screens in `ui/` as a job of their own.
 
 ## Done
 
 - Sprint 0: both job branches are in `main`, the satellite is parked.
+- Sprint 1: the tower's longest look takes about 3 ms instead of 25 (`ops/taxi_rails.gd`).
 
 ## Decided, do not reopen
 

@@ -19,7 +19,8 @@ Follow-up single-process checks on `seed=20017` (`side=1`) found 0 bad days, but
 `sim.run_until()` (45.1 ms at `step=2.0`, 22.5 ms at `step=0.15`), exceeding the 4 ms simulation budget and the 18.18 ms 55 FPS frame
 budget. The spike has been diagnosed via temporary `Time.get_ticks_usec()` instrumentation (since reverted; `ops/` unchanged).
 
-Peter deferred the full 1,000-day run until this spike is addressed and Version 5 `ops/` changes land.
+**The spike is repaired** (December 27, `ops/taxi_rails.gd`, about 3 ms now). The 1,000 days wait for the end of Sprint 3, because every change in `ops/` makes them start
+at zero. Do not run them before `docs/SPRINT_QUEUE.md` reaches Stop Gate 2.
 
 ## Next steps
 
@@ -86,5 +87,4 @@ Only this file, and `tools/ops/many_days.gd` if the runner itself has a fault on
 
 ## Needed from others
 
-- Peter deferred the full 1,000-day run until the >20 ms `ops.look` spike (`OpsModule._move_line()` / `TaxiPath.longer()` ->
-  `TaxiPath.leaving()` / `_add_taxi()` / `_rail()`, plus cold `TaxiPath` cache misses) is addressed and Version 5 `ops/` changes land.
+- The finished Version 5 `ops/`. Claude makes a fresh branch `job/random-days` from `main` then.

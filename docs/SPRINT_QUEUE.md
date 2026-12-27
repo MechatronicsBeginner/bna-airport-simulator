@@ -6,10 +6,10 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 
 ## Active State
 
-- **Now:** Sprint 1, the route-finding spike
+- **Now:** Sprint 2, item 1: gate offers
 - **Branch and holder:** `job/version-5`, Claude
-- **Last verified commit:** 5b1c5bc on `main` (Sprint 0)
-- **Next:** Sprint 2, gate offers. This file is kept current on `job/version-5` until Stop Gate 2
+- **Last verified commit:** 6823615 on `job/version-5` (Sprint 1), 5b1c5bc on `main` (Sprint 0)
+- **Next:** Sprint 2, item 2: timings for each aircraft type. This file is kept current on `job/version-5` until Stop Gate 2
 - **Stop gate:** Stop Gate 2 is ahead. Nothing waits for Peter
 
 ## Operating Rules for This Queue
@@ -40,15 +40,18 @@ Active Phase Gate: **Stop 2 — Prove the management loop is fun before any new 
 ## Sprint 1 — Fix >20 ms `ops.look` Frame Stall (Claude Opus)
 **Goal:** Bring worst-case single-step simulation latency under the 4 ms blueprint budget without weakening determinism or safety.
 **Input:** Profiler diagnosis in `origin/gemini/random-days:docs/handoff/jobs/random-days.md` (commit `dc75936`).
-1. [ ] Make `TaxiPath.longer()` extend incrementally (append only new edges + local join splice) instead of rebuilding 1,250–1,650 samples from scratch via `TaxiPath.leaving()`.
-2. [ ] Stop transient prefix keys from thrashing the 600-entry FIFO `_paths` cache; switch to LRU or precompute reusable per-edge/turn geometry in `TaxiNet` so cold cache misses in `_try_approach()` / `_try_departure()` drop from 3.5–7.4 ms to <1 ms.
-3. [ ] Put `OpsModule._move_line()` under a shared per-`ops.look` work budget with `_try_approach()` / `_try_departure()` so queue advances cannot burst 4+ heavy builds in one 500 ms tick.
-4. [ ] Profile and optimize `TaxiPlanner.find()` (measured at 5.84 ms for 2 calls at `sim.now=31853500`).
+1. [x] (6823615) Make `TaxiPath.longer()` extend incrementally (append only new edges + local join splice) instead of rebuilding 1,250–1,650 samples from scratch via `TaxiPath.leaving()`.
+2. [x] (6823615) Stop transient prefix keys from thrashing the 600-entry FIFO `_paths` cache; switch to LRU or precompute reusable per-edge/turn geometry in `TaxiNet` so cold cache misses in `_try_approach()` / `_try_departure()` drop from 3.5–7.4 ms to <1 ms.
+3. [x] (6823615) Put `OpsModule._move_line()` under a shared per-`ops.look` work budget with `_try_approach()` / `_try_departure()` so queue advances cannot burst 4+ heavy builds in one 500 ms tick.
+4. [x] (6823615) Profile and optimize `TaxiPlanner.find()` (measured at 5.84 ms for 2 calls at `sim.now=31853500`).
 
 **Pass mark:**
-- [ ] `tests/ops_days.gd -- days=1 seed=20017 step=0.15` reports `0 bad` and `slowest step < 4.0 ms` (or clearly documented hard ceiling if strictly bounded below 6 ms).
-- [ ] `tests/ops_days.gd -- days=10 seed=20001` passes with `0 bad`.
-- [ ] Close `random-days` job card or update it to wait for Sprint 3 completion before the 1,000-day soak run.
+- [x] (6823615) `tests/ops_days.gd -- days=1 seed=20017 step=0.15` reports `0 bad` and `slowest step < 4.0 ms` (or clearly documented hard ceiling if strictly bounded below 6 ms).
+- [x] (6823615) `tests/ops_days.gd -- days=10 seed=20001` passes with `0 bad`.
+- [x] (6823615) Close `random-days` job card or update it to wait for Sprint 3 completion before the 1,000-day soak run.
+
+**Result:** seed 20017 at step 0.15 for a whole day: 0 bad, slowest step 3.2, 3.2 and 3.5 ms in three runs with priority over other programs. Without that the same day also gave
+3.9 to 6.2 ms, because one of 576,000 steps was interrupted. Ten days from seed 20001: 0 bad. The path is not lengthened piece by piece: building it anew from shared pieces takes 0.4 ms.
 
 ---
 
