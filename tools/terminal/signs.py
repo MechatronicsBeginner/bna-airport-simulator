@@ -23,6 +23,8 @@ SIGNS = {
     "door_1": ("1", PAPER, BLUE, 92, 92), "door_2": ("2", PAPER, BLUE, 92, 92), "door_3": ("3", PAPER, BLUE, 92, 92),
     "door_4": ("4", PAPER, BLUE, 92, 92), "door_5": ("5", PAPER, BLUE, 92, 92), "door_6": ("6", PAPER, BLUE, 92, 92),
 }
+# the gates of the satellite: white letters on the panels
+SIGNS.update({f"gate_C{k}": (f"C{k}", PAPER, None, 190 if k < 10 else 250, 110) for k in range(4, 12)})
 GAP = 8
 
 

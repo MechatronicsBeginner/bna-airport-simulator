@@ -1,6 +1,6 @@
 class_name FlightStrip
 extends PanelContainer
-## What the followed aircraft does right now: name, speed, height, climb and the way to its runway.
+## What the followed aircraft does right now: name, speed, height, climb and the way to its runway or gate.
 
 ## Numbers that change faster than this many times a second cannot be read.
 const READABLE: float = 6.0
@@ -19,7 +19,7 @@ func _init(k: float) -> void:
 	add_child(row)
 	var who: VBoxContainer = VBoxContainer.new()
 	who.add_theme_constant_override("separation", 0)
-	who.custom_minimum_size.x = 140.0 * k
+	who.custom_minimum_size.x = 230.0 * k
 	row.add_child(who)
 	_name = UiStyle.label("", k, 16)
 	_about = UiStyle.label("", k, UiStyle.SMALL_SIZE, UiStyle.QUIET)
@@ -38,15 +38,23 @@ func _init(k: float) -> void:
 		_names.append(title)
 
 
-## `wheels` is the height of the main wheels above the ground, and `to_go` the way to the threshold, in metres.
-func show_flight(state: AircraftState, type_name: String, wheels: float, to_go: float, delta: float) -> void:
+## `wheels` is the height of the main wheels above the ground, and `to_go` the way to the threshold, in metres. `time` is in milliseconds of
+## game time.
+func show_flight(visit: Visit, state: AircraftState, wheels: float, to_go: float, time: float, delta: float) -> void:
 	_wait -= delta
 	if _wait > 0.0:
 		return
 	_wait = 1.0 / READABLE
-	_name.text = state.callsign
-	_about.text = "%s, runway %s" % [type_name, state.runway]
+	_name.text = visit.callsign
+	_about.text = _where(visit, state, time)
 	var ground_speed: float = sqrt(state.velocity_east * state.velocity_east + state.velocity_north * state.velocity_north)
+	if visit.is_on_ground():
+		var until: String = FlightWords.until(visit, state, to_go, time)
+		_fill(0, "%d kt" % Units.knots(ground_speed) if visit.phase != Visit.Phase.PARKED else "", "over the ground")
+		_fill(1, until.get_slice(" in ", 1) if until.contains(" in ") else "", "to the gate" if visit.phase == Visit.Phase.TAXI_IN else "until it leaves")
+		_fill(2, "", "")
+		_fill(3, "", "")
+		return
 	var grounded: bool = state.leg_load[0] + state.leg_load[1] > 0.0
 	if grounded:
 		_fill(0, "%d kt" % Units.knots(ground_speed), "over the ground")
@@ -69,11 +77,24 @@ func start_over() -> void:
 	_wait = 0.0
 
 
-func show_parked() -> void:
-	_name.text = "737-800"
-	_about.text = "parked at its gate"
+## For an aircraft without a flight, which stays at this gate all day, or while nobody is there to look at.
+func show_scenery(waits: bool, gate: String) -> void:
+	_name.text = "Next landing" if waits else "737-800"
+	_about.text = "nobody is on approach yet" if waits else "parked at gate %s for the day, no flight" % gate
 	for index: int in 4:
 		_fill(index, "", "")
+
+
+static func _where(visit: Visit, state: AircraftState, time: float) -> String:
+	var words: String = FlightWords.doing(visit, state, time)
+	match visit.phase:
+		Visit.Phase.APPROACH, Visit.Phase.ROLLOUT:
+			return "%s, gate %s" % [words, visit.gate]
+		Visit.Phase.TAXI_IN:
+			return "%s to gate %s" % [words, visit.gate]
+		Visit.Phase.PARKED:
+			return "at gate %s" % visit.gate
+	return words
 
 
 func _fill(index: int, value: String, title: String) -> void:

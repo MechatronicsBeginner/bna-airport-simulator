@@ -1,0 +1,9 @@
+# In which order a jet bridge comes to an aircraft, in seconds from the moment its driver takes it over. When it leaves, the same runs backwards.
+# drive: from where it waits to the door. hood: the cover folds out onto the aircraft's skin. door: the crew opens the aircraft's door.
+# warns: as long as the driver has it in drive mode, the yellow lamps turn and the bell rings, 3 s before it moves too
+# (jet bridge specification of the Port of Seattle, 34 77 13).
+step	begins [s]	ends [s]
+warns	0	47
+drive	3	44
+hood	47	53
+door	55	62

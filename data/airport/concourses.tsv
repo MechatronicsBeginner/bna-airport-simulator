@@ -1,0 +1,9 @@
+# Which airlines use the gates of each concourse, from the airport's own page (https://flynashville.com/flights/airline-information, 2026).
+# C8 and C9 of the satellite were checked by the owner of this game. Which gate within a concourse belongs to whom is not published.
+# Airlines go by the names that data/ops/airlines.tsv and data/liveries use.
+concourse	gates	airlines
+B	B1 B3 B4 B5 B6 B7 B8 B10 B11	delta united
+C	C1 C2 C3 C14 C15 C16 C17 C18 C19 C20 C21 C22 C23 C24 C25 C26 C27	southwest american
+satellite	C4 C5 C6 C7 C8 C9 C10 C11	southwest allegiant avelo contour jetblue porter suncountry aerlingus
+D	D1 D2 D3 D4 D5 D6 D7 D8 D9 D10 D11	southwest
+T	T1 T2 T3 T4 T5 T6	american united alaska aircanada britishairways frontier icelandair volaris westjet aerlingus

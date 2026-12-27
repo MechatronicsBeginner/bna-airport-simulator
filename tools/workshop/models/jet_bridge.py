@@ -4,15 +4,32 @@ Parts and where their origin lies (x right, y towards the aircraft, z up):
 bridge_foot      the column's concrete foot, on the ground under the rotunda
 bridge_rotunda   the round joint, at floor height in its middle; its column reaches 6.5 m down
 bridge_walk      two metres of the fixed walkway, at floor height at its back end
+bridge_post      the column below a long walkway, at floor height; its foot is the same as the rotunda's
 bridge_tunnel_a, _b, _c   the telescoping tunnels from the inner to the outer one, at floor height in the middle of the back end
+bridge_reach_a, _b, _c    the same for the stands that are farther away, with longer tunnels
 bridge_lift      the frame that carries the outer tunnel, at floor height; its legs slide on the posts of the carriage
-bridge_carriage  the driven wheels, on the ground
+bridge_carriage  the posts and the beam on which the bridge rests, on the ground. It keeps the heading of the tunnels
+bridge_bogie     what turns below that beam when the bridge steers: the axle with its motors and the hoop around it, on the ground
+bridge_wheel     one of the two driven wheels, around its middle, with its outer face towards x
 bridge_cab       the turning cab, at floor height above its pivot, looking along y at the aircraft
+bridge_hood      the folding cover between the cab and the aircraft, from the cab's front and floor; drawn shorter along y it is folded. Its padded
+                 edge follows the skin of the parked aircraft around the door, as data/aircraft_doors says where that is
 bridge_landing   the platform with the service door: at floor height on the outer face of the tunnel's right wall, x points away from it
 bridge_stairs    the flight, hung from the landing's back edge by its upper end, lying flat along -y; its wheels roll on the ground
+The bridges at the satellite and of the new terminal hall are white, with smooth walls and thick loops of cable on their right side:
+bridge_long_a, _b, _c   their tunnels
+bridge_gallery   two metres of the closed walkway to the stands beyond the ends of the building
+bridge_board     the black box over the cab that carries the gate's name on both sides, from the cab's roof up
 """
+import sys
+from pathlib import Path
+
 from fittings import *  # noqa: F403
 from bench import LineString, Model, Raw, np
+from hold import Skin
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / "ground"))
+import bridge_way  # noqa: E402
 
 SKIN = (0.86, 0.87, 0.86)
 FRAME = (0.50, 0.52, 0.54)
@@ -20,14 +37,17 @@ DARK = (0.10, 0.105, 0.11)
 UNDER = (0.30, 0.31, 0.32)
 SAFETY = (0.95, 0.60, 0.03)
 
-LENGTH = 7.6  # one tunnel
+WHITE = (0.90, 0.90, 0.88)
+
+LENGTH, LONG = (kind[0] for kind in bridge_way.SETS)  # one tunnel, and one of the long bridges
 WIDE = (1.86, 2.16, 2.46)
 HIGH = (2.52, 2.76, 3.00)
 SEAT = (0.0, -0.10, -0.20)  # how far the floor frame of each tunnel lies below the walking height
 
 
 def build():
-    return [foot(), rotunda(), curtain(), jamb(), walk(), tunnel(0), tunnel(1), tunnel(2), lift(), carriage(), cab(), landing(), stairs()]
+    return [foot(), rotunda(), curtain(), jamb(), walk(), post(), *(tunnel(k) for k in range(3)), *(tunnel(k, True) for k in range(3)), lift(), carriage(),
+            bogie(), driven_wheel(), cab(), hood(), landing(), stairs(), *(tunnel(k, True, True) for k in range(3)), walk(True), board()]
 
 
 def ribbed(length, high, pitch=0.20, deep=0.034, thick=0.004, crown=0.42):
@@ -125,6 +145,17 @@ def rotunda():
     return m
 
 
+def post():
+    """What carries a long walkway between the wall and the round joint: at floor height in its middle, the column reaches 6.5 m down."""
+    m = Model("bridge_post", 512)
+    m.stands = False
+    m.add(turned([(0.27, -6.5), (0.27, -0.75), (0.34, -0.70), (0.34, -0.58)], 28), "paint", SKIN)
+    m.box("coat", FRAME, -1.12, 1.12, -0.16, 0.16, -0.58, -0.25, 0.01)
+    for s in (-1, 1):
+        m.add(slab(polygon((s * 0.26, -0.58), (s * 0.95, -0.58), (s * 0.26, -1.15)), 0.02, 0.003, 1), "coat", FRAME, at(0, 0.01, 0, (90, 0, 0)))
+    return m
+
+
 TURN = 12  # degrees of a piece of curtain
 
 
@@ -145,14 +176,19 @@ def jamb():
     return m
 
 
-def walk():
+def walk(smooth=False):
     """Two metres of the fixed walkway between building and rotunda."""
-    m = Model("bridge_walk", 1024)
+    m = Model("bridge_gallery" if smooth else "bridge_walk", 1024)
     m.stands = False
     long, w, h = 2.0, 2.30, 2.80
     for s in (-1, 1):
-        wall = ribbed(long, h - 0.22)
-        m.add(wall, "paint", SKIN, at(s * (w / 2 - 0.045), 0, 0.10) @ (bench.MIRROR if s < 0 else at()))
+        if smooth:
+            # sheets that meet in a narrow gap at the end of every piece
+            m.box("paint", WHITE, s * (w / 2 - 0.045), s * (w / 2 + 0.005), 0.006, long - 0.006, 0.10, h - 0.12, 0.004)
+            m.box("coat", DARK, s * (w / 2 - 0.06), s * (w / 2 - 0.01), 0, long, 0.10, h - 0.12, 0.0, density=0.3)
+        else:
+            wall = ribbed(long, h - 0.22)
+            m.add(wall, "paint", SKIN, at(s * (w / 2 - 0.045), 0, 0.10) @ (bench.MIRROR if s < 0 else at()))
         m.box("coat", FRAME, s * (w / 2 - 0.10), s * (w / 2 + 0.03), 0, long, -0.24, 0.12, 0.006)
         m.box("coat", FRAME, s * (w / 2 - 0.10), s * (w / 2 + 0.03), 0, long, h - 0.14, h, 0.006)
     m.box("coat", UNDER, -w / 2 + 0.1, w / 2 - 0.1, 0, long, -0.05, -0.02, 0.0)
@@ -166,21 +202,25 @@ def walk():
     return m
 
 
-def tunnel(k):
-    m = Model("bridge_tunnel_" + "abc"[k], 2048)
+def tunnel(k, far=False, smooth=False):
+    m = Model(("bridge_long_" if smooth else "bridge_reach_" if far else "bridge_tunnel_") + "abc"[k], 2048)
     m.stands = False
-    w, h, base, long = WIDE[k], HIGH[k], SEAT[k], LENGTH
+    w, h, base, long = WIDE[k], HIGH[k], SEAT[k], LONG if far else LENGTH
+    skin = WHITE if smooth else SKIN
     half = w / 2
     with m.frame(at(0, 0, base)):
         for s in (-1, 1):
             mirror_ = bench.MIRROR if s < 0 else at()
-            m.add(ribbed(long - 0.24, h - 0.30), "paint", SKIN, at(s * (half - 0.05), 0.12, 0.10) @ mirror_)
+            if smooth:
+                m.box("paint", skin, s * (half - 0.05), s * (half - 0.012), 0.12, long - 0.12, 0.10, h - 0.20, 0.0)
+            else:
+                m.add(ribbed(long - 0.24, h - 0.30), "paint", skin, at(s * (half - 0.05), 0.12, 0.10) @ mirror_)
             # chords: a deep one below that carries the bridge, a light one above
             m.box("coat", FRAME, s * (half - 0.14), s * (half + 0.02), 0, long, -0.24, 0.12, 0.008)
-            m.box("paint", SKIN, s * (half - 0.10), s * (half + 0.02), 0, long, h - 0.22, h - 0.04, 0.008)
+            m.box("paint", skin, s * (half - 0.10), s * (half + 0.02), 0, long, h - 0.22, h - 0.04, 0.008)
             # seam covers where two sheets meet
-            for y in (long * 0.34, long * 0.67):
-                m.box("paint", SKIN, s * (half - 0.018), s * (half + 0.0), y - 0.05, y + 0.05, 0.12, h - 0.22, 0.004)
+            for y in [long * share for share in ((0.25, 0.5, 0.75) if far else (0.34, 0.67))]:
+                m.box("paint", skin, s * (half - 0.018), s * (half + 0.0), y - 0.05, y + 0.05, 0.12, h - 0.22, 0.004)
                 for z in (0.3, 0.9, 1.5, 2.1):
                     for d in (-0.03, 0.03):
                         bolt(m, (s * half, y + d, z), (s, 0, 0), 0.008)
@@ -191,9 +231,9 @@ def tunnel(k):
             y = long * (i + 0.5) / count
             m.box("coat", FRAME, -half + 0.13, half - 0.13, y - 0.035, y + 0.035, -0.21, -0.06, 0.003, segments=1)
         # roof with raised seams and an edge that drips
-        m.box("paint", SKIN, -half - 0.05, half + 0.05, 0, long, h - 0.04, h + 0.012, 0.006)
+        m.box("paint", skin, -half - 0.05, half + 0.05, 0, long, h - 0.04, h + 0.012, 0.006)
         for i in range(1, round(long / 0.95)):
-            m.box("paint", SKIN, -half - 0.05, half + 0.05, i * 0.95 - 0.018, i * 0.95 + 0.018, h + 0.010, h + 0.045, 0.006, segments=1)
+            m.box("paint", skin, -half - 0.05, half + 0.05, i * 0.95 - 0.018, i * 0.95 + 0.018, h + 0.010, h + 0.045, 0.006, segments=1)
         # the frames at both ends
         for y in (0.0, long - 0.13):
             shape = rectangle(-half - 0.045, -0.27, half + 0.045, h + 0.05).difference(rectangle(-half + 0.13, 0.0, half - 0.13, h - 0.20))
@@ -218,9 +258,11 @@ def tunnel(k):
             m.box("zinc", ZINC, x - 0.004, x + 0.004, 0.02, long - 0.02, -0.262, -0.20, 0.0)
         for i in range(4):
             m.pipe("rubber", BLACK, [(-half + 0.28 + 0.06 * i, 0.02, -0.232), (-half + 0.28 + 0.06 * i, long - 0.02, -0.232)], 0.016, 6)
-        if k:
+        if k and smooth:
+            festoon(m, long, half, h)
+        elif k:
             m.box("coat", FRAME, -half - 0.115, -half - 0.03, 0.30, long - 0.30, -0.13, -0.05, 0.004)
-            loops = 7
+            loops = round(long / 1.09)
             for i in range(loops):
                 a, b = 0.45 + (long - 1.0) * i / loops, 0.45 + (long - 1.0) * (i + 1) / loops
                 low = -0.13 - 0.42 - 0.05 * ((i * 7) % 3)
@@ -239,9 +281,23 @@ def tunnel(k):
     return m
 
 
+def festoon(m, long, half, high):
+    """Thick black cables that hang in deep loops from a rail under the roof's edge, so that the tunnels can slide."""
+    rail, loops = high - 0.42, 5
+    m.box("zinc", ZINC, half + 0.03, half + 0.10, 0.30, long - 0.30, rail, rail + 0.07, 0.004)
+    for i in range(loops):
+        a, b = 0.45 + (long - 0.9) * i / loops, 0.45 + (long - 0.9) * (i + 1) / loops
+        low = rail - 1.45 - 0.09 * ((i * 7) % 3)
+        for j in range(2):
+            x = half + 0.055 + 0.05 * j
+            pts = [(x, a + (b - a) * q / 14, rail - 0.04 + (low - 0.05 * j - rail + 0.04) * (1 - abs(2 * q / 14 - 1) ** 2.4)) for q in range(15)]
+            m.pipe("rubber", BLACK, pts, 0.026, 8, density=0.4)
+        m.add(block(0.12, 0.09, 0.10, 0.008, 1), "zinc", ZINC, at(half + 0.08, a, rail - 0.03), density=0.5)
+
+
 def unit_under(m, long, half):
     """The unit that heats and cools the parked aircraft, and the box that feeds it with current, hung under the outer tunnel."""
-    y0, y1, z1, z0 = 2.55, 4.95, -0.34, -1.62
+    y0, y1, z1, z0 = 2.10, 4.50, -0.34, -1.50
     for y in (y0 + 0.25, y1 - 0.25):
         for x in (-0.80, 0.80):
             m.box("coat", FRAME, x - 0.03, x + 0.03, y - 0.03, y + 0.03, z1 - 0.02, -0.18, 0.003)
@@ -261,11 +317,11 @@ def unit_under(m, long, half):
     # the hose's outlet, with the yellow hose hung up behind it
     m.add(turned([(0.20, 0.0), (0.21, 0.02), (0.19, 0.03), (0.19, 0.22), (0.17, 0.22)], 24), "zinc", ZINC, facing((-0.55, y0, z0 + 0.45), (0, -1, 0)))
     coil(m, (-0.55, y0 - 0.20, z0 + 0.45), 0.175)
-    m.box("coat", (0.62, 0.64, 0.66), -0.42, 0.42, 5.85, 6.65, -1.20, -0.34, 0.015, 2)
-    mesh_grille(m, (0.0, 6.652, -0.80), (0, 1, 0), 0.60, 0.40)
-    m.label("hz400", (0.4215, 6.25, -0.55), (1, 0, 0), 0.40)
-    m.label("voltage", (0.4215, 6.25, -0.85), (1, 0, 0), 0.24)
-    m.label("hz400", (-0.4215, 6.25, -0.55), (-1, 0, 0), 0.40)
+    m.box("coat", (0.62, 0.64, 0.66), -0.42, 0.42, 4.62, 5.30, -1.02, -0.34, 0.015, 2)
+    mesh_grille(m, (0.0, 5.302, -0.70), (0, 1, 0), 0.60, 0.40)
+    m.label("hz400", (0.4215, 4.96, -0.52), (1, 0, 0), 0.40)
+    m.label("voltage", (0.4215, 4.96, -0.80), (1, 0, 0), 0.24)
+    m.label("hz400", (-0.4215, 4.96, -0.52), (-1, 0, 0), 0.40)
 
 
 def fan(m, where, way, radius):
@@ -309,6 +365,7 @@ def hose(line, radius, pitch=0.055, sides=18, depth=0.10):
 
 
 LIFT_X = 1.50  # from the middle of the tunnel to a lifting column
+BEACON = (0.075, 0.17)  # radius and height of the lamps that turn while the bridge drives
 
 
 def lift():
@@ -316,8 +373,8 @@ def lift():
     m.stands = False
     for s in (-1, 1):
         x = s * LIFT_X
-        m.add(pipe([(x, 0, -1.55), (x, 0, 3.35)], 0, section=square(0.30, 0.34)), "paint", SKIN)
-        m.box("coat", FRAME, x - 0.18, x + 0.18, -0.20, 0.20, -1.60, -1.50, 0.008)
+        m.add(pipe([(x, 0, -0.90), (x, 0, 3.35)], 0, section=square(0.30, 0.34)), "paint", SKIN)
+        m.box("coat", FRAME, x - 0.18, x + 0.18, -0.20, 0.20, -0.95, -0.86, 0.008)
         m.box("coat", FRAME, x - 0.19, x + 0.19, -0.21, 0.21, 3.33, 3.38, 0.008)
         # motor and gear on top, with a cover that opens
         m.add(turned([(0, 0.55), (0.11, 0.54, 0.03), (0.13, 0.48, 0.02), (0.13, 0.12), (0.16, 0.10), (0.16, 0.0)], 20), "coat", (0.20, 0.30, 0.45), at(x, 0.05, 3.38))
@@ -334,39 +391,53 @@ def lift():
             for y in (-0.24, 0.24):
                 for d in (-0.07, 0.07):
                     bolt(m, (s * 1.36, y, z + d), (s, 0, 0), 0.016)
-        m.label("tape_yellow", (x, -0.1715, -1.2), (0, -1, 0), 0.28)
-        m.label("tape_yellow", (x, 0.1715, -1.2), (0, 1, 0), 0.28)
-        m.label("stand_clear", (x + s * 0.1515, 0.05, -0.75), (s, 0, 0), 0.20)
-        beacon(m, (x, -0.10, 3.38 + 0.0), 0.05, 0.09)
+        m.label("tape_yellow", (x, -0.1715, -0.72), (0, -1, 0), 0.28)
+        m.label("tape_yellow", (x, 0.1715, -0.72), (0, 1, 0), 0.28)
+        m.label("stand_clear", (x + s * 0.1515, 0.05, -0.60), (s, 0, 0), 0.20)
+        beacon(m, (x - s * 0.02, -0.12, 3.38), *BEACON)
     # the crossbeam under the tunnel and the light one over its roof
     for z0, z1, d in ((-0.80, -0.47, 0.15), (2.86, 3.02, 0.08)):
         m.box("coat", FRAME, -LIFT_X + 0.14, LIFT_X - 0.14, -d, d, z0, z1, 0.01)
     for s in (-1, 1):
-        web = polygon((s * 1.35, -0.80), (s * 1.35, -1.25), (s * 0.95, -0.80))
+        web = polygon((s * 1.35, -0.80), (s * 1.35, -0.93), (s * 1.15, -0.80))
         m.add(slab(web, 0.02, 0.003, 1), "coat", FRAME, at(0, 0.01, 0, (90, 0, 0)))
     return m
 
 
 def carriage():
+    """Origin on the ground below the pivot of the axle."""
     m = Model("bridge_carriage", 1024)
     # posts on which the columns slide, and the beam that joins them
     for s in (-1, 1):
         x = s * LIFT_X
-        m.add(pipe([(x, 0, 1.25), (x, 0, 4.6)], 0, section=square(0.215, 0.245)), "steel", (0.42, 0.41, 0.40), density=0.7)
-        m.box("coat", FRAME, x - 0.20, x + 0.20, -0.21, 0.21, 1.27, 1.31, 0.006)
+        m.add(pipe([(x, 0, 1.47), (x, 0, 4.6)], 0, section=square(0.215, 0.245)), "steel", (0.42, 0.41, 0.40), density=0.7)
+        m.box("coat", FRAME, x - 0.20, x + 0.20, -0.21, 0.21, 1.47, 1.51, 0.006)
         for a in (-0.15, 0.15):
             for b in (-0.16, 0.16):
-                bolt(m, (x + a, b, 1.31), (0, 0, 1), 0.018)
+                bolt(m, (x + a, b, 1.51), (0, 0, 1), 0.018)
         for y in (-0.03, 0.03):
-            rib = polygon((x + s * 0.11, 1.31), (x + s * 0.19, 1.31), (x + s * 0.11, 1.55))
+            rib = polygon((x + s * 0.11, 1.51), (x + s * 0.19, 1.51), (x + s * 0.11, 1.60))
             m.add(slab(rib, 0.012, 0.0), "coat", FRAME, at(0, y + 0.006, 0, (90, 0, 0)), density=0.5)
-    beam = polygon((-1.72, 1.27), (-1.72, 1.10), (-1.05, 0.93), (1.05, 0.93), (1.72, 1.10), (1.72, 1.27))
+    beam = polygon((-1.72, 1.47), (-1.72, 1.30), (-1.20, 1.18), (1.20, 1.18), (1.72, 1.30), (1.72, 1.47))
     m.add(slab(rounded(beam, 0.015), 0.36, 0.010, 2), "hazard", (1, 1, 1), at(0, 0.18, 0, (90, 0, 0)))
-    m.add(turned([(0.30, 0.93), (0.30, 0.86, 0.01), (0.36, 0.84), (0.36, 0.78), (0.0, 0.78)], 28), "steel", STEEL)
+    m.add(turned([(0.24, 1.20), (0.24, 0.93, 0.02), (0.34, 0.90, 0.01), (0.34, 0.845), (0.0, 0.845)], 28), "steel", STEEL)
+    m.label("keep_clear", (0, 0.1815, 1.33), (0, 1, 0), 0.60)
+    m.label("keep_clear", (0, -0.1815, 1.33), (0, -1, 0), 0.60)
+    m.box("coat", FRAME, 1.70, 1.92, -0.09, 0.09, 1.43, 1.47, 0.006)
+    beacon(m, (1.83, 0.0, 1.47), *BEACON)
+    return m
+
+
+WHEEL, TRACK = 0.56, 0.83  # radius of a driven wheel, and from the pivot of the axle to its middle
+
+
+def bogie():
+    m = Model("bridge_bogie", 1024)
+    m.add(turned([(0.36, 0.84), (0.36, 0.78), (0.0, 0.78)], 28), "steel", STEEL)
+    m.add(turned([(0.0, 0.84), (0.36, 0.84)], 28), "steel", STEEL, density=0.4)
     m.box("coat", FRAME, -0.62, 0.62, -0.17, 0.17, 0.42, 0.79, 0.012)
     m.add(turned([(0, 0.98), (0.075, 0.97, 0.01), (0.075, -0.97, 0.01), (0, -0.98)], 16), "steel", STEEL, at(0, 0, 0.56, (0, 90, 0)))
     for s in (-1, 1):
-        wheel(m, (s * 0.83, 0, 0.56), 0.56, 0.38, 0.55, s, SAFETY, nuts=10, holes=0, dish=0.10, sides=40, grooves=0)
         # each wheel has its own motor, which also steers
         m.add(turned([(0, 0.52), (0.10, 0.52, 0.02), (0.125, 0.47, 0.01), (0.125, 0.10), (0.15, 0.08), (0.15, 0.0)], 20), "coat", (0.20, 0.30, 0.45), at(s * 0.38, -0.17, 0.60, (90, 0, 0)))
         for k in range(12):
@@ -381,9 +452,17 @@ def carriage():
     for s in (-1, 1):
         for y in (-0.55, 0.55):
             m.pipe("coat", FRAME, [(s * 0.55, y * 0.28, 0.50), (s * 0.55, y, 0.42, 0.06), (s * 0.55, y * 1.62, 0.28)], 0.014, 8)
-    m.label("keep_clear", (0, 0.1815, 1.10), (0, 1, 0), 0.60)
-    m.label("keep_clear", (0, -0.1815, 1.10), (0, -1, 0), 0.60)
-    beacon(m, (1.55, 0.0, 1.31), 0.05, 0.10)
+    return m
+
+
+def driven_wheel():
+    m = Model("bridge_wheel", 1024)
+    m.stands = False
+    wheel(m, (0, 0, 0), WHEEL, 0.38, 0.62, 1, SAFETY, nuts=10, holes=5, dish=0.10, sides=40, grooves=0)
+    # what the ground crew painted on, so that everybody sees from afar whether the bridge drives
+    for k in range(4):
+        turn = at(turn=(90 * k, 0, 0))
+        m.add(slab(rounded(rectangle(-0.045, 0.375, 0.045, 0.475), 0.01), 0.004, 0.0), "coat", (0.88, 0.88, 0.86), turn @ facing((0.1895, 0, 0), (1, 0, 0)), density=0.6)
     return m
 
 
@@ -441,10 +520,8 @@ def cab():
     for s in (-1, 1):
         lamp(m, (s * 1.45, CAB_FRONT + 0.14, high + 0.02), (0, 1, -0.45), 0.30, 0.16)
         lamp(m, (s * 1.35, CAB_FRONT - 0.02, -0.26), (0, 1, -0.6), 0.22, 0.12)
-    beacon(m, (-1.45, 1.9, high + 0.11), 0.06, 0.12)
-    beacon(m, (1.30, 1.6, -0.50), 0.05, 0.10)
+    beacon(m, (-1.45, 1.9, high + 0.11), *BEACON)
     inside(m, half, high)
-    hood(m, high)
     m.box("paint", (1, 1, 1), -half - 0.014, -half, y0 + 0.22, y1 - 0.22, 0.22, 0.84, 0.004)
     m.box("paint", (1, 1, 1), half, half + 0.014, y0 + 0.22, y1 - 0.22, 0.22, 0.84, 0.004)
     m.label("stand_clear", (-half + 0.36, CAB_FRONT + 0.0015, 0.62), (0, 1, 0), 0.24)
@@ -466,34 +543,65 @@ def inside(m, half, high):
     m.pipe("alloy", (0.7, 0.7, 0.7), [(half - 0.12, 0.95, 0.95), (half - 0.12, 2.15, 0.95)], 0.02, 8)
 
 
-def hood(m, high):
-    """The folding cover that closes the gap to the aircraft: a pram's hood of cloth on frames that swing forward."""
-    folds, across = 7, []
-    for a in np.linspace(0, 1, 9):
-        across.append((-HOOD, 0.10 + a * (high - 0.55)))
-    for a in np.linspace(180, 90, 7)[1:]:
-        across.append((-HOOD + 0.35 + math.cos(math.radians(a)) * 0.35, high - 0.45 + math.sin(math.radians(a)) * 0.35))
-    across += [(x, high - 0.10) for x in np.linspace(-HOOD + 0.35, HOOD - 0.35, 7)[1:]]
-    across += [(-x, z) for x, z in reversed(across[:14])]
+class AtTheDoor:
+    """The skin of the parked aircraft as the driver of the cab has it in front."""
+
+    def __init__(self, aircraft="b738"):
+        # an aircraft that points north with its nose wheel at zero
+        self.cab, self.look, self.floor = bridge_way.docked(np.zeros(2), 0.0, aircraft)
+        self.aside = bridge_way.right_of(self.look)
+        door = {name: float(value) for name, value in bridge_way.table(f"data/aircraft_doors/{aircraft}.tsv")[0].items() if name != "door"}
+        self.pitch, self.up, self.back = math.radians(door["pitch"]), door["zero_up"], door["zero_back"]
+        self.scene = Skin(aircraft).scene
+
+    def model(self, way, spot):
+        """From east, north and up into the aircraft's own axes: a way, or a spot if `spot` is 1."""
+        east, north, up = way[0], way[1] + self.back * spot, way[2] - self.up * spot
+        c, s = math.cos(self.pitch), math.sin(self.pitch)
+        return [east, up * c - north * s, -(north * c + up * s)]
+
+    def skin(self, x, z):
+        """How far ahead of the cab's middle the skin is, so far to the right and above the cab's floor."""
+        begin = self.cab + self.aside * x + self.look
+        start = self.model([begin[0], begin[1], self.floor + z], 1)
+        way = self.model([self.look[0], self.look[1], 0.0], 0)
+        far = self.scene.run(np.array([start], np.float32), np.array([way], np.float32), query="DISTANCE")[0]
+        assert far < 5.0, f"the hood reaches past the aircraft at {x:.2f}, {z:.2f}"
+        return 1.0 + float(far)
+
+
+def arch(half, top, low, corner):
+    """From the lower left over the top to the lower right, seen by the driver."""
+    line = [(-half, z) for z in np.linspace(low, top - corner, 10)]
+    line += [(-half + corner + math.cos(t) * corner, top - corner + math.sin(t) * corner) for t in np.radians(np.linspace(180, 90, 8))[1:]]
+    line += [(x, top) for x in np.linspace(-half + corner, 0, 6)[1:]]
+    return line + [(-x, z) for x, z in line[-2::-1]]
+
+
+def hood():
+    """The folding cover that closes the gap to the aircraft: cloth on frames, with a soft edge that lies on the skin all round the door."""
+    m = Model("bridge_hood", 1024)
+    m.stands = False
+    front, folds, pad, pressed = CAB_FRONT + 0.012, 6, (0.075, 0.09), 0.025
+    beside = AtTheDoor()
+    back, rim = arch(HOOD + 0.02, 2.44, 0.0, 0.32), arch(HOOD - 0.07, 1.98, -0.05, 0.55)
+    ahead = [beside.skin(DOOR + x, z) - front - pad[0] + pressed for x, z in rim]
     rows = []
     for i in range(folds * 2 + 1):
         t = i / (folds * 2)
-        lean = math.radians(2 + 27 * t)
         shrink = 0.0 if i % 2 == 0 else 0.10
         row = []
-        for x, z in across:
-            size = math.hypot(x, z - 0.9)
-            k = 1 - shrink / max(size, 0.4)
-            px, pz = x * k, 0.9 + (z - 0.9) * k
-            row.append((DOOR + px, CAB_FRONT + 0.03 + math.sin(lean) * max(pz - 0.02, 0.0) + 0.10 * t, 0.02 + math.cos(lean) * (pz - 0.02)))
+        for (x0, z0), (x1, z1), far in zip(back, rim, ahead):
+            x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+            k = 1 - shrink / max(math.hypot(x, z - 0.9), 0.4)
+            row.append((DOOR + x * k, far * t, 0.9 + (z - 0.9) * k))
         rows.append(row)
-    n = len(across)
+    n = len(back)
     grid = np.array(rows)
-    for flip, offset in ((False, 0.0), (True, 0.015)):
-        middle = np.array([DOOR, 0, 1.2])
-        inward = middle - grid
-        inward[:, :, 1] = 0
-        inward /= np.linalg.norm(inward, axis=2)[:, :, None]
+    inward = np.array([DOOR, 0, 1.1]) - grid
+    inward[:, :, 1] = 0
+    inward /= np.linalg.norm(inward, axis=2)[:, :, None]
+    for flip, offset, color in ((False, 0.0, (0.085, 0.088, 0.096)), (True, 0.015, (0.20, 0.205, 0.215))):
         points = (grid + inward * offset).reshape(-1, 3)
         faces, pattern = [], []
         for i in range(len(rows) - 1):
@@ -502,17 +610,20 @@ def hood(m, high):
                 place = [(k * 0.2, i * 0.11), (k * 0.2, (i + 1) * 0.11), ((k + 1) * 0.2, (i + 1) * 0.11), ((k + 1) * 0.2, i * 0.11)]
                 faces.append(quad[::-1] if flip else quad)
                 pattern.append(place[::-1] if flip else place)
-        m.add(Raw(points, faces, pattern), "cloth", (0.075, 0.078, 0.085))
-    # the padded edge that rests on the aircraft's skin
-    edge = [tuple(p) for p in grid[-1]]
-    m.add(pipe(edge, 0, section=[(math.cos(a) * 0.075, math.sin(a) * 0.095) for a in np.linspace(0, math.tau, 12, endpoint=False)]), "vinyl", (0.10, 0.10, 0.11))
-    for s in (-1, 1):
-        m.add(turned([(0, 0.05), (0.09, 0.05, 0.01), (0.09, -0.05, 0.01), (0, -0.05)], 16), "coat", FRAME, at(DOOR + s * (HOOD + 0.02), CAB_FRONT + 0.05, 0.12, (0, 90, 0)))
+        m.add(Raw(points, faces, pattern), "cloth", color)
+    # the padded edge, a little flat where it lies on the skin
+    m.add(pipe([tuple(p) for p in grid[-1]], 0, section=[(math.cos(a) * pad[1], math.sin(a) * pad[0]) for a in np.linspace(0, math.tau, 14, endpoint=False)]),
+          "vinyl", (0.13, 0.13, 0.14))
+    for s, k in ((-1, 7), (1, n - 8)):
+        x, deep = DOOR + s * (HOOD + 0.09), ahead[k]
+        m.add(turned([(0, 0.05), (0.09, 0.05, 0.01), (0.09, -0.05, 0.01), (0, -0.05)], 16), "coat", FRAME, at(x - s * 0.03, 0.05, 0.62, (0, 90, 0)))
         # the arm that pushes the hood out
-        a, b = (DOOR + s * (HOOD + 0.08), CAB_FRONT + 0.03, 0.75), (DOOR + s * (HOOD + 0.08), CAB_FRONT + 0.62, 1.55)
+        a, b = (x, 0.05, 0.62), (x, deep * 0.94, 1.42)
         middle = tuple((p + q) / 2 for p, q in zip(a, b))
         m.pipe("coat", BLACK, [a, middle], 0.028, 10)
         m.pipe("chrome", (0.7, 0.7, 0.7), [middle, b], 0.014, 8)
+    print("hood: the skin lies %.2f to %.2f m ahead of the cab's front" % (min(ahead), max(ahead)))
+    return m
 
 
 def landing():
@@ -583,4 +694,17 @@ def stairs():
     places = [at(0, -STAIRS * (k + 0.8) / (count + 0.6), -0.02, (NOMINAL, 0, 0)) for k in range(count)]
     m.add(step, "tread", (0.55, 0.55, 0.55), copies=places)
     m.add(block(wide - 0.03, 0.030, 0.004, 0.0), "coat", SAFETY, copies=[p @ at(0, -0.128, 0.0165) for p in places], density=0.6)
+    return m
+
+
+def board():
+    """The lit box with the gate's name, on a post above the cab. The view writes the name on both long sides."""
+    m = Model("bridge_board", 512)
+    m.stands = False
+    for x in (-0.28, 0.28):
+        m.pipe("paint", WHITE, [(x, 0, 0), (x, 0, 0.42)], 0.045, 10)
+    m.box("plastic", BLACK, -0.74, 0.74, -0.11, 0.11, 0.40, 1.24, 0.012)
+    for s in (-1, 1):
+        m.box("coat", (0.05, 0.05, 0.055), -0.70, 0.70, s * 0.105, s * 0.118, 0.44, 1.20, 0.004)
+    m.pipe("rubber", BLACK, [(0.40, 0, 0.42), (0.40, 0, 0.20, 0.08), (0.62, 0, 0.06)], 0.015, 6)
     return m

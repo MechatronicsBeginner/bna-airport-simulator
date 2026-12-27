@@ -215,6 +215,26 @@ func leg_hang(nose: bool) -> float:
 	return cg_height + (wheelbase - main_back() if nose else -main_back()) * tan(parked_pitch) + pressed[0] + pressed[1]
 
 
+## Puts an aircraft on its three legs, on ground that is neither level nor flat. `east` and `north` are the place of its nose wheel, `ground`
+## gives the height of the ground for east and north. The nose leg gives way by `dip` metres more than at rest.
+func stand(state: AircraftState, east: float, north: float, heading: float, ground: Callable, dip: float = 0.0) -> void:
+	var ahead_east: float = sin(heading)
+	var ahead_north: float = cos(heading)
+	var to_nose: float = wheelbase - main_back()
+	state.east = east - ahead_east * to_nose
+	state.north = north - ahead_north * to_nose
+	var nose: float = float(ground.call(east, north)) - dip
+	var main: float = float(ground.call(east - ahead_east * wheelbase, north - ahead_north * wheelbase))
+	state.face(heading, parked_pitch + atan((nose - main) / wheelbase))
+	state.height = lerpf(main, nose, main_back() / wheelbase) + cg_height
+	state.wing_bend_left = wing_bend(0.0)
+	state.wing_bend_right = state.wing_bend_left
+	for leg: int in 3:
+		var pressed: PackedFloat64Array = parked_leg(leg == 2)
+		state.leg_strut[leg] = pressed[0] + (dip if leg == 2 else 0.0)
+		state.leg_tyre[leg] = pressed[1]
+
+
 ## How far a wing tip stands above the shape the wing has without any load, in a steady state. Lift in newtons, for both wings.
 func wing_bend(lift: float) -> float:
 	return (wing_bend_lift * lift / 2.0 - wing_bend_weight * GRAVITY) / wing_bend_stiffness

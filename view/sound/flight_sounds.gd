@@ -1,6 +1,6 @@
 class_name FlightSounds
 extends Node3D
-## What a microphone at the camera hears: engines, air, tyres and wind.
+## What a microphone at the camera hears: engines, air, tyres and wind, and the bells of jet bridges that drive.
 ##
 ## Sound needs time to arrive. So the aircraft is not heard as it is now, but as it was when the sound left it: from
 ## the place it had then and with the engines it had then. Pitch rises and falls with the speed towards the microphone.
@@ -43,6 +43,15 @@ const PITCH_LAG: float = 0.06
 const SPEED_LAG: float = 0.15
 ## A camera that moves faster than this has been put somewhere else, m/s.
 const CUT: float = 400.0
+## So many aircraft at most are heard at once, the nearest ones, and those on the ground only up to this far, in metres.
+const MOST_VOICES: int = 7
+const GROUND_REACH: float = 2500.0
+## So many bells at most, the nearest ones. They start at different places of their loop, seconds, so that two never beat as one.
+const MOST_BELLS: int = 3
+const BELL: String = "bell"
+const BELL_APART: float = 0.77
+## Fan speed below which an engine does not run.
+const RUNNING: float = 0.05
 
 
 class Voice:
@@ -71,6 +80,7 @@ var _last_contact: Dictionary[int, PackedFloat64Array] = {}
 var _breeze: AudioStreamPlayer = AudioStreamPlayer.new()
 var _slipstream: AudioStreamPlayer = AudioStreamPlayer.new()
 var _thumps: Array[AudioStreamPlayer3D] = []
+var _bells: Array[AudioStreamPlayer3D] = []
 var _ear: Vector3 = Vector3.INF
 var _ear_speed: Vector3 = Vector3.ZERO
 
@@ -93,21 +103,18 @@ func _init() -> void:
 		add_child(player)
 	for _i: int in 3:
 		_thumps.append(_player("thump"))
-
-
-## Forgets every aircraft, for the start of a new landing.
-func clear() -> void:
-	for voice: Voice in _voices.values():
-		for player: AudioStreamPlayer3D in voice.players.values():
-			player.queue_free()
-	_voices.clear()
-	_touches.clear()
-	_last_contact.clear()
+	for _i: int in MOST_BELLS:
+		_bells.append(_player(BELL))
 
 
 ## Notes the touchdowns of one tick of the simulation.
 func record(snapshot: Snapshot) -> void:
 	var picture: FlightPicture = snapshot.parts[&"flight"]
+	for number: int in _last_contact.keys():
+		if picture.find(number) == null:
+			_last_contact.erase(number)
+	if not _touches.is_empty() and snapshot.time - _touches[0].time > FlightRecorder.LONGEST:
+		_touches.pop_front()
 	for state: AircraftState in picture.aircraft:
 		if not _last_contact.has(state.number):
 			_last_contact[state.number] = PackedFloat64Array([snapshot.time, snapshot.time, snapshot.time])
@@ -124,9 +131,11 @@ func record(snapshot: Snapshot) -> void:
 			_last_contact[state.number][leg] = snapshot.time
 
 
-## Plays what arrives at `ear` at this moment of the tape, in milliseconds. `passed` is the game time since the last call and
-## `speed` how fast the game runs. `riding` is 1 for a microphone fixed to an aircraft and 0 for one on the ground.
-func play_moment(tape: FlightRecorder, moment: float, passed: float, speed: float, ear: Vector3, riding: float) -> void:
+## Plays what arrives at `ear` at this moment of the tape, in milliseconds. `everybody` holds all aircraft as they are on screen, `passed` is
+## the game time since the last call and `speed` how fast the game runs. `riding` is 1 for a microphone fixed to an aircraft and 0 for one
+## on the ground.
+func play_moment(tape: FlightRecorder, everybody: Array[AircraftState], moment: float, passed: float, speed: float, ear: Vector3,
+		riding: float) -> void:
 	if passed <= 0.0 or tape.is_empty():
 		_hush()
 		return
@@ -135,17 +144,71 @@ func play_moment(tape: FlightRecorder, moment: float, passed: float, speed: floa
 		if moved.length() < CUT:
 			_ear_speed = moved.lerp(_ear_speed, exp(-passed / SPEED_LAG))
 	_ear = ear
-	var picture: FlightPicture = tape.pictures[tape.index_at(moment)]
+	var picture: FlightPicture = tape.flight(tape.index_at(moment))
 	# in slow motion everything sounds deeper, and in a hurry not higher
 	var slowness: float = sqrt(minf(speed, 1.0))
-	for state: AircraftState in picture.aircraft:
-		if not _voices.has(state.number):
-			_voices[state.number] = _new_voice()
-		_play_aircraft(_voices[state.number], state.number, tape, moment, passed, slowness, speed)
+	var heard: Array[AircraftState] = _heard(everybody, picture)
+	_share_voices(heard)
+	for state: AircraftState in heard:
+		_play_aircraft(_voices[state.number], state, tape, moment, passed, slowness, speed)
 	_play_wind(picture.weather, riding, slowness)
 
 
-func _play_aircraft(voice: Voice, number: int, tape: FlightRecorder, moment: float, passed: float, slowness: float, speed: float) -> void:
+## Rings the nearest of the bells at these places. To be called right after play_moment, which knows where the ear is.
+func ring(places: PackedVector3Array, passed: float, speed: float) -> void:
+	var near: Array[Vector3] = Array(Array(places), TYPE_VECTOR3, &"", null)
+	near.sort_custom(func(one: Vector3, other: Vector3) -> bool: return one.distance_squared_to(_ear) < other.distance_squared_to(_ear))
+	for index: int in MOST_BELLS:
+		var bell: AudioStreamPlayer3D = _bells[index]
+		if passed <= 0.0 or index >= near.size():
+			bell.volume_db = -80.0
+			continue
+		if not bell.playing:
+			bell.play(index * BELL_APART)
+		bell.position = near[index]
+		bell.pitch_scale = sqrt(minf(speed, 1.0))
+		_set_level(bell, _at_the_ear(BELL, maxf(near[index].distance_to(_ear), 1.0), 0.0))
+
+
+## The aircraft that make noise near the ear, nearest first. Those that fly come before those on the ground.
+func _heard(everybody: Array[AircraftState], picture: FlightPicture) -> Array[AircraftState]:
+	var far: Dictionary[int, float] = {}
+	var out: Array[AircraftState] = []
+	for state: AircraftState in everybody:
+		var distance: float = Vector3(state.east, state.height, -state.north).distance_to(_ear)
+		if picture.find(state.number) != null:
+			far[state.number] = distance - GROUND_REACH
+		elif distance < GROUND_REACH and maxf(state.fan_left, state.fan_right) > RUNNING:
+			far[state.number] = distance
+		else:
+			continue
+		out.append(state)
+	out.sort_custom(func(one: AircraftState, other: AircraftState) -> bool: return far[one.number] < far[other.number])
+	return out.slice(0, MOST_VOICES)
+
+
+## Gives everybody who is heard a voice. Those of aircraft that are not heard any more go to others.
+func _share_voices(heard: Array[AircraftState]) -> void:
+	var idle: Array[int] = []
+	for number: int in _voices:
+		if not heard.any(func(state: AircraftState) -> bool: return state.number == number):
+			idle.append(number)
+	for state: AircraftState in heard:
+		if _voices.has(state.number):
+			continue
+		var voice: Voice = _new_voice() if idle.is_empty() else _voices[idle[-1]]
+		if not idle.is_empty():
+			_voices.erase(idle.pop_back())
+			voice.left_at = -1.0
+			voice.pitch = 1.0
+		_voices[state.number] = voice
+	for number: int in idle:
+		for player: AudioStreamPlayer3D in _voices[number].players.values():
+			_set_level(player, -80.0)
+
+
+func _play_aircraft(voice: Voice, present: AircraftState, tape: FlightRecorder, moment: float, passed: float, slowness: float, speed: float) -> void:
+	var number: int = present.number
 	# When did the sound leave that arrives now? The distance depends on the answer, so try a few times.
 	var left_at: float = moment
 	var place: Vector3 = Vector3.ZERO
@@ -154,17 +217,17 @@ func _play_aircraft(voice: Voice, number: int, tape: FlightRecorder, moment: flo
 		if left_at < tape.times[0]:
 			break
 		var index: int = tape.index_at(left_at)
-		state = tape.pictures[index].find(number)
+		state = tape.flight(index).find(number)
 		if state == null:
 			break
 		var since: float = (left_at - tape.times[index]) / 1000.0
 		place = Vector3(state.east + state.velocity_east * since, state.height + state.velocity_up * since, -state.north - state.velocity_north * since)
 		left_at = moment - place.distance_to(_ear) / SPEED_OF_SOUND * 1000.0
 	if state == null or left_at < tape.times[0]:
-		for player: AudioStreamPlayer3D in voice.players.values():
-			_set_level(player, -80.0)
-		voice.left_at = -1.0
-		return
+		# whoever is or was on the ground then moves so slowly that it may be heard as it is now
+		state = present
+		place = Vector3(state.east, state.height, -state.north)
+		left_at = moment - place.distance_to(_ear) / SPEED_OF_SOUND * 1000.0
 	var distance: float = maxf(place.distance_to(_ear), 1.0)
 	var towards: Vector3 = (_ear - place) / distance
 	var velocity: Vector3 = Vector3(state.velocity_east, state.velocity_up, -state.velocity_north)

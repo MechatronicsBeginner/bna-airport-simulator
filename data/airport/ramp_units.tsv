@@ -8,3 +8,6 @@ cart_empty	1.18	-1.18	2.50	-1.75
 fuel_truck	3.53	-2.55			-0.52	3.59	0.80
 catering_truck_low	2.48	-2.25			-0.52	2.54	0.80
 pushback	1.42	-1.42			-0.45	0.67	0.76
+belt_loader	1.12	-1.28			-0.68	0.14	0.33
+belt_loader_front	1.12	-1.28			-0.68	0.14	0.33
+catering_truck	2.48	-2.25			-0.52	2.54	0.80

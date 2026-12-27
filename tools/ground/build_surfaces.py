@@ -32,6 +32,7 @@ from shapely.ops import unary_union
 from skimage import measure
 
 sys.path[:0] = [__file__.rsplit("/", 2)[0] + folder for folder in ("/hangar", "/vehicles")]
+import bridge_way  # noqa: E402
 import meshes  # noqa: E402
 import ways  # noqa: E402
 
@@ -46,6 +47,7 @@ CELL = 10.0
 SKIRT = 0.8  # metres that the edges of the pavement reach into the ground
 LANE, SLAB = 7.62, 6.096  # width and length of the concrete slabs: 25 by 20 ft, measured in the photo on 2R/20L, 13/31 and the terminal ramp
 HEADING = 17.6515  # of the lanes, unless paving.json says otherwise
+SMALLEST_LAWN = 300.0  # square metres; anything smaller is no lawn
 start = time.time()
 
 
@@ -147,8 +149,8 @@ def make_outline():
     mask = (grey & near_paving) | always
     mask = nd.binary_closing(mask, np.ones((3, 3)), iterations=3)
     mask = nd.binary_opening(mask, np.ones((3, 3)), iterations=3)
-    # holes and specks smaller than 300 square metres are signs, lights and shadows, not lawns
-    small = int(300 * SCALE * SCALE)
+    # small holes and specks are signs, lights and shadows
+    small = int(SMALLEST_LAWN * SCALE * SCALE)
     for value in (False, True):
         labels, count = nd.label(mask == value)
         sizes = np.bincount(labels.ravel(), minlength=count + 1)
@@ -195,6 +197,11 @@ def make_outline():
     covered = [Polygon(h) for part in polygons(area) for h in part.interiors]
     area = unary_union([area] + [h for h in covered if h.intersection(houses).area > 0.5 * h.area])
     area = unary_union([area] + [s.buffer(0.3, join_style="mitre") for s in strips]).buffer(0)
+    # pieces from the chart, the notes and the photo do not meet everywhere. What stays open between them is too small for a lawn
+    gaps = [Polygon(h) for part in polygons(area) for h in part.interiors if Polygon(h).area < SMALLEST_LAWN]
+    slabs = unary_union([ramps] + [shape for kind, shape in rebuilt if kind == "concrete"]).buffer(1.0)
+    late += [listed(gap, kind="concrete" if gap.intersects(slabs) else "asphalt") for gap in gaps]
+    area = unary_union([area] + gaps).buffer(0)
     parts = [p for p in polygons(area) if p.area > 400]
     json.dump({"about": "Outlines of BNA's pavement, traced from USGS aerial photos and from the FAA's airport diagram. Made by tools/ground/build_surfaces.py; do not edit.",
                "items": [listed(p, id=f"p{i + 1:03d}") for i, p in enumerate(parts)], "newer": late},
@@ -867,8 +874,18 @@ ENVELOPE = [(-3.0, 0.9), (-3.0, 3.2), (15.6, 20.9), (27.4, 20.9), (31.5, 10.8), 
 # where nose wheels stop so that the front door meets the bridge: metres behind a 737-800's, and the side its number is painted on
 STOPS = {"738": (0.0, 1), "320": (0.57, -1)}
 NOSE_WHEEL = 4.33
-WHEELS_BEFORE_CAB = 3.3
+NAMED = 38.0  # metres behind the nose wheel where a gate's name stands on the ground if nobody has measured it
+NAME, FRAME = 1.4, 0.10  # height of its letters and width of the frame around it, metres
 RED_LINE, STRIPE = 0.15, 0.13
+
+
+def lead_in(name, stop, ahead, behind):
+    """The line on which the nose wheel rolls to a stand, straight as at BNA, and at its beginning the gate's name in a frame for the crew:
+    the line, the black field, the frame and the letters."""
+    middle, right = stop - ahead * behind, np.array([ahead[1], -ahead[0]])
+    letters, half = written(name, NAME, middle - ahead * NAME / 2, ahead)
+    box = lambda more: Polygon([middle + right * x * (half + more) + ahead * y * (NAME / 2 + more) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])  # noqa: E731
+    return LineString([middle, stop + ahead]), box(0.45 + FRAME), box(0.35 + FRAME).difference(box(0.35)), letters
 
 
 def stand_paint(free):
@@ -876,41 +893,27 @@ def stand_paint(free):
     needs, red stripes where the bridge drives, yellow ones before doors, and white stalls for equipment. Common practice in the United
     States, not copied from BNA."""
     out = {"yellow": [], "black": [], "red": [], "white": []}
-    lanes = [LineString(ring(t)) for t in items("taxiways")]
-    found, lead, zones = stands(), [], []
+    names = {row["gate"]: row["name"] for row in table("data/airport/measured_stands.tsv")}
+    found, lead, zones, boxes = stands(), [], [], []
     for name, stop, ahead in found:
         right = np.array([ahead[1], -ahead[0]])
-        # straight back to the taxilane, or 62 m if there is none
-        back = LineString([stop + ahead, stop - ahead * 115.0])
-        hits = [(back.project(hit), hit, lane) for lane in lanes for hit in shapely.get_parts(back.intersection(lane)) if hit.geom_type == "Point"]
-        hits = [hit for hit in hits if hit[0] > 25]
-        far, hit, lane = min(hits, key=lambda h: h[0]) if hits else (63.0, None, None)
-        lines = [LineString([back.coords[0], back.interpolate(far)])]
+        line, box, frame, letters = lead_in(name, stop, ahead, NAMED if names[name] == "-" else float(names[name]))
+        lines = [line]
+        boxes.append(box)
+        out["yellow"] += letters + [frame]
         for sign, (behind, side) in STOPS.items():
             spot = stop - ahead * behind
             lines.append(LineString([spot, spot + right * side * 0.75]))
             letters, half = written(sign, 0.32, spot + right * side * 1.25 - ahead * 0.16, ahead)
             out["yellow"] += letters
             out["black"].append(LineString([spot + right * (side * 1.25 - half - 0.1), spot + right * (side * 1.25 + half + 0.1)]).buffer(0.24, cap_style="flat"))
-        if hit is not None and far > 45:
-            # and a bend into it from both sides
-            d = lane.project(hit)
-            begin, corner = np.array(back.interpolate(far - 26).coords[0]), np.array(hit.coords[0])
-            for way in (-26, 26):
-                if 0 <= d + way <= lane.length:
-                    end = np.array(lane.interpolate(d + way).coords[0])
-                    lines.append(LineString([(1 - t) ** 2 * begin + 2 * t * (1 - t) * corner + t * t * end for t in np.linspace(0, 1, 14)]))
         lead += lines
-        # the gate's name behind the tail, for the crew that taxis in
-        foot = stop + ahead * (NOSE_WHEEL - 47.5) + right * 2.6
-        letters, half = written(name, 1.5, foot, ahead)
-        middle = foot + ahead * 0.75
-        out["yellow"] += letters
-        out["black"].append(LineString([middle - right * (half + 0.35), middle + right * (half + 0.35)]).buffer(1.05, cap_style="flat"))
         place = lambda b, s: stop + ahead * (NOSE_WHEEL - b) + right * s  # noqa: B023, E731
         zones.append([[place(b, s * side) for b, s in ENVELOPE] for side in (1, -1)])
-    yellow = unary_union([line.buffer(0.0762, cap_style="flat") for line in lead])
-    edge = unary_union([line.buffer(0.1524, cap_style="square") for line in lead])
+    named = unary_union(boxes)
+    yellow = unary_union([line.buffer(0.0762, cap_style="flat") for line in lead]).difference(named)
+    edge = unary_union([line.buffer(0.1524, cap_style="square") for line in lead]).difference(named)
+    out["black"].append(named)
     clear = []
     for (_, stop, ahead), sides in zip(found, zones):
         clear.append(Polygon(sides[0] + sides[1][::-1]).buffer(0))
@@ -921,7 +924,7 @@ def stand_paint(free):
             line = LineString(line).difference(others)
             out["red"].append(line.buffer(RED_LINE / 2, join_style="mitre", cap_style="flat"))
             out["white"].append(line.buffer(RED_LINE, join_style="mitre", cap_style="flat").difference(line.buffer(RED_LINE / 2, join_style="mitre", cap_style="flat")))
-    stripes = [bridge_zone(row, edge) for row in table("assets/buildings/bridges.tsv")]
+    stripes = [bridge_zone(bridge) for bridge in bridge_way.bridges()]
     taken = unary_union(stripes).buffer(0.3)
     for row in table("assets/buildings/walls.tsv"):
         turn = np.radians(float(row["heading"]))
@@ -941,18 +944,12 @@ def stand_paint(free):
     return paint
 
 
-def bridge_zone(row, lines):
+def bridge_zone(bridge):
     """The ground that a bridge's driven wheels cross between its place at an aircraft and its place at rest."""
-    hub, cab = (np.array([float(row[f"{what}_east"]), float(row[f"{what}_north"])]) for what in ("hub", "cab"))
-    reach, turn = np.linalg.norm(cab - hub) - WHEELS_BEFORE_CAB, np.arctan2(*(cab - hub)[::-1])
-    at = lambda r, a: hub + r * np.array([np.cos(a), np.sin(a)])  # noqa: E731
-    # it swings away from the aircraft when it is docked, and towards it when it is not
-    near = lines.distance(Point(at(reach, turn + 0.2))) < lines.distance(Point(at(reach, turn - 0.2)))
-    way = 1.0 if near != (row["docked"] == "1") else -1.0
-    swing = np.linspace(turn - way * 2.3 / reach, turn + way * (2.3 / reach + 0.42), 9)
-    zone = Polygon([at(reach - 2.6, a) for a in swing] + [at(reach + 2.4, a) for a in swing[::-1]])
-    middle = turn + way * 0.2
-    return hatched(zone, np.array([np.cos(middle + 0.785), np.sin(middle + 0.785)]), 1.15, STRIPE)
+    zone = unary_union([bridge_way.wheels(bridge.hub, bridge.cab(share)) for share in bridge.shares(24)]).buffer(0.4).simplify(0.08)
+    way = bridge_way.unit(bridge.door - bridge.hub)
+    turned = np.array([way[0] - way[1], way[0] + way[1]]) / np.sqrt(2.0)
+    return hatched(zone, turned, 1.15, STRIPE)
 
 
 # roads for vehicles across the ramp (FAA AC 150/5340-1M): white edges, a broken middle line, and edges like a zipper where aircraft cross

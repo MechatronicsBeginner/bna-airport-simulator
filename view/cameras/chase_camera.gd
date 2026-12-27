@@ -24,10 +24,12 @@ var _around: float = 0.0
 var _up: float = atan2(ABOVE, BACK)
 var _scale: float = 1.0
 var _heading: float = 0.0
+var _sight: OpenSight = OpenSight.new()
 
 
 func enter(context: CameraContext) -> void:
 	_heading = context.heading
+	_sight.start_over()
 
 
 func reset() -> void:
@@ -40,10 +42,12 @@ func update(context: CameraContext, wishes: CameraWishes) -> CameraPose:
 	_heading = lerp_angle(_heading, context.heading, ease_share(context.delta, HEADING_LAG))
 	_scale = clampf(_scale * exp(-wishes.zoom), CLOSEST, FARTHEST)
 	_around = wrapf(_around - wishes.turn + wishes.look.x * PULL_ROUND, -PI, PI)
-	_up = clampf(_up + wishes.look.y * PULL_UP, LOWEST_ANGLE, HIGHEST_ANGLE)
+	if not is_zero_approx(wishes.look.y):
+		_up = clampf(_up + _sight.take() + wishes.look.y * PULL_UP, LOWEST_ANGLE, HIGHEST_ANGLE)
 	var distance: float = Vector2(BACK, ABOVE).length() * context.length / REFERENCE * _scale
 	var pose: CameraPose = CameraPose.new()
-	pose.position = context.place.origin - direction(_heading + _around, -_up) * distance
+	var up: float = _sight.raise(context, _heading + _around, _up, distance)
+	pose.position = context.place.origin - direction(_heading + _around, -up) * distance
 	pose.aim = context.place.origin + Vector3.UP * context.length * AIM_UP
 	pose.fov = LENS
 	return pose

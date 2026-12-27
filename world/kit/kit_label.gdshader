@@ -9,10 +9,15 @@ uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable;
 
 const float SHEET = 2048.0; // points along one side of the sheet
 
+#include "lift.gdshaderinc"
+
 varying vec2 place;
 varying float age;
 
 void vertex() {
+	if (lifts) {
+		lower_box(VERTEX, NORMAL);
+	}
 	float versions = round(COLOR.r * 255.0);
 	place = UV2 + vec2(0.0, floor(fract(look.a * 7.31) * versions) * round(COLOR.g * 255.0) / SHEET);
 	age = look.a;

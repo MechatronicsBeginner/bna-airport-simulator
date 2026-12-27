@@ -5,6 +5,7 @@
 Run it after tools/vehicles/place_vehicles.py and plan_traffic.py: nobody walks through what stands or drives there. Writes to assets/people:
     crew.tsv     one row for each person: who, colours, size. Passengers at the terminal's two roads are in it too
     rounds.tsv   the places each of them goes to one after the other, and what happens there
+    shifts.tsv   the same for the crews at the gates with flights: where they wait, and for each job the way there, the round and the way back
     belts.tsv    the conveyor belts that loaders put bags on, from the low end to the hold
 """
 import csv
@@ -17,8 +18,10 @@ from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
-sys.path[:0] = [__file__.rsplit("/", 1)[0], __file__.rsplit("/", 2)[0] + "/terminal"]
+sys.path[:0] = [__file__.rsplit("/", 1)[0], __file__.rsplit("/", 2)[0] + "/terminal", __file__.rsplit("/", 2)[0] + "/ops", __file__.rsplit("/", 2)[0] + "/ground"]
+import bridge_way  # noqa: E402
 import curbs  # noqa: E402
+import flight_crews  # noqa: E402
 from clothes import PERSONS, dressed  # noqa: E402
 
 REPO = sys.argv[1]
@@ -83,6 +86,10 @@ class Axes:
         away = np.array(spot) - self.spot
         return -away @ self.ahead, away @ self.right
 
+    def seen_all(self, spots):
+        away = np.asarray(spots) - self.spot
+        return -away @ self.ahead, away @ self.right
+
 
 def way(spots):
     """The closed way through some places, or the one place where somebody stays."""
@@ -96,7 +103,7 @@ def around_a_plane(axes, steps, off):
 
 
 def standing(ramp):
-    """The ground that things on the ramp cover. People step over hoses and cables."""
+    """The ground that each thing on the ramp covers. People step over hoses and cables."""
     sizes = {row["model"]: row for row in table("assets/kit/sizes.tsv")}
     found = []
     for row in ramp:
@@ -105,7 +112,7 @@ def standing(ramp):
         own = Axes((float(row["east"]), float(row["north"])), float(row["heading"]))
         front, back, left, right = (float(sizes[row["vehicle"]][side]) for side in ("front", "back", "left", "right"))
         found.append(Polygon([own.at(-front, -left), own.at(-front, right), own.at(back, right), own.at(back, -left)]))
-    return unary_union(found)
+    return found
 
 
 def driven():
@@ -138,6 +145,27 @@ def vehicles(axes, everything):
 
 
 COLUMNS = unary_union([Point(curbs.place(u, v)).buffer(0.8) for u in curbs.COLUMN_LINES for v in curbs.COLUMN_ROWS])
+
+
+class Dressing:
+    """The looks of a crew: the same colour of vests at one gate, two kinds of jackets, and no face twice."""
+
+    def __init__(self, rng):
+        self.rng, self.vest = rng, ORANGE if rng.random() < 0.25 else LIME
+        self.jackets, self.trousers, self.faces = rng.choice(JACKETS, 2, replace=False), rng.choice(TROUSERS), list(rng.permutation(ALL))
+
+    def person(self, name, job):
+        """The row of somebody for crew.tsv."""
+        rng = self.rng
+        person = next((face for face in self.faces if face in JOBS[job]), None) or str(rng.choice(JOBS[job]))
+        if person in self.faces:
+            self.faces.remove(person)
+            self.faces.append(person)
+        jacket, trousers, vest = str(rng.choice(self.jackets)), self.trousers, ORANGE if job == "fueler" else self.vest
+        if job == "pilot":
+            jacket, trousers, vest = "14161d", "14161d", LIME
+        return [name, person, jacket, trousers, vest, rng.choice(HAIR), rng.choice(HATS), f"{rng.uniform(0.95, 1.05):.3f}", f"{rng.uniform(0.94, 1.06):.3f}",
+                f"{rng.uniform(0, 60):.2f}"]
 
 
 class Travellers:
@@ -262,8 +290,34 @@ class Travellers:
                         self.add(curbs.upper, [(door + out * (far - 1.2) + way * 2.6, curbs.KERB, heading + rng.uniform(-70, 70), str(rng.choice(self.ALONE)), 0, "-")])
 
 
+def belt(kind, loader):
+    """The two ends of a loader's belt, the low one first."""
+    right, low, high = BELTS[kind]
+    ends = []
+    for back, up in ((BELT_HALF, low), (-BELT_HALF, high)):
+        e, n = loader.at(back, right)
+        ends += [f"{e:.3f}", f"{n:.3f}", f"{loader.height + up:.3f}"]
+    return ends
+
+
+def at_a_flight(flights, gate, axes, rng, crew, shifts, belts):
+    """The crew of a gate where flights come and go."""
+    dressing = Dressing(rng)
+    for who, parts in flights.plan(gate, axes, rng).items():
+        name = f"{gate}:{who}"
+        crew.append(dressing.person(name, who.split("_")[0]))
+        for job, part, steps in parts:
+            for spot, height, heading, move, seconds, by in steps:
+                shifts.append([name, gate, job, part, f"{spot[0]:.3f}", f"{spot[1]:.3f}", f"{height:.3f}", f"{heading % 360:.1f}", move, seconds, by])
+        if who.startswith("loader"):
+            for way in flights.gates[gate]["ways"]:
+                if way["job"] == who.replace("loader_front", "front_loader").replace("loader_rear", "rear_loader"):
+                    pose = np.reshape(way["units"][0]["poses"], (-1, 5))[int(round(way["there"] / flights.step))]
+                    belts.append([name] + belt(way["units"][0]["model"], Axes(pose[:2], pose[3], pose[2])))
+
+
 def main():
-    crew, rounds, belts = [], [], []
+    crew, rounds, belts, shifts = [], [], [], []
     jobs = {}
     for row in table("data/airport/crew.tsv"):
         jobs.setdefault((row["state"], row["who"]), []).append(row)
@@ -271,17 +325,19 @@ def main():
     for row in table("assets/vehicles/doors.tsv"):
         doors.setdefault(row["gate"], set()).add(row["door"])
     parked = {row["gate"]: row["apu"] == "1" for row in table("data/airport/parked.tsv")}
-    things, roads = standing(ramp), driven()
+    everything, roads = standing(ramp), driven()
+    things = unary_union(everything + [shape for bridge in bridge_way.bridges() for share in bridge.shares(5) for shape in bridge.on_ground(share)])
     both = unary_union([things, roads])
+    flights = flight_crews.Crews(REPO, table, ground, Axes, everything, roads)
     for gate, axes in stands():
         rng = np.random.default_rng(sum(map(ord, gate)) * 53 + 7)
+        if gate in flights.gates:
+            at_a_flight(flights, gate, axes, rng, crew, shifts, belts)
+            continue
         state = "idle" if gate not in parked else "leaving" if parked[gate] else "loading"
         around = vehicles(axes, ramp)
         here = set(doors.get(gate, ())) | set(around)
-        vest = ORANGE if rng.random() < 0.25 else LIME
-        jackets = rng.choice(JACKETS, 2, replace=False)
-        trousers = rng.choice(TROUSERS)
-        faces = list(rng.permutation(ALL))
+        dressing = Dressing(rng)
         offs, out = {}, {}
         for (when, who), steps in jobs.items():
             if when != state:
@@ -291,11 +347,6 @@ def main():
                 continue
             here.add(who)
             job = who.split("_")[0]
-            # the same face should not meet itself at one gate
-            person = next((f for f in faces if f in JOBS[job]), None) or str(rng.choice(JOBS[job]))
-            if person in faces:
-                faces.remove(person)
-                faces.append(person)
             name = f"{gate}:{who}"
             # the second one of two who talk stands beside the first one, wherever that is
             off = rng.uniform(-1, 1, 2) * float(first["spread"]) + offs.get("talker_a", 0.0) * (who == "talker_b")
@@ -313,14 +364,7 @@ def main():
                     steps = [step for step in steps if step is not max(steps, key=lambda step: float(step["back"]))]
                     line = around_a_plane(axes, steps, off)
                 off = off + next((aside for aside in AROUND if not things.intersects(translate(line, *aside))), (0.0, 0.0))
-            colour = ORANGE if job == "fueler" else vest
-            cut = str(rng.choice(jackets))
-            if job == "pilot":
-                cut, trousers_, colour = "14161d", "14161d", LIME
-            else:
-                trousers_ = trousers
-            crew.append([name, person, cut, trousers_, colour, rng.choice(HAIR), rng.choice(HATS), f"{rng.uniform(0.95, 1.05):.3f}",
-                         f"{rng.uniform(0.94, 1.06):.3f}", f"{rng.uniform(0, 60):.2f}"])
+            crew.append(dressing.person(name, job))
             for step in steps:
                 own = axes if step["on"] == "-" else around[step["on"]]
                 spot = own.at(float(step["back"]), float(step["side"])) + off
@@ -328,13 +372,7 @@ def main():
                 rounds.append([name, f"{spot[0]:.3f}", f"{spot[1]:.3f}", f"{height:.3f}", f"{(own.heading + float(step['turn'])) % 360:.1f}",
                                step["move"], step["for"], step["by"]])
             if job == "loader":
-                right, low, high = BELTS[BELT_OF[first["needs"]]]
-                loader = around[BELT_OF[first["needs"]]]
-                ends = []
-                for back, up in ((BELT_HALF, low), (-BELT_HALF, high)):
-                    e, n = loader.at(back, right)
-                    ends += [f"{e:.3f}", f"{n:.3f}", f"{loader.height + up:.3f}"]
-                belts.append([name] + ends)
+                belts.append([name] + belt(BELT_OF[first["needs"]], around[BELT_OF[first["needs"]]]))
     stuck = [name for name, spots in on_foot(rounds).items() if things.buffer(-0.15).union(roads).intersects(way(spots).buffer(0.1))]
     crew_there, at_gates = len(crew), len(rounds)
     Travellers(crew, rounds).everywhere()
@@ -346,9 +384,11 @@ def main():
     write("crew", "The people who work at the gates, and passengers in front of the terminal", ["who", "person", "top", "bottom", "accent", "hair", "extra", "size", "pace", "ahead [s]"], crew)
     write("rounds", "Where each of them goes and what happens there", ["who", "east [m]", "north [m]", "height [m]", "heading [deg]", "move", "for [s]", "by"],
           rounds)
+    write("shifts", "The crews at the gates with flights: where they wait, and for each job the way there, the round and the way back",
+          ["who", "gate", "job", "part", "east [m]", "north [m]", "height [m]", "heading [deg]", "move", "for [s]", "by"], shifts)
     write("belts", "Conveyor belts from the low end to the hold", ["who", "east [m]", "north [m]", "height [m]", "to east [m]", "to north [m]",
                                                                   "to height [m]"], belts)
-    print(len(crew), "people,", len(rounds), "places,", len(belts), "belts")
+    print(len(crew), "people,", len(rounds), "places,", len(shifts), "at gates with flights,", len(belts), "belts")
 
 
 def on_foot(rounds):

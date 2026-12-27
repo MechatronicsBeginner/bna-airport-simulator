@@ -125,6 +125,25 @@ def slipstream(seconds=8.0):
 	return body * (1 + 0.18 * slow(seconds, 1.0, 9.0))
 
 
+def bell(seconds=3.0, strikes=39):
+	"""The bell under the cab of a jet bridge: a little hammer that an electromagnet drives against a steel gong of 6 inches."""
+	count = int(RATE * seconds)
+	time = np.arange(count) / RATE
+	out = np.zeros(count)
+	# a gong's overtones do not fit together like those of a string, and the high ones die away first
+	partials = [(round(f * seconds) / seconds, level, fade) for f, level, fade in (
+		(1130, 1.0, 0.42), (1137, 0.6, 0.40), (2610, 0.75, 0.28), (4480, 0.5, 0.16), (6700, 0.3, 0.09), (9200, 0.16, 0.05))]
+	for strike in range(strikes):
+		begin = (strike + random.uniform(-0.05, 0.05)) / strikes * seconds
+		since = (time - begin) % seconds
+		force = random.uniform(0.75, 1.0)
+		for frequency, level, fade in partials:
+			out += force * level * np.sin(2 * np.pi * frequency * since) * np.exp(-since / fade)
+		# the hammer's own knock
+		out += 0.5 * force * np.exp(-since / 0.0012) * np.sin(2 * np.pi * 3300 * since)
+	return out
+
+
 def thump(seconds=0.9):
 	"""The legs and the airframe take the load. Played once."""
 	time = np.arange(int(RATE * seconds)) / RATE
@@ -152,6 +171,8 @@ def main():
 	for make in (whine, buzz, fan_air, jet, airframe, reverse, rolling, skid, breeze, slipstream):
 		write(make.__name__, make())
 	write("thump", thump(), loops=False)
+	# last, because the noise of the others would change if it took its random numbers before them
+	write("bell", bell())
 
 
 if __name__ == "__main__":

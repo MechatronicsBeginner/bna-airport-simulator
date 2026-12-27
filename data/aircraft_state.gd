@@ -6,6 +6,9 @@ extends RefCounted
 ## metres above the field elevation. The quaternion turns body axes (x forward, y right, z down)
 ## into world axes (north, east, down). Controls are positive for nose up, right wing down and nose right.
 
+## The lamps that are switched together.
+enum Lamps {LANDING = 1, TAXI = 2, POSITION = 4, STROBE = 8, BEACON = 16}
+
 var number: int
 var callsign: String
 var type_id: String
@@ -69,6 +72,8 @@ var wheel_speed: PackedFloat64Array = [0.0, 0.0, 0.0]
 var skid_power: PackedFloat64Array = [0.0, 0.0, 0.0]
 ## Radians the nose wheels are turned.
 var steering: float
+## The Lamps that are on, added up. Whoever flies has them all on.
+var lamps: int = Lamps.LANDING | Lamps.TAXI | Lamps.POSITION | Lamps.STROBE | Lamps.BEACON
 
 
 ## Turns it to a compass heading with its nose this far up and its wings level. Radians.
@@ -98,6 +103,7 @@ static func between(earlier: AircraftState, later: AircraftState, share: float) 
 	out.paint = later.paint
 	out.phase = later.phase
 	out.runway = later.runway
+	out.lamps = later.lamps
 	# Two ticks are so close together that a straight line between the two attitudes is exact enough. One attitude
 	# has two spellings with opposite signs, and the line must join those that are near each other.
 	var side: float = signf(earlier.turn_w * later.turn_w + earlier.turn_x * later.turn_x + earlier.turn_y * later.turn_y

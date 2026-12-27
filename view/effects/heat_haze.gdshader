@@ -17,8 +17,8 @@ uniform vec3 drift = vec3(0.0); // how wind and lift bend the plume away: metres
 uniform float strength = 170.0; // edges in the eddies are sharper than a smooth cloud; gives about 1.5 mrad across the nozzle
 
 // a ray moves at most by this share of the picture's height. Seen along the plume, all the small bends add up and would tear edges apart.
-uniform float farthest = 0.003;
-uniform float softness = 7.0; // eddies finer than this many pixels are averaged away, or the shimmer would look like noise
+uniform float farthest = 0.0022;
+uniform float softness = 18.0; // eddies finer than this many pixels are averaged away: a bend that changes from pixel to pixel cuts edges into teeth
 
 const float AIR = 290.0; // kelvin
 const float BENDING = 2.9e-4; // how much more slowly light travels in cold air than in none
@@ -79,16 +79,17 @@ void fragment() {
 		middle += weight * far;
 	}
 	middle /= max(all, 1.0e-9);
-	angle *= strength * clamp((solid - middle) / solid, 0.0, 1.0);
-	vec2 shift = angle * vec2(abs(PROJECTION_MATRIX[0][0]), abs(PROJECTION_MATRIX[1][1])) * 0.5;
+	vec2 shift = angle * strength * vec2(abs(PROJECTION_MATRIX[0][0]), abs(PROJECTION_MATRIX[1][1])) * 0.5;
 	float moved = length(shift * vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
 	shift *= farthest * tanh(moved / farthest) / max(moved, 1.0e-9);
+	// what stands close behind the gas, like the tail that it comes from, hardly moves, however long the way through the gas is
+	shift *= clamp((solid - middle) / solid, 0.0, 1.0);
 	// three rays that bend a little differently, because the air also blurs
 	vec3 seen = vec3(0.0);
 	for (int i = 0; i < 3; i++) {
 		vec2 uv = SCREEN_UV + shift * (0.6 + 0.4 * float(i));
-		// never drag the aircraft in front into the shimmer
-		if (distance_at(uv, INV_PROJECTION_MATRIX) < middle) {
+		// never drag the aircraft in front into the shimmer, nor the blurred pixels along its edges
+		if (min(distance_at(uv, INV_PROJECTION_MATRIX), distance_at(uv + shift, INV_PROJECTION_MATRIX)) < middle) {
 			uv = SCREEN_UV;
 		}
 		seen += textureLod(screen, uv, 0.0).rgb / 3.0;

@@ -12,10 +12,16 @@ const FIELD: int = 8
 const SIZES: Array[float] = [1.0, 2.0, 4.0, 8.0]
 ## Metres from the camera to where each patch size ends, for a normal lens.
 const RANGES: Array[float] = [14.0, 28.0, 56.0, 100.0]
+## The map of tools/ground/build_grass.py: x and z of its first corner in metres, and its squares along a side. A square is as large as the
+## smallest field.
+const MAP_CORNER: Vector2 = Vector2(-3072.0, -2752.0)
+const MAP_SQUARES: int = 768
 
 var _material: ShaderMaterial = ShaderMaterial.new()
 var _pattern: MultiMesh = MultiMesh.new()
 var _fields: Array[MultiMeshInstance3D] = []
+## For every size of field, where any grass grows at all. On concrete and roads the chip would work for blades that nobody sees.
+var _grows: Array[PackedByteArray] = []
 
 
 ## `heights` and `ground_map` are the pictures that the terrain uses too.
@@ -27,6 +33,12 @@ func _init(heights: Texture2D, height_box: Vector4) -> void:
 	_material.set_shader_parameter("road_map", load("res://assets/roads/road_map.png"))
 	_material.set_shader_parameter("heights_near", heights)
 	_material.set_shader_parameter("height_near_box", height_box)
+	var map: Image = (load(FOLDER + "grass.png") as Texture2D).get_image()
+	map.clear_mipmaps()
+	map.convert(Image.FORMAT_L8)
+	for _size: float in SIZES:
+		_grows.append(map.get_data())
+		map.shrink_x2()
 	_pattern.transform_format = MultiMesh.TRANSFORM_3D
 	_pattern.mesh = _patch()
 	_pattern.instance_count = FIELD * FIELD
@@ -51,7 +63,7 @@ func follow(camera: Camera3D, ground: float) -> void:
 		for row: int in range(-count, count + 1):
 			for column: int in range(-count, count + 1):
 				var corner: Vector2 = (home + Vector2(column, row)) * side
-				if not _belongs(corner, side, level, zoom, eye):
+				if not _belongs(corner, side, level, zoom, eye) or not grows(corner, level):
 					continue
 				if not _in_view(Vector3(corner.x + side / 2.0, ground, corner.y + side / 2.0), Vector3(side / 2.0, 25.0, side / 2.0), planes):
 					continue
@@ -64,6 +76,15 @@ func follow(camera: Camera3D, ground: float) -> void:
 				field.visible = true
 	for index: int in range(used, _fields.size()):
 		_fields[index].visible = false
+
+
+## Whether there is any grass in the field of this size whose first corner is here. Beyond the map nobody knows, so there may be some.
+func grows(corner: Vector2, level: int) -> bool:
+	var place: Vector2i = Vector2i(((corner - MAP_CORNER) / (SIZES[level] * FIELD)).round())
+	var along: int = MAP_SQUARES >> level
+	if place.x < 0 or place.y < 0 or place.x >= along or place.y >= along:
+		return true
+	return _grows[level][place.y * along + place.x] > 0
 
 
 ## A square belongs to the coarsest size whose finer sizes do not reach it. Squares of one size line up with the next size.

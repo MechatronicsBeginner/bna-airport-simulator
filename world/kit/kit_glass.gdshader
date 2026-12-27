@@ -6,9 +6,14 @@ instance uniform vec4 look = vec4(0.8, 0.8, 0.8, 0.5);
 uniform sampler2D grime : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tint = 0.24; // the share of light that the pane swallows
 
+#include "lift.gdshaderinc"
+
 varying float age;
 
 void vertex() {
+	if (lifts) {
+		lower_box(VERTEX, NORMAL);
+	}
 	age = look.a;
 }
 

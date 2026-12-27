@@ -102,3 +102,37 @@ def towed(way, reach):
             behind = front - pull * (reach / np.hypot(*pull))
             out[i] = behind
     return out, (way - out) / reach
+
+
+def turned(start, bends_, radius, step=STEP):
+    """A way made of arcs and straight pieces. `start` is east, north and heading [rad]; each bend is (-1 left, 0 straight, 1 right; metres)."""
+    out, (east, north, heading) = [np.array(start[:2], float)], start
+    for side, long in bends_:
+        for d in np.linspace(0.0, long, max(int(long / step), 1) + 1)[1:]:
+            if side == 0:
+                out.append(np.array([east + np.sin(heading) * d, north + np.cos(heading) * d]))
+            else:
+                now = heading + side * d / radius
+                out.append(np.array([east + side * radius * (np.cos(heading) - np.cos(now)), north - side * radius * (np.sin(heading) - np.sin(now))]))
+        (east, north), heading = out[-1], heading + side * long / radius
+    return np.array(out)
+
+
+def shortest(a, b, radius, step=STEP):
+    """All ways of two arcs with a straight piece between them that lead from one place and heading [rad] to another, the shortest first."""
+    found = []
+    for first in (-1, 1):
+        for last in (-1, 1):
+            c = np.array(a[:2]) + np.array([np.cos(a[2]), -np.sin(a[2])]) * first * radius
+            d = np.array(b[:2]) + np.array([np.cos(b[2]), -np.sin(b[2])]) * last * radius
+            far, way = np.hypot(*(d - c)), np.arctan2(*(d - c))
+            if first == last:
+                heading, straight = way, far
+            elif far >= 2 * radius:
+                heading, straight = way + first * np.arcsin(2 * radius / far), np.sqrt(far**2 - 4 * radius**2)
+            else:
+                continue
+            turns = [(first * (heading - a[2])) % (2 * np.pi), (last * (b[2] - heading)) % (2 * np.pi)]
+            turns = [0.0 if turn > 2 * np.pi - 1e-6 else turn for turn in turns]
+            found.append((sum(turns) * radius + straight, [(first, turns[0] * radius), (0, straight), (last, turns[1] * radius)]))
+    return [turned(a, bends_, radius, step) for _, bends_ in sorted(found, key=lambda one: one[0])]

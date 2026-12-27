@@ -4,6 +4,8 @@ extends Node3D
 ## The yellow air hose is laid from short finished pieces, the smooth black fuel hose is one tube.
 
 const TABLE: String = "res://assets/vehicles/hoses.tsv"
+## The aircraft that never leave. Their hoses always lie there, all others only during their job.
+const PARKED: String = "res://data/airport/parked.tsv"
 ## Length of one finished piece of air hose in metres, as tools/workshop/models/hoses.py made it.
 const PIECE: float = 0.11
 const FUEL_RADIUS: float = 0.038
@@ -14,6 +16,8 @@ const LOOK: Color = Color(1.0, 1.0, 1.0, 0.95)
 
 var _kit: KitModels
 var _rubber: StandardMaterial3D = StandardMaterial3D.new()
+## The hoses at gates with flights: [gate, job, both drawings].
+var _changing: Array[Array] = []
 
 
 func _init(kit: KitModels) -> void:
@@ -32,6 +36,10 @@ func _init(kit: KitModels) -> void:
 		if not ways.has(key):
 			ways[key] = PackedVector3Array()
 		ways[key].append(Vector3(float(row["east"]), float(row["height"]), -float(row["north"])))
+	var stay: PackedStringArray = []
+	columns = [Tables.text("gate")]
+	for row: Dictionary in Tables.load_table(PARKED, columns, errors):
+		stay.append(str(row["gate"]))
 	for error: String in errors:
 		push_error(error)
 	for key: String in ways:
@@ -51,6 +59,18 @@ func _init(kit: KitModels) -> void:
 			end.position.y += 0.36
 		end.visibility_range_end = REACH
 		add_child(end)
+		if not stay.has(key.get_slice(":", 1)):
+			_changing.append([key.get_slice(":", 1), key.get_slice(":", 0), hose, end])
+	show_work({}, 0.0)
+
+
+## `works` holds the work at every gate with an aircraft, by the gate's name. `now` is in seconds of game time.
+func show_work(works: Dictionary[String, GateWork], now: float) -> void:
+	for row: Array in _changing:
+		var work: GateWork = works.get(row[0])
+		var lies: bool = work != null and work.is_on(row[1] as String, now)
+		(row[2] as Node3D).visible = lies
+		(row[3] as Node3D).visible = lies
 
 
 ## The way each point looks: z back along the hose, x and y across it. Carried along from point to point, so that nothing twists.

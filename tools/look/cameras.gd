@@ -57,7 +57,7 @@ func _ready() -> void:
 			for once: String in ["zoom", "turn", "drag", "glide", "out"]:
 				shot.erase(once)
 	_build_world()
-	_rig = CameraRig.new(_ground.height_at, _roofs.height_at)
+	_rig = CameraRig.new(_ground.height_at, _roofs.height_at, _roofs.screen_at)
 	_rig.near = 1.0
 	add_child(_rig)
 	_rig.current = true

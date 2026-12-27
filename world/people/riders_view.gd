@@ -104,13 +104,13 @@ func riders() -> Array[Rider]:
 func second_of(rider: Rider, now: float) -> float:
 	var bus: RampTrafficView.Mover = _buses[rider.bus]
 	var first: float = rider.places[0].begins
-	return first + fposmod(now + bus.start - first, bus.round.time)
+	return first + fposmod(bus.clock(now) - first, bus.round.time)
 
 
 ## Where the bus of a passenger is at a moment.
 func bus_at(rider: Rider, now: float) -> Transform3D:
 	var bus: RampTrafficView.Mover = _buses[rider.bus]
-	return bus.tracks[0].place_at(bus.round.come_at(now + bus.start))
+	return bus.tracks[0].place_at(bus.round.come_at(bus.clock(now)))
 
 
 ## Where a passenger stands at a second of the round, looking to -z, while the bus is at `bus`.

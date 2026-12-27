@@ -1,19 +1,24 @@
 extends Node3D
 ## One thing on a plain floor under the game's sky, for a quick look while it is being made.
 ## Arguments after --: out=FOLDER what=plane eyes=NAME:X,Y,Z,X,Y,Z,LENS;... (where the camera stands, what it looks at, degrees)
-## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE[,UP];...
+## what=kit shows finished models from assets/kit: models=NAME:X,Z,HEADING,RED,GREEN,BLUE,AGE[,UP[,BOX]];...
+## (BOX from 0 to 1: how far the box of a catering truck is raised)
 ## rolling=METRES,DEGREES turns their wheels that far and steers the front ones to the left
 ## simple=8 draws every model with the detail it has eight times farther away
 ## quick=1 leaves out what only makes edges and shade finer, for a first look in a third of the time
 ## what=people shows people from assets/people: people=NAME:X,Z,HEADING,MOVE,SECONDS;...
-## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z and the wall is at z 0, so the bridge is at -x.
-## For a plane: up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
+## what=gate gate=B7 shows the plane at that gate with its jet bridge. The nose points to -z, its tip is at z 9.7, and the bridge comes from -x.
+## at=SECONDS: how much of its work the bridge has done, 0 where it waits. alone=1 leaves the bridge out
+## For a plane: livery=NAME up=METRES pitch=DEGREES bend=LEFT,RIGHT nod=LEFT,RIGHT fan=SHARE apu=0..1 flaps=LEVER gear=0..1
+## far=1 shows it in its simple shape for far away
 
 const FLOOR: Color = Color(0.42, 0.41, 0.39)
+## How much lower than the door's sill the cab's floor is, as in tools/ground/bridge_way.py.
+const STEP: float = 0.12
 
 var _options: Dictionary[String, String] = {
 	"out": "/tmp/work/studio_out", "what": "plane", "eyes": "side:-34,3,-26,0,1.2,-2,32", "sky": "clouds_noon", "sun": "235", "strength": "0.8",
-	"up": "0", "pitch": "0", "bend": "0,0", "nod": "0,0", "fan": "0.2", "flaps": "0", "gear": "1", "apu": "0",
+	"up": "0", "pitch": "0", "bend": "0,0", "nod": "0,0", "fan": "0.2", "flaps": "0", "gear": "1", "apu": "0", "at": "62",
 }
 
 ## East, north and heading in degrees of the gate on show.
@@ -94,6 +99,10 @@ func _kit() -> Node3D:
 			var vehicle: MeshInstance3D = models.driving(entry.get_slice(":", 0), place, look)
 			vehicle.set_instance_shader_parameter("rolling", Vector2(turned[0], deg_to_rad(turned[1])))
 			all.add_child(vehicle)
+		elif numbers.size() > 8:
+			var truck: MeshInstance3D = models.lifting(entry.get_slice(":", 0), place, look)
+			truck.set_instance_shader_parameter("lifted", numbers[8])
+			all.add_child(truck)
 		else:
 			all.add_child(models.copy(entry.get_slice(":", 0), place, look))
 	return all
@@ -124,39 +133,49 @@ func _find_stand(gate: String) -> PackedFloat64Array:
 
 func _gate() -> Node3D:
 	var all: Node3D = Node3D.new()
-	all.add_child(_subject())
+	var plane: AircraftView = _subject()
+	all.add_child(plane)
 	var bridges: JetBridgeView = JetBridgeView.new()
-	for bridge: Node in bridges.get_children():
-		if bridge.name != "Bridge" + _options["gate"]:
-			bridges.remove_child(bridge)
-			bridge.free()
-	# the wheels of the bridge stand on the ground
-	var bridge: Node3D = bridges.get_child(0) as Node3D
-	var ground: float = bridge.position.y + (bridge.get_node("bridge_carriage") as Node3D).position.y
-	var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(_stand[2])), Vector3(_stand[0], ground, -_stand[1]))
+	for bridge: Node3D in bridges.get_children():
+		bridge.visible = bridge.name == "Bridge" + _options["gate"] and not _options.has("alone")
+	# the nose wheel stands on the floor
+	var place: Transform3D = Transform3D(Basis(Vector3.UP, -deg_to_rad(_stand[2])), Vector3(_stand[0], _find_ground(_options["gate"]), -_stand[1]))
 	bridges.transform = place.affine_inverse()
 	all.add_child(bridges)
-	var wall: MeshInstance3D = MeshInstance3D.new()
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(80.0, 10.0, 0.4)
-	var paint: StandardMaterial3D = StandardMaterial3D.new()
-	paint.albedo_color = Color(0.62, 0.60, 0.56)
-	box.material = paint
-	wall.mesh = box
-	wall.position = Vector3(0.0, 5.0, -0.2)
-	all.add_child(wall)
+	var work: GateWork = GateWork.new()
+	work.jobs[BridgeSteps.JOB] = Vector2(-float(_options["at"]), INF)
+	var steps: BridgeSteps = BridgeSteps.new([])
+	bridges.ready.connect(func() -> void:
+		bridges.show_work({_options["gate"]: work}, 0.0)
+		plane.show_doors({FlightsView.ENTRY: steps.share(BridgeSteps.DOOR, steps.clock(work, 0.0))}, KitModels.new()))
 	return all
 
 
-func _subject() -> Node3D:
-	var plane: AircraftView = AircraftView.create("res://assets/aircraft/" + (_options["type"] if _options.has("type") else "b738"))
+## The height of the ground below the nose wheel, from the floor of the cab, which lies a step below the door's sill.
+func _find_ground(gate: String) -> float:
+	var errors: PackedStringArray = []
+	var sill: float = float(Tables.load_table("res://data/aircraft_doors/b738.tsv", [Tables.number("sill", "m", 0.0, 10.0)], errors)[0]["sill"])
+	var columns: Array[Tables.Column] = [Tables.text("gate"), Tables.number("cab_floor", "m", -100.0, 100.0)]
+	for row: Dictionary in Tables.load_table(JetBridgeView.TABLE, columns, errors):
+		if str(row["gate"]) == gate:
+			return float(row["cab_floor"]) - sill + STEP
+	return 0.0
+
+
+func _subject() -> AircraftView:
+	var folder: String = "res://assets/aircraft/" + (_options["type"] if _options.has("type") else "b738")
+	var plane: AircraftView = AircraftView.create(folder)
+	var livery: String = _options["livery"] if _options.has("livery") else AircraftMaterials.OWN
+	var pictures: Dictionary[String, Texture2D] = AircraftMaterials.coat(folder, livery)
+	var colours: Dictionary = AircraftMaterials.liveries(folder.get_file())[livery]
+	plane.wear(livery, pictures, colours, AircraftMaterials.far(folder, pictures, colours))
 	var errors: PackedStringArray = []
 	var type: AircraftType = AircraftType.load_type("b738", errors)
 	var state: AircraftState = AircraftState.new()
 	var up: float = float(_options["up"])
 	state.height = type.cg_height + up
 	if _options["what"] == "gate":
-		state.north = -FlightsView.STAND_DEPTH
+		state.north = -FlightsView.NOSE_WHEEL_BACK - type.wheelbase + type.main_back()
 	state.face(0.0, deg_to_rad(float(_options["pitch"])) + (type.parked_pitch if up == 0.0 else 0.0))
 	state.gear = float(_options["gear"])
 	state.flaps = float(_options["flaps"])
@@ -171,7 +190,9 @@ func _subject() -> Node3D:
 		for i: int in 3:
 			state.leg_strut[i] = type.parked_leg(i == 2)[0]
 			state.leg_tyre[i] = type.parked_leg(i == 2)[1]
-	plane.ready.connect(func() -> void: plane.show_state(state, 1.7, 0.0))
+	plane.ready.connect(func() -> void:
+		plane.show_state(state, 1.7, 0.0)
+		plane.be_far(_options.has("far")))
 	return plane
 
 

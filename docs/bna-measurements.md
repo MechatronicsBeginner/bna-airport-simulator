@@ -64,11 +64,32 @@ Origin east 768.0, north 727.0. `u` runs 17 degrees north of east: (cos 17, sin 
 
 `gates.tsv` carries the airport's own numbers since December 24, 2026. A screenshot of map.flynashville.com, 1594 points wide, fits the game's metres with
 x = 1.4014 east - 215.03 and y = 1428.29 - 1.4014 north; its labels lie about 2 m west and 4 m south of the gates.
+These points are the **doors in the wall**, not the places where planes stand. See the next section.
 
 - T1 to T6 along the west wall of the terminal, from (748, 645) to (682.5, 856.3); C1, C2, C14 to C26 without the satellite; satellite C4 to C11; D1 to D11; B1 to B11.
   The map hides the labels of B7, B8 and B10, so their numbers follow from their neighbours.
 - D7 to D11 opened on July 8, 2025. Bridge roots: D6 (1081.9, 458.2), D7 (1085.2, 422.1), D8 (1087.4, 389.9), D9 (1075.7, 309.9), D10 (1061.3, 268.2), D11 (1038, 234.3).
 - A new concourse A with 16 gates opens on July 11, 2028. Its outline on the map stands in `tools/terminal/concourse_a.py`.
+
+## Where planes really stand
+
+`data/airport/measured_stands.tsv` holds nose, heading, aircraft door and bridge joint for 50 gates. Measured on December 25, 2026:
+
+- B, C and D1 to D5: laser scan of 2022 (its brightness shows reflective paint, its heights show jet bridges and parked aircraft) together with the aerial photo of
+  December 3, 2021 before it was cleaned. Good to about 0.5 m, at gates without a plane in the scan to 3 m. Peter's aerial picture of late 2023 confirms them:
+  planes at D2, D4, C2, C3, C23, C24 and C14 to C16 stand within about 2 m of these places.
+- Satellite C4 to C11 and T1 to T6: Peter's aerial picture of late 2023, camera solved. Satellite 0.3 to 1 m, T about 5 m.
+- D6 to D11 are newer than every source. Their stands are a layout by Claude that fits the building.
+- Real bridges reach 18.4 m (B7) to 38.1 m (D1) from the wall to the docked cab. At rest the cab stands on average 7.7 m further left and 2.5 m further
+  forward than the aircraft's door.
+- The painted number box marks the start of a straight lead-in line. Places in metres east and north: B3 (649.9, 976.2), B4 (585.9, 839.2), B5 (601, 987),
+  B6 (534, 846.4), B7 (558.5, 1000.7), B8 (471.1, 859.6), B10 (458, 923), B11 (472.9, 971.4), C1 (831.9, 594.2), C2 (809, 572), C3 (790, 535), C14 (596.5, 540.9),
+  C15 (584, 487.2), C16 (619, 446), C17 (652.9, 416.8), C18 (684.8, 388.9), C19 (716.6, 361.8), C21 (748.2, 333.9), C22 (831, 462.5), C23 (786, 308.5),
+  C24 (868.5, 430), C25 (849.3, 308.3), C26 (898, 390.5), C27 (886.9, 338.1).
+- T1 to T6 have their own axes: corner (748.3, 646.7), u northwards along the wall (-0.2991, 0.9542), o out of the wall (-0.9542, -0.2991). Aircraft middle line u, nose o:
+  T1 20.5, 22.0; T2 74.4, 25.5; T3 104, 32; T5 144.2, 28.5; T6 187.5, 33. No bridge at T4 in that picture. T2 and T3 lie 30 m apart, so only one can be used.
+- Seen in 2022 but not on today's map: B9 with its line from (499.1, 1018.8) to (520.7, 956.2), a gate on B's south wall near (649, 866), three west of C's root with
+  doors at (737, 639), (712, 601) and (704, 576).
 
 ## Concourse D
 

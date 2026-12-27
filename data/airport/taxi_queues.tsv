@@ -1,0 +1,28 @@
+# Where departures wait for their runway: the spot of the nose wheel. Place 0 is on the middle of the runway, where an aircraft stands lined up.
+# Place 1 is at the hold line, 86.5 m from the middle of the runway, the others are 62 m apart behind it on ways that arrivals do not need.
+# Worked out along the taxiway lines; tools/ops/build_taxi.py puts them exactly on the lines.
+runway	place	east [m]	north [m]
+20R	0	-68.1	1378.4
+20R	1	45.3	1446.4
+20R	2	104.3	1427.6
+20R	3	159.6	1402.0
+20R	4	159.1	1342.8
+20R	5	140.1	1283.7
+2L	0	-698.2	-601.9
+2L	1	-660.2	-769.0
+2L	2	-601.1	-787.7
+2L	3	-552.3	-767.5
+2L	4	-535.0	-707.9
+2L	5	-517.7	-648.4
+2R	0	981.2	-1205.2
+2R	1	869.8	-1266.4
+2R	2	847.1	-1218.9
+2R	3	866.3	-1160.0
+2R	4	885.4	-1101.0
+2R	5	904.5	-1042.0
+20L	0	1670.7	919.3
+20L	1	1615.8	1031.3
+20L	2	1569.9	1006.7
+20L	3	1550.7	947.7
+20L	4	1531.6	888.7
+20L	5	1512.4	829.7

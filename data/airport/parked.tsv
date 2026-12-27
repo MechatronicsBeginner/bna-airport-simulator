@@ -1,28 +1,6 @@
-# Aircraft that stand at the gates as scenery until flights fill them. Gates as in assets/buildings/stands.tsv. Those with apu 1 run the small engine in their tail.
+# Aircraft that stay at their gates for the whole day, because a tug could not turn them round there: B1 lies beside the fence of the building site,
+# C1 at the dead end of its taxilane. Gates as in assets/buildings/stands.tsv.
+# Those with apu 1 run the small engine in their tail. Liveries as in data/liveries. Which airline has which gate is an estimate.
 gate	aircraft	livery	apu
 B1	b738	delta	1
-B3	b738	delta	0
-B4	b738	delta	0
-B5	b738	delta	1
-B8	b738	delta	0
-B11	b738	delta	0
-T2	b738	delta	0
-T4	b738	delta	1
-T6	b738	delta	0
-C2	b738	delta	1
-C4	b738	delta	0
-C5	b738	delta	0
-C7	b738	delta	1
-C8	b738	delta	0
-C9	b738	delta	0
-C14	b738	delta	1
-C17	b738	delta	0
-C20	b738	delta	0
-C22	b738	delta	1
-C26	b738	delta	0
-D2	b738	delta	0
-D4	b738	delta	1
-D6	b738	delta	0
-D8	b738	delta	0
-D9	b738	delta	1
-D11	b738	delta	0
+C1	b738	american	1

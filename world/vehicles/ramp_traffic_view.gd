@@ -1,7 +1,8 @@
 class_name RampTrafficView
 extends Node3D
 ## Buses, bag trains and trucks that drive their rounds on the ramp. Scenery only: nothing in the simulation knows of them.
-## Where each one is follows from the time alone. The front axle keeps to the round, and everything behind it is pulled along.
+## Where each one is follows from the time and from how late it is (give_way.gd). The front axle keeps to the round, and everything behind it
+## is pulled along.
 
 const ROUNDS: String = "res://assets/vehicles/rounds.json"
 const MOVERS: String = "res://assets/vehicles/movers.tsv"
@@ -54,6 +55,13 @@ class Round:
 			return come[index + come.size()] - long
 		return come[index] if index < come.size() else come[index - come.size()] + long
 
+	## The second of the round when the front axle first has so many metres behind it.
+	func second_at(metres: float) -> float:
+		var far: float = fposmod(metres, long)
+		var after: int = come.bsearch(far)
+		var here: float = _come(after - 1)
+		return (after - 1 + (far - here) / maxf(_come(after) - here, 1.0e-3)) * tick
+
 	func spot(metres: float) -> Vector3:
 		return smooth(places, fposmod(metres, long) / gap)
 
@@ -83,10 +91,18 @@ class Mover:
 	extends RefCounted
 	var round: Round
 	var start: float
+	## Seconds behind the timetable, because it had to wait for an aircraft.
+	var late: float = 0.0
 	var tracks: Array[Track] = []
 	var drawings: Array[MeshInstance3D] = []
+	## Metres from the front of each vehicle to its back.
+	var lengths: PackedFloat64Array = []
 	var leaves: Array[MeshInstance3D] = []
 	var opened: float = -1.0
+
+	## The second of its round, counted on and on.
+	func clock(now: float) -> float:
+		return now + start - late
 
 
 var _kit: KitModels
@@ -95,6 +111,7 @@ var _rounds: Dictionary[String, Round] = {}
 var _units: Dictionary[String, Dictionary] = {}
 var _tracks: Dictionary[String, Track] = {}
 var _movers: Array[Mover] = []
+var _drivers: GiveWay
 
 
 func _init(kit: KitModels, people: PeopleModels) -> void:
@@ -117,13 +134,20 @@ func _init(kit: KitModels, people: PeopleModels) -> void:
 		_add(row)
 	for error: String in errors:
 		push_error(error)
+	_drivers = GiveWay.new(_movers)
 	show_at(0.0)
+
+
+## Lets everybody wait for aircraft that go these ways, and for other vehicles, see give_way.gd.
+func let_pass(ways: Array[GiveWay.Way], others: PackedVector3Array) -> void:
+	_drivers.see(ways, others)
 
 
 ## Everything as it is `now` seconds after the start. Far vehicles move in every picture too: the eye sees a bag train jerk from a mile away.
 func show_at(now: float) -> void:
+	_drivers.go_to(now)
 	for mover: Mover in _movers:
-		var metres: float = mover.round.come_at(now + mover.start)
+		var metres: float = mover.round.come_at(mover.clock(now))
 		for part: int in mover.drawings.size():
 			var place: Transform3D = mover.tracks[part].place_at(metres)
 			mover.drawings[part].transform = place
@@ -145,7 +169,7 @@ static func _steer(round: Round, metres: float, place: Transform3D) -> float:
 
 ## How far the doors are open, from 0 to 1.
 func open_at(mover: Mover, now: float) -> float:
-	var at: float = fposmod(now + mover.start, mover.round.time)
+	var at: float = fposmod(mover.clock(now), mover.round.time)
 	for halt: Vector2 in mover.round.halts:
 		if at > halt.x and at < halt.y:
 			return clampf(minf(at - halt.x - DOOR_WAITS, halt.y - at - DOOR_WAITS) / DOOR_TAKES, 0.0, 1.0)
@@ -158,7 +182,7 @@ func open_stops(now: float) -> Dictionary[String, float]:
 	for mover: Mover in _movers:
 		if mover.leaves.is_empty():
 			continue
-		var at: float = fposmod(now + mover.start, mover.round.time)
+		var at: float = fposmod(mover.clock(now), mover.round.time)
 		for index: int in mover.round.halts.size():
 			if at > mover.round.halts[index].x and at < mover.round.halts[index].y:
 				found[mover.round.stops[index]] = open_at(mover, now)
@@ -196,6 +220,7 @@ func _add(row: Dictionary) -> void:
 		add_child(drawing)
 		mover.tracks.append(before)
 		mover.drawings.append(drawing)
+		mover.lengths.append(drawing.mesh.get_aabb().size.z)
 		if unit == BUS:
 			mover.leaves = hang_doors(_kit, drawing, look)
 	_add_driver(mover, _units[str(row["units"]).get_slice(",", 0)], str(row["driver"]))

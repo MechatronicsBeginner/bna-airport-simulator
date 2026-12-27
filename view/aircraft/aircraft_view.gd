@@ -12,6 +12,10 @@ const GROUND_PANEL_WAY: float = 1.4
 ## The share of the light from the ground that reaches the belly of a standing aircraft, and the metres of height in which the rest comes.
 const LIGHT_BELOW: float = 0.55
 const LIGHT_HEIGHT: float = 10.0
+## A smaller change of that share is not worth telling the graphics chip.
+const LIGHT_STEP: float = 0.002
+## The ends of the names of the parts of each leg: left main, right main, nose.
+const LEG_SIDES: Array[String] = ["_l", "_r", ""]
 ## The shade below an aircraft: metres from the ground to the middle of the body when it stands, the clearance at which nothing is
 ## left to see, and the climb that makes the shade twice as wide.
 const BODY_HEIGHT: float = 2.9
@@ -37,18 +41,44 @@ const DOOR_LAMP_COLOUR: Color = Color(1.0, 0.97, 0.92)
 const INSIDE_LAYER: int = 4
 ## Room for open doors in the paint's shader.
 const MOST_DOORS: int = 4
+## Doors that people walk through swing on their front edge, out and forward until they lie against the body before the doorway: how far, in
+## degrees, and how far outside the skin their hinge stands, in metres. On their inside hangs the finished model of this name.
+const LININGS: Dictionary[String, String] = {"entry_front": "entry_lining"}
+const SWINGS: float = 170.0
+const HINGE_OUT: float = 0.05
+## The skin of such a door is cut from the body with this margin, in metres; the shader finds the exact edge.
+const LEAF_MARGIN: float = 0.25
+## Two rooms that share the space behind their doors: the first is not shown while the second is, whose doorway shows more of it.
+const SAME_ROOM: Dictionary[String, String] = {"entry_front": "galley_front"}
+## Far away an aircraft on the ground may be drawn in its simple shape, which has its flaps in and wings that hang still: up to these
+## flaps in degrees and this speed in m/s nobody can tell.
+const SIMPLE_FLAPS: float = 1.0
+const SIMPLE_SPEED: float = 20.0
 ## Parts whose names begin like this bend with the wing.
 const WING_PARTS: Array[String] = ["wing_", "winglet_", "aileron_", "slat_", "krueger_", "flap_", "spoiler_", "track_"]
 
 var lights: AircraftLights
+## The colours it wears.
+var livery: String = AircraftMaterials.OWN
+## Whether it is drawn in its simple shape.
+var is_far: bool = false
 
 var _type: AircraftType
+var _folder: String
+## Everything that is only drawn near, and the simple shape, null for a type without one.
+var _near: Node3D
+var _simple: MeshInstance3D
+var _materials: Dictionary[String, Material] = {}
+var _materials_of_wings: Dictionary[String, Material] = {}
 var _parts: Dictionary[StringName, Node3D] = {}
 var _rest: Dictionary[StringName, Transform3D] = {}
 var _joints: Dictionary = {}
 ## The centre of gravity in the model's own axes.
 var _centre: Vector3
-var _fan_turns: float = 0.0
+var _fan_turns: PackedFloat64Array = [0.0, 0.0]
+## How much of the light from the ground reached the belly when it was set last, and whether the aircraft stood on its wheels.
+var _below: float = -1.0
+var _was_grounded: bool = false
 var _painted: Array[ShaderMaterial] = []
 var _skin: ShaderMaterial
 var _wings: WingShape
@@ -57,8 +87,18 @@ var _bending: Array[ShaderMaterial] = []
 var _mounts: Dictionary[String, Node3D] = {}
 var _hazes: Dictionary[String, HeatHaze] = {}
 var _shown: AircraftState
+## The height of the ground below when it was shown last, and of the wheels above it, both in metres.
+var _ground: float = -INF
+var _clearance: float = 0.0
 var _shade: Decal
 var _shade_middle: Vector3
+## How far each door is open, and what stands behind those that were open once.
+var _doors: Dictionary[String, float] = {}
+var _rooms: Dictionary[String, Node3D] = {}
+## The doors that swing, each hanging on a node at its hinge.
+var _leaves: Dictionary[String, Node3D] = {}
+## Their pieces of skin, by the name of the model and the door, so that they are cut out only once.
+static var _cut: Dictionary[String, ArrayMesh] = {}
 
 
 ## `folder` holds the model and its pictures, for example "res://assets/aircraft/b738".
@@ -66,11 +106,17 @@ static func create(folder: String) -> AircraftView:
 	var view: AircraftView = AircraftView.new()
 	var type: String = folder.get_file()
 	var model: Node3D = (load(folder.path_join(type + ".glb")) as PackedScene).instantiate() as Node3D
-	view.add_child(model)
+	view._near = Node3D.new()
+	view._near.name = "near"
+	view.add_child(view._near)
+	view._near.add_child(model)
 	view._joints = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join(type + "_joints.json"))) as Dictionary
 	var materials: Dictionary[String, Material] = AircraftMaterials.make(folder, view._joints.get("_well", {}) as Dictionary)
 	view._wings = WingShape.new(view._joints.get("_wing", {}) as Dictionary)
 	var bending: Dictionary[String, Material] = AircraftMaterials.for_wings(materials, view._wings)
+	view._folder = folder
+	view._materials = materials
+	view._materials_of_wings = bending
 	for painted: String in AircraftMaterials.PAINTED:
 		view._painted.append(materials[painted] as ShaderMaterial)
 		view._painted.append(bending[painted] as ShaderMaterial)
@@ -104,87 +150,243 @@ static func create(folder: String) -> AircraftView:
 	view._shade = GroundShade.common().under(type)
 	view._shade_middle = Vector3(view._shade.position.x, 0.0, view._shade.position.z)
 	view.add_child(view._shade)
+	var simple: String = folder.path_join(type + "_far.res")
+	if ResourceLoader.exists(simple):
+		view._simple = MeshInstance3D.new()
+		view._simple.name = "simple"
+		view._simple.mesh = load(simple)
+		view._simple.visible = false
+		view.add_child(view._simple)
 	view.lights = AircraftLights.new(type)
 	view.add_child(view.lights)
-	view.spin_fans(0.0, 0.0)
+	view.spin_fans(0.0, 0.0, 0.0)
 	return view
+
+
+## Changes into the colours of an airline: the pictures from AircraftMaterials.coat(), the colours from its table and what
+## AircraftMaterials.far() makes of both for the simple shape.
+func wear(p_livery: String, coat: Dictionary[String, Texture2D], colours: Dictionary, far: Array[Material]) -> void:
+	livery = p_livery
+	wear_far(far)
+	for own: Dictionary[String, Material] in [_materials, _materials_of_wings]:
+		for part: String in coat:
+			(own[part] as ShaderMaterial).set_shader_parameter("color_map", coat[part])
+		for part: String in colours:
+			if own.get(part) is StandardMaterial3D:
+				(own[part] as StandardMaterial3D).albedo_color = colours[part]
+			elif own.get(part) is ShaderMaterial:
+				(own[part] as ShaderMaterial).set_shader_parameter("colour", colours[part])
+
+
+## The colours of the simple shape alone.
+func wear_far(far: Array[Material]) -> void:
+	if _simple != null:
+		for index: int in far.size():
+			_simple.set_surface_override_material(index, far[index])
+
+
+func type_id() -> String:
+	return _type.id
+
+
+## Whether the simple shape looks like this aircraft in what it is doing.
+func can_be_far() -> bool:
+	return _simple != null and _shown != null and _clearance <= 0.0 and _shown.flaps <= SIMPLE_FLAPS and _shown.airspeed < SIMPLE_SPEED
+
+
+## Changes between the simple shape and all the parts. Parts that moved in the meantime catch up.
+func be_far(far: bool) -> void:
+	if far == is_far:
+		return
+	is_far = far
+	_simple.visible = far
+	_near.visible = not far
+	if not far:
+		var state: AircraftState = _shown
+		_shown = null
+		show_state(state, 0.0, _ground)
 
 
 ## Puts the aircraft and every part of it where the flight model says. `delta` is the time since the last picture, for what
 ## the flight model does not follow turn by turn: the fans and the flashing lamps. `ground` is the height of the ground below.
+## Parts that have not moved since the last picture are left alone, because most of an aircraft stands still most of the time.
 func show_state(state: AircraftState, delta: float, ground: float = -INF) -> void:
+	var last: AircraftState = _shown
 	_shown = state
+	_ground = ground
 	transform = _place(state)
-	set_flaps(state.flaps)
-	set_gear(state.gear)
-	for i: int in 2:
-		var side: String = "l" if i == 0 else "r"
-		_press_leg("main", "_" + side, state.leg_strut[i])
-		move(StringName("wheel_main_" + side), fposmod(state.wheel_angle[i] / TAU, 1.0))
-		_press_tyre(StringName("wheel_main_" + side), state.leg_tyre[i])
-	_press_leg("nose", "", state.leg_strut[2])
-	move(&"wheel_nose", fposmod(state.wheel_angle[2] / TAU, 1.0))
-	_press_tyre(&"wheel_nose", state.leg_tyre[2])
-	var clearance: float = maxf(state.height - ground - _type.leg_hang(false), 0.0)
-	for paint: ShaderMaterial in _painted:
-		paint.set_shader_parameter("below", 1.0 - (1.0 - LIGHT_BELOW) * exp(-clearance / LIGHT_HEIGHT))
-	_shade_ground(ground, clearance)
+	_clearance = maxf(state.height - ground - _type.leg_hang(false), 0.0)
+	_shade_ground()
+	if last == null or last.lamps != state.lamps:
+		lights.show_lamps(state.lamps)
+	lights.run(delta)
+	if is_far:
+		return
+	if last == null or last.flaps != state.flaps:
+		set_flaps(state.flaps)
+	if last == null or last.gear != state.gear:
+		set_gear(state.gear)
+	for i: int in 3:
+		var side: String = LEG_SIDES[i]
+		var leg: String = "nose" if i == 2 else "main"
+		if last == null or last.leg_strut[i] != state.leg_strut[i]:
+			_press_leg(leg, side, state.leg_strut[i])
+		var wheel: StringName = StringName("wheel_" + leg + side)
+		move(wheel, fposmod(state.wheel_angle[i] / TAU, 1.0))
+		if last == null or last.leg_tyre[i] != state.leg_tyre[i]:
+			_press_tyre(wheel, state.leg_tyre[i])
+	var below: float = 1.0 - (1.0 - LIGHT_BELOW) * exp(-_clearance / LIGHT_HEIGHT)
+	if absf(below - _below) > LIGHT_STEP:
+		_below = below
+		for paint: ShaderMaterial in _painted:
+			paint.set_shader_parameter("below", below)
 	_turn_by(&"gear_nose_turn", -state.steering)
 	var grounded: bool = state.leg_load[0] + state.leg_load[1] > 0.0
-	set_spoilers("l", state.spoiler_left, grounded)
-	set_spoilers("r", state.spoiler_right, grounded)
-	move(&"aileron_l", -state.aileron)
-	move(&"aileron_r", state.aileron)
-	for side: String in ["l", "r"]:
-		_turn_by(StringName("stab_" + side), state.stabilizer)
-		_turn_by(StringName("elevator_" + side), state.elevator)
-	_turn_by(&"rudder", state.rudder)
-	move(&"sleeve_l", 0.0, state.reverser_left)
-	move(&"sleeve_r", 0.0, state.reverser_right)
-	spin_fans((state.fan_left + state.fan_right) / 2.0 * _type.fan_turns, delta)
+	if last == null or last.spoiler_left != state.spoiler_left or last.spoiler_right != state.spoiler_right or _was_grounded != grounded:
+		_was_grounded = grounded
+		set_spoilers("l", state.spoiler_left, grounded)
+		set_spoilers("r", state.spoiler_right, grounded)
+	if last == null or last.aileron != state.aileron:
+		move(&"aileron_l", -state.aileron)
+		move(&"aileron_r", state.aileron)
+	if last == null or last.stabilizer != state.stabilizer or last.elevator != state.elevator:
+		for side: String in ["l", "r"]:
+			_turn_by(StringName("stab_" + side), state.stabilizer)
+			_turn_by(StringName("elevator_" + side), state.elevator)
+	if last == null or last.rudder != state.rudder:
+		_turn_by(&"rudder", state.rudder)
+	if last == null or last.reverser_left != state.reverser_left or last.reverser_right != state.reverser_right:
+		move(&"sleeve_l", 0.0, state.reverser_left)
+		move(&"sleeve_r", 0.0, state.reverser_right)
+	spin_fans(state.fan_left * _type.fan_turns, state.fan_right * _type.fan_turns, delta)
 	_bend(state)
 	_shimmer(state, delta)
-	lights.run(delta)
 
 
 ## Keeps the shade flat on the ground below. The higher the aircraft, the less sky it hides and the more the edges blur.
-func _shade_ground(ground: float, clearance: float) -> void:
-	_shade.visible = clearance < SHADE_UP_TO
+func _shade_ground() -> void:
+	_shade.visible = _clearance < SHADE_UP_TO
 	if not _shade.visible:
 		return
 	var ahead: Vector3 = Vector3(-transform.basis.z.x, 0.0, -transform.basis.z.z).normalized()
 	var level: Basis = Basis.looking_at(ahead, Vector3.UP)
-	var wide: float = 1.0 + clearance / SHADE_WIDENS
-	var spot: Vector3 = Vector3(transform.origin.x, ground, transform.origin.z)
+	var wide: float = 1.0 + _clearance / SHADE_WIDENS
+	var spot: Vector3 = Vector3(transform.origin.x, _ground, transform.origin.z)
 	_shade.transform = transform.affine_inverse() * Transform3D(level.scaled_local(Vector3(wide, 1.0, wide)), spot + level * _shade_middle * wide)
-	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + clearance) * (1.0 - clearance / SHADE_UP_TO)
+	_shade.modulate.a = BODY_HEIGHT / (BODY_HEIGHT + _clearance) * (1.0 - _clearance / SHADE_UP_TO)
 
 
-## Opens doors on the right side, by their names in the joints file. Behind them stand finished models of the same names.
+## Opens doors by their names in the joints file. Behind them stand finished models of the same names.
 func open_doors(doors: PackedStringArray, models: KitModels) -> void:
-	var rows: Dictionary = _joints.get("_openings", {}) as Dictionary
+	var shares: Dictionary[String, float] = {}
+	for door: String in doors:
+		shares[door] = 1.0
+	show_doors(shares, models)
+
+
+## How far each door is open, from 0 to 1. A door that is not named is closed. The doors of the holds rise from their lower edge, those of the
+## galleys swing forward from their rear edge, and those that people walk through swing out as a whole.
+func show_doors(shares: Dictionary[String, float], models: KitModels) -> void:
+	if shares == _doors:
+		return
+	_doors = shares.duplicate()
 	var edges: PackedVector4Array = []
 	var corners: PackedFloat32Array = []
-	for door: String in doors:
-		var row: Array = rows[door] as Array
+	var sides: PackedFloat32Array = []
+	for door: String in shares:
+		if shares[door] <= 0.0:
+			continue
+		var row: Array = opening(door)
 		var edge: Vector4 = Vector4(float(row[0]), float(row[1]), float(row[2]), float(row[3]))
+		if not _rooms.has(door):
+			_rooms[door] = _add_room(door, edge, models)
+			if LININGS.has(door):
+				_leaves[door] = _add_leaf(door, edge, float(row[5]), models)
+		if LININGS.has(door):
+			_leaves[door].rotation.y = deg_to_rad(SWINGS) * shares[door] * float(row[5])
+		elif door.begins_with("hold"):
+			edge.w = lerpf(edge.y, edge.w, shares[door])
+		else:
+			edge.x = lerpf(edge.z, edge.x, shares[door])
 		edges.append(edge)
 		corners.append(float(row[4]))
-		var inside: MeshInstance3D = models.copy(door, Transform3D.IDENTITY, Color(0.80, 0.81, 0.82, 0.35), false)
-		inside.layers |= INSIDE_LAYER
-		add_child(inside)
-		var lamp: OmniLight3D = OmniLight3D.new()
-		lamp.position = Vector3(0.0, edge.w - DOOR_LAMP_DROP, (edge.x + edge.z) / 2.0)
-		lamp.omni_range = DOOR_LAMP_REACH
-		lamp.light_energy = DOOR_LAMP
-		lamp.light_color = DOOR_LAMP_COLOUR
-		lamp.light_cull_mask = INSIDE_LAYER
-		add_child(lamp)
+		sides.append(float(row[5]))
+	for door: String in _rooms:
+		_rooms[door].visible = shares.get(door, 0.0) > 0.0 and shares.get(SAME_ROOM.get(door, ""), 0.0) <= 0.0
+	for door: String in _leaves:
+		_leaves[door].visible = shares.get(door, 0.0) > 0.0
+	_skin.set_shader_parameter("openings", edges.size())
 	edges.resize(MOST_DOORS)
 	corners.resize(MOST_DOORS)
+	sides.resize(MOST_DOORS)
 	_skin.set_shader_parameter("opening", edges)
 	_skin.set_shader_parameter("opening_corner", corners)
-	_skin.set_shader_parameter("openings", doors.size())
+	_skin.set_shader_parameter("opening_side", sides)
+
+
+## What is seen behind an open door, with the lamp in its ceiling.
+func _add_room(door: String, edge: Vector4, models: KitModels) -> Node3D:
+	var room: MeshInstance3D = models.copy(door, Transform3D.IDENTITY, Color(0.80, 0.81, 0.82, 0.35), false)
+	room.layers |= INSIDE_LAYER
+	_near.add_child(room)
+	var lamp: OmniLight3D = OmniLight3D.new()
+	lamp.position = Vector3(0.0, edge.w - DOOR_LAMP_DROP, (edge.x + edge.z) / 2.0)
+	lamp.omni_range = DOOR_LAMP_REACH
+	lamp.light_energy = DOOR_LAMP
+	lamp.light_color = DOOR_LAMP_COLOUR
+	lamp.light_cull_mask = INSIDE_LAYER
+	room.add_child(lamp)
+	return room
+
+
+## A door that swings: its piece of the body's skin outside, in the colours that the aircraft wears, and its lining inside.
+func _add_leaf(door: String, edge: Vector4, side: float, models: KitModels) -> Node3D:
+	var body: MeshInstance3D = _parts[&"body"] as MeshInstance3D
+	var key: String = type_id() + " " + door
+	if not _cut.has(key):
+		_cut[key] = _cut_leaf(body.mesh, edge, side)
+	var skin: ArrayMesh = _cut[key]
+	# the hinge stands upright a little outside the outermost skin at the door's front edge
+	var out: float = 0.0
+	for corner: Vector3 in (skin.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array):
+		if absf(corner.z - edge.x) < LEAF_MARGIN / 2.0:
+			out = maxf(out, corner.x * side)
+	var hinge: Node3D = Node3D.new()
+	hinge.position = Vector3((out + HINGE_OUT) * side, 0.0, edge.x)
+	_near.add_child(hinge)
+	var outside: MeshInstance3D = MeshInstance3D.new()
+	outside.mesh = skin
+	outside.material_override = _skin
+	outside.position = -hinge.position
+	outside.set_instance_shader_parameter("leaf", 1.0)
+	hinge.add_child(outside)
+	hinge.add_child(models.copy(LININGS[door], Transform3D(Basis.IDENTITY, -hinge.position), Color(0.80, 0.81, 0.82, 0.35), false))
+	return hinge
+
+
+## The triangles of the painted skin in and around a doorway.
+static func _cut_leaf(body: Mesh, edge: Vector4, side: float) -> ArrayMesh:
+	var leaf: ArrayMesh = ArrayMesh.new()
+	for surface: int in body.get_surface_count():
+		if body.surface_get_material(surface).resource_name != "body":
+			continue
+		var arrays: Array = body.surface_get_arrays(surface)
+		var corners: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var all: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var kept: PackedInt32Array = []
+		for start: int in range(0, all.size(), 3):
+			var box: AABB = AABB(corners[all[start]], Vector3.ZERO).expand(corners[all[start + 1]]).expand(corners[all[start + 2]])
+			if box.get_center().x * side > 0.0 and box.end.z > edge.x - LEAF_MARGIN and box.position.z < edge.z + LEAF_MARGIN \
+					and box.end.y > edge.y - LEAF_MARGIN and box.position.y < edge.w + LEAF_MARGIN:
+				kept.append_array(all.slice(start, start + 3))
+		arrays[Mesh.ARRAY_INDEX] = kept
+		var tool: SurfaceTool = SurfaceTool.new()
+		tool.create_from_arrays(arrays)
+		# leaves out the corners that no triangle needs any more
+		tool.deindex()
+		tool.index()
+		tool.commit(leaf)
+	return leaf
 
 
 ## Moves one part. Slide and turn run from 0 (at rest) to 1 (fully out); some parts also turn the other way below 0.
@@ -232,21 +434,25 @@ func set_spoilers(side: String, up: float, grounded: bool) -> void:
 		move(StringName("spoiler_%s%d" % [side, number]), way)
 
 
-## Turns a second, and the time since the last picture.
-func spin_fans(speed: float, delta: float) -> void:
-	var blurred: bool = speed > BLUR_FROM
-	_fan_turns = fposmod(_fan_turns + speed * delta, 1.0)
-	for side: String in ["l", "r"]:
+## Turns a second of the left and the right fan, and the time since the last picture.
+func spin_fans(left: float, right: float, delta: float) -> void:
+	for index: int in 2:
+		var side: String = "l" if index == 0 else "r"
+		var speed: float = left if index == 0 else right
+		var blurred: bool = speed > BLUR_FROM
+		_fan_turns[index] = fposmod(_fan_turns[index] + speed * delta, 1.0)
 		_parts[StringName("fan_" + side)].visible = not blurred
 		_parts[StringName("blur_" + side)].visible = blurred
 		if not blurred:
-			move(StringName("fan_" + side), _fan_turns)
+			move(StringName("fan_" + side), _fan_turns[index])
 
 
-## Keeps the shimmer behind a standing aircraft moving. Its state stays as it was shown last.
+## Keeps the lamps and the shimmer behind a standing aircraft going. Everything else stays as it was shown last.
 func stand(delta: float) -> void:
 	if _shown != null:
-		_shimmer(_shown, delta)
+		if not is_far:
+			_shimmer(_shown, delta)
+		lights.run(delta)
 
 
 ## Sets the heat behind both engines and the APU.
@@ -272,7 +478,7 @@ func _add_hazes() -> void:
 		haze.name = "haze_" + exhaust
 		haze.position = Vector3(float(place[0]), float(place[1]), float(place[2]))
 		haze.basis = Basis.looking_at(-Vector3(float(way[0]), float(way[1]), float(way[2])))
-		add_child(haze)
+		_near.add_child(haze)
 		_hazes[exhaust] = haze
 
 
@@ -321,6 +527,12 @@ func _hang_engines(model: Node3D) -> void:
 
 func part(part_name: StringName) -> Node3D:
 	return _parts.get(part_name)
+
+
+## A door that opens, from the joints file: its front, lower, rear and upper edge in metres in the model's own axes, the radius of its
+## corners, and its side, 1 for the right one and -1 for the left one.
+func opening(door: String) -> Array:
+	return (_joints["_openings"] as Dictionary)[door] as Array
 
 
 ## The model's place for a state of the flight model: from north, east and down to the engine's east, up and south.

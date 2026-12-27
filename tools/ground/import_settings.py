@@ -11,7 +11,7 @@ KINDS = {"color": (2, False, 2), "relief": (2, False, 1), "map": (0, False, 2), 
 
 
 def kind_of(path):
-    if path.name in ("ground.png", "road_map.png"):
+    if path.name in ("ground.png", "road_map.png", "grass.png"):
         return "map"
     if path.name == "puddles.png":
         return "shares"

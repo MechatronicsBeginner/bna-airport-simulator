@@ -3,6 +3,7 @@
 # Level: 100 m away, at the working point named in view/sound/flight_sounds.gd. A full-scale tone has -3 dB.
 # Lost: what the air swallows on the way, on top of the spreading. High sounds lose much more than low ones.
 # Ahead and behind: how much quieter it is in front of the aircraft and behind it.
+# The bell hangs under the cab of a jet bridge and rings as long as that drives. A real one would be lost beside an engine; this one is louder.
 sound	level [dB]	lost [dB/km]	ahead [dB]	behind [dB]
 whine	-22	14	0	-10
 buzz	-22	10	0	-16
@@ -13,3 +14,4 @@ reverse	-11	5	0	-3
 rolling	-25	5	0	0
 skid	-17	9	0	0
 thump	-26	3	0	0
+bell	-38	12	0	0

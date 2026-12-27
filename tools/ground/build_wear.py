@@ -16,6 +16,7 @@ OUT = Path(sys.argv[1]) / "assets/ground"
 TILE, SIZE = 30.48, 2048  # metres and points of the apron's tile
 SLAB_ACROSS, SLAB_ALONG = TILE / 4, TILE / 5
 STAND = (-22.0, 22.0, 2.0, 54.0)  # left, right, near the wall, away from it
+BRIDGE = (-5.0, 5.0, -3.0, 11.0)
 POINTS = 1024
 NOSE_WHEEL, MAIN_WHEELS, ENGINES, DRAIN, TAIL = 14.0, 29.8, 27.5, 33.0, 47.0
 DIRT = (30, 26, 22)
@@ -224,23 +225,24 @@ def stand(number):
 
 
 def bridge():
-    """Under the driven wheels of a jet bridge: they swing around the round joint 15 m behind them, and turn on the spot."""
-    s = Stand(200, (-7.0, 7.0, -5.0, 5.0))
+    """Under the driven wheels of a jet bridge, seen the way they roll to the aircraft: they come round a bend, then straight up to where they
+    stop, at `back` 0, and are steered there on the spot before they leave."""
+    s = Stand(200, BRIDGE)
     rng = s.rng
-    for _ in range(15):
-        radius = 15.0 + rng.normal(0, 0.7)
-        away = np.hypot(s.side, s.back - 15.0) - radius
-        where = np.clip((rng.uniform(1.5, 6.5) - np.abs(s.side - rng.normal(0, 1.2))) / 0.8, 0, 1)
-        for wheel in (-0.95, 0.95):
-            s.tyre(away - wheel, 0.40, 0.13, where)
+    for _ in range(18):
+        bends, straight = rng.choice([-1, 1], p=[0.3, 0.7]) * rng.uniform(0.010, 0.030), rng.uniform(1.0, 2.5)
+        line = rng.normal(0, 0.22) + rng.normal(0, 0.02) * s.back + bends * np.clip(s.back - straight, 0, None) ** 2
+        where = np.clip((s.back - rng.normal(0, 0.25)) / 0.3, 0, 1)
+        for wheel in (-0.83, 0.83):
+            s.tyre(s.side - line - wheel, 0.38, 0.11, where)
     for _ in range(12):
-        centre = rng.normal(0, (2.2, 0.8))
-        away = np.hypot(s.side - centre[0], s.back - centre[1]) - 0.95
-        middle = rng.uniform(-np.pi, np.pi)
+        centre = rng.normal(0, 0.25, 2)
+        away = np.hypot(s.side - centre[0], s.back - centre[1]) - 0.83
+        middle = rng.choice([0.0, np.pi]) + rng.normal(0, 0.35)
         off = np.abs((np.arctan2(s.back - centre[1], s.side - centre[0]) - middle + np.pi) % (2 * np.pi) - np.pi)
-        s.tyre(away, 0.38, 0.22, np.clip((rng.uniform(0.4, 1.3) - off) * 3, 0, 1))
-    s.blotch(0, 0, 3.0, 1.6, 0.16)
-    s.drips(0, 0, 1.2, 0.8, 90, 0.01, 0.10)
+        s.tyre(away, 0.38, 0.22, np.clip((rng.uniform(0.3, 1.0) - off) * 3, 0, 1))
+    s.blotch(0, 0.3, 1.9, 1.6, 0.16)
+    s.drips(0, 0, 0.9, 0.8, 90, 0.01, 0.10)
     s.save("bridge_wear.png")
 
 

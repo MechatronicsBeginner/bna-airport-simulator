@@ -1,7 +1,9 @@
 """Draws the pictures that cover the 737-800: colour, roughness and metal, and surface relief.
 
 Shapes are drawn in metres on the aircraft and then sampled with exact area averages, so edges stay clean.
-Run: python paint.py OUT_FOLDER
+Run: python paint.py OUT_FOLDER [LIVERY] [body] [tail] [pod] [wing] [spinner]
+Without a livery it draws the pictures that lie beside the model, which wear Delta's colours. With another one from liveries.py it draws only the
+colours of body, tail and pod, half as large, because roughness and relief are the same for all airlines.
 """
 import sys
 
@@ -12,11 +14,13 @@ from scipy.ndimage import gaussian_filter, zoom
 import b738 as ac
 import b738_wing as wing
 from doors import CARGO, CORNER, DOORS
+from liveries import LIVERIES, NAVY, WHITE
 
 Image.MAX_IMAGE_PIXELS = None
 OUT = sys.argv[1] if len(sys.argv) > 1 else "."
-WHITE, NAVY = (229, 231, 233), (12, 27, 66)
-RED, MAROON = (206, 22, 46), (132, 18, 42)
+OWN = "delta"
+NAME = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] in LIVERIES else OWN
+LIVERY = LIVERIES[NAME]
 GAP, SEAL, FRAME = (62, 64, 68), (40, 41, 43), (150, 153, 157)
 GLASS = (10, 11, 13)
 rng = np.random.default_rng(737)
@@ -83,8 +87,55 @@ class Sheet:
             at += w
         return total
 
+    def words(self, words, x0, x1, y, height, color, font, spread=0.0, layer="paint"):
+        """The same from x0 to x1: the letters get wider or narrower until they fit. With `spread` they are that much wider than usual, and the gaps fit."""
+        face = ImageFont.truetype(f"fonts/{font}.ttf", 400)
+        box = face.getbbox("H")
+        long = sum(face.getlength(c) for c in words) * height / (box[3] - box[1])
+        if spread:
+            self.text(words, x0, y, height, color, font, (x1 - x0 - long * spread) / (len(words) - 1), spread, layer)
+        else:
+            self.text(words, x0, y, height, color, font, 0.0, (x1 - x0) / long, layer)
+
+    def letter(self, letter, x, y, height, turn, color, font):
+        """One capital letter with its middle at x and y, turned to the left by `turn` degrees for whoever reads it."""
+        face = ImageFont.truetype(f"fonts/{font}.ttf", 400)
+        box = face.getbbox(letter)
+        glyph = Image.new("L", (1000, 1000), 0)
+        ImageDraw.Draw(glyph).text((500 - (box[0] + box[2]) / 2, 500 - (box[1] + box[3]) / 2), letter, font=face, fill=255)
+        capital = face.getbbox("H")
+        size = int(1000 * height * self.s / (capital[3] - capital[1]))
+        glyph = glyph.rotate(turn, Image.BICUBIC).resize((size, size), Image.LANCZOS)
+        if self.mirrored:
+            glyph = glyph.transpose(Image.FLIP_LEFT_RIGHT)
+        spot = self.px([(x, y)])[0]
+        self.layers["paint"].paste(color, (int(round(spot[0] - size / 2)), int(round(spot[1] - size / 2))), glyph)
+
+    def fade(self, stops, shape):
+        """Fills a shape with paint that changes with the height. `stops` are heights with their colours from the top down, `shape` is a list of corners
+        or a function that draws on the layer whose name it gets."""
+        self.layers["mask"] = Image.new("L", self.size, 0)
+        self.pens["mask"] = ImageDraw.Draw(self.layers["mask"])
+        if callable(shape):
+            shape("mask")
+        else:
+            self.area("mask", shape, 255)
+        mask = self.layers.pop("mask")
+        del self.pens["mask"]
+        box = mask.getbbox()
+        if box is None:
+            return
+        down = (np.arange(box[1], box[3]) + 0.5) / self.s - self.y1
+        rows = np.stack([np.interp(down, [-y for y, _ in stops], [color[i] for _, color in stops]) for i in range(3)], -1)
+        strip = Image.fromarray(np.round(rows).astype(np.uint8)[:, None]).resize((box[2] - box[0], box[3] - box[1]), Image.NEAREST)
+        self.layers["paint"].paste(strip, box[:2], mask.crop(box))
+
 
 def save(name, array):
+    if NAME != OWN:
+        if not name.endswith("_color"):
+            return
+        array = array.reshape(array.shape[0] // 2, 2, array.shape[1] // 2, 2, -1).mean((1, 3))
     Image.fromarray(np.clip(array + 0.5, 0, 255).astype(np.uint8)).save(f"{OUT}/{name}.png", compress_level=4)
     print("wrote", name, array.shape)
 
@@ -106,42 +157,17 @@ W, H = 8192, 2048
 LONG = ac.TAIL - ac.NOSE
 OVER = 3
 RADOME = -18.62
-BELLY = ((-17.80, -1.40), (-17.75, -1.165), (-17.50, -1.085), (-17.20, -1.035), (-16.70, -0.985), (-15.75, -0.92), (-14.25, -0.80), (-12.0, -0.60), (-10.5, -0.465), (-9.0, -0.345), (-7.5, -0.24), (-6.0, -0.14), (-4.5, -0.065), (-3.4, -0.03),
-         (-2.6, -0.02), (-1.8, -0.035), (0.0, -0.13), (3.0, -0.29), (6.0, -0.47), (9.0, -0.65), (11.25, -0.80), (12.6, -0.93), (12.6, -1.7), (-17.80, -1.7))
-
-
-def smooth_curve(points, n=400):
-    p = np.array(points)
-    order = np.argsort(p[:, 0])
-    from scipy.interpolate import PchipInterpolator
-    x = np.linspace(p[:, 0].min(), p[:, 0].max(), n)
-    return x, PchipInterpolator(p[order, 0], p[order, 1])(x)
 
 
 def draw_side(side):
     left = side > 0
     s = Sheet(ac.NOSE, ac.TAIL, -1.75, 2.85, W / LONG * OVER, not left)
-    x, y = smooth_curve(BELLY[1:-2])
-    s.area("paint", list(zip(x, y)) + [(12.6, -1.75), (-17.75, -1.75)], NAVY)
-    # symbol, then name, above the windows ahead of the wing: both sides read from left to right
-    s.text("DELTA", -12.36 if left else -13.60, 1.42, 0.56, NAVY, spacing=0.17, stretch=1.10)
-    base, foot, w, h = -13.56 if left else -8.60, 1.42, 0.66, 0.60
-    m = base + w / 2
-    s.area("paint", [(m, foot + h), (m - w * 0.245, foot + h * 0.42), (m, foot + h * 0.255), (m + w * 0.245, foot + h * 0.42)], RED)
-    s.area("paint", [(m - w * 0.285, foot + h * 0.325), (m - w / 2, foot), (m - 0.02, foot + h * 0.145)], MAROON)
-    s.area("paint", [(m + w * 0.285, foot + h * 0.325), (m + w / 2, foot), (m + 0.02, foot + h * 0.145)], MAROON)
-    s.area("paint", [(m - w * 0.40, foot), (m, foot + h * 0.105), (m + w * 0.40, foot)], RED)
-    # registration and flag near the tail
-    s.text("N3753", 8.55 if left else 9.35, 1.52, 0.30, NAVY, font="BarlowSemiCondensed-SemiBold", spacing=0.03)
-    fx, fy, fw, fh = 7.55 if left else 8.40, 1.52, 0.57, 0.30
-    for k in range(13):
-        s.area("paint", [(fx, fy + fh * k / 13), (fx + fw, fy + fh * k / 13), (fx + fw, fy + fh * (k + 1) / 13), (fx, fy + fh * (k + 1) / 13)], (178, 34, 52) if k % 2 == 0 else (240, 240, 240))
-    # the star field leads: it sits on the side of the nose
-    s.area("paint", [(fx, fy + fh * 6 / 13), (fx + fw * 0.42, fy + fh * 6 / 13), (fx + fw * 0.42, fy + fh), (fx, fy + fh)], (40, 42, 96))
+    s.area("paint", [(-20, -2), (20, -2), (20, 3), (-20, 3)], LIVERY.body)
+    LIVERY.draw_body(s, left)
     # doors and exits with their contrasting outline
     for kind, x0, y0, x1, y1 in DOORS:
         r = CORNER["door"] if kind == "door" else 0.10
-        s.box("paint", x0 - 0.055, y0 - 0.055, x1 + 0.055, y1 + 0.055, r + 0.05, (176, 180, 185), 0.05)
+        s.box("paint", x0 - 0.055, y0 - 0.055, x1 + 0.055, y1 + 0.055, r + 0.05, LIVERY.outline, 0.05)
         s.box("paint", x0, y0, x1, y1, r, GAP, 0.010)
         s.box("cut", x0, y0, x1, y1, r, 255, 0.012)
         if kind == "door":
@@ -151,7 +177,7 @@ def draw_side(side):
             s.box("cut", m - 0.13, y0 + 0.80, m + 0.30, y0 + 0.94, 0.03, 150)
             s.box("paint", m - 0.13, y0 + 0.80, m + 0.30, y0 + 0.94, 0.03, (205, 207, 210))
             s.box("paint", m - 0.10, y0 + 0.845, m + 0.22, y0 + 0.895, 0.02, (150, 152, 156))
-            s.text("EXIT", m - 0.16, y0 + 1.40, 0.045, (170, 20, 30), font="BarlowSemiCondensed-SemiBold", spacing=0.01)
+            s.text("EXIT", m - 0.16, y0 + 1.40, 0.045, LIVERY.note, font="BarlowSemiCondensed-SemiBold", spacing=0.01)
             for q in (0.32, 1.30):
                 s.box("raise", x0 - 0.10, y0 + q, x0 + 0.06, y0 + q + 0.07, 0.02, 200)
             s.box("paint", x0 - 0.02, y0 - 0.155, x1 + 0.02, y0 - 0.085, 0.01, (120, 122, 126))
@@ -175,6 +201,7 @@ def draw_side(side):
         if shade.random() < 0.34:
             low = y + 0.165 - 0.33 * shade.choice([0.35, 0.5, 0.75, 1.0], p=[0.3, 0.3, 0.2, 0.2])
             s.box("paint", x - 0.112, low, x + 0.112, y + 0.160, 0.086, (118, 116, 110))
+    LIVERY.finish_body(s, left)
     # small service panels, static ports and probes
     for x, y, w, h in ((-17.0, -0.35, 0.20, 0.30), (-13.2, -0.62, 0.30, 0.22), (-8.1, -0.75, 0.26, 0.20), (4.9, -0.70, 0.26, 0.24), (9.6, -0.25, 0.30, 0.26), (13.4, 0.35, 0.40, 0.30), (14.9, 0.75, 0.50, 0.32), (-12.0, 0.16, 0.16, 0.16)):
         s.box("cut", x, y, x + w, y + h, 0.03, 150, 0.008)
@@ -318,19 +345,17 @@ def body_pictures():
 
 
 # ---------------------------------------------------------------- fin, rudder and wingtips
+WINGLET_PX = 380.0
+
+
 def tail_pictures():
-    color = np.zeros((4096, 4096, 3), np.float32) + np.array(NAVY, np.float32)
+    color = np.zeros((4096, 4096, 3), np.float32) + np.array(LIVERY.fin, np.float32)
     cut = np.zeros((4096, 4096), np.float32)
     k = 3
     for side, row in ((1, 4), (-1, 2054)):
         s = Sheet(7.2, 19.72, 1.93, 9.98, ac.TAIL_PX * k, side < 0)
-        s.area("paint", [(7, 1.9), (20, 1.9), (20, 10), (7, 10)], NAVY)
-        s.area("paint", [(19.9, 8.34), (15.5, 8.33), (14.0, 6.10), (14.68, 6.51), (16.39, 5.47), (19.9, 7.60)], RED)
-        s.area("paint", [(14.68, 6.51), (12.6, 5.25), (13.0, 4.55), (13.47, 5.0), (14.84, 1.9), (15.97, 1.9), (16.39, 5.47)], MAROON)
-        s.area("paint", [(13.47, 5.0), (12.0, 3.4), (12.0, 1.9), (14.84, 1.9)], NAVY)
-        s.area("paint", [(19.9, 6.72), (17.25, 4.90), (19.9, 3.20)], RED)
-        s.area("paint", [(17.25, 4.90), (16.76, 1.9), (19.9, 1.9), (19.9, 3.20)], MAROON)
-        s.text("3753", 17.45, 9.30, 0.20, (225, 227, 230), font="BarlowSemiCondensed-SemiBold", spacing=0.02)
+        s.area("paint", [(7, 1.9), (20, 1.9), (20, 10), (7, 10)], LIVERY.fin)
+        LIVERY.draw_fin(s, side > 0)
         y = np.linspace(1.95, 9.9, 30)
         s.line("cut", list(zip(ac.fin_lead(y) + 0.32, y)), 0.010, 150)
         s.line("cut", list(zip(ac.fin_hinge(y) - 0.95, y)), 0.008, 110)
@@ -342,7 +367,14 @@ def tail_pictures():
         w, h = s.size[0] // k, s.size[1] // k
         color[row:row + h, 4:4 + w] = np.asarray(s.layers["paint"].resize((w, h), Image.BOX))
         cut[row:row + h, 4:4 + w] = np.asarray(s.layers["cut"].resize((w, h), Image.BOX)) / 255.0
-    color[:, 3120:] = NAVY
+    # the winglet lies there twice, the face towards the cabin above the other one, and both wear the same
+    color[:, 3120:] = LIVERY.winglet
+    high, wide = 1060, 4096 - 3120
+    s = Sheet(3.4 - 30 / WINGLET_PX, 3.4 + (wide - 30) / WINGLET_PX, (1040 - high) / WINGLET_PX, 1040 / WINGLET_PX, WINGLET_PX * k)
+    s.area("paint", [(3, -1), (7, -1), (7, 3), (3, 3)], LIVERY.winglet)
+    LIVERY.draw_winglet(s)
+    for row in (0, high):
+        color[row:row + high, 3120:] = np.asarray(s.layers["paint"].resize((wide, high), Image.BOX))
     patch = noise((4096, 4096), (150, 150), 8)
     color = color * (1 - 0.30 * cut - 0.02 * patch - 0.01)[..., None]
     save("tail_color", color)
@@ -352,6 +384,17 @@ def tail_pictures():
 
 
 # ---------------------------------------------------------------- engine cowl
+def cowl_paint(n, long, around):
+    """The livery on the cowl of the left engine, first the half towards the cabin. The right engine shows it the other way round."""
+    halves = []
+    for left in (False, True):
+        s = Sheet(ac.LIP, ac.LIP + long, -around / 2, 0, n * 2 / long, not left)
+        s.area("paint", [(-9, -9), (9, -9), (9, 9), (-9, 9)], LIVERY.cowl)
+        LIVERY.draw_cowl(s, left)
+        halves.append(np.asarray(s.layers["paint"].resize((n, n // 2), Image.BOX)).astype(np.float32))
+    return np.concatenate([halves[0][::-1], halves[1]])
+
+
 def pod_pictures():
     n, k = 2048, 3
     long, around = 3.75, 6.5
@@ -379,7 +422,7 @@ def pod_pictures():
     patch = noise((n, n), (110, 180), 11)
     heat = np.clip((x + 2.1) / 0.6, 0, 1)[None] * 0.10
     low = np.clip((np.abs(t) - 2.4) / 0.7, 0, 1)[:, None] * (noise((n, n), (9, 500), 12) * 0.5 + 0.5) * 0.25
-    color = np.array(NAVY, np.float32) * (1 - 0.45 * cut - 0.02 * patch - heat)[..., None] + low[..., None] * np.array([22, 20, 17], np.float32)
+    color = cowl_paint(n, long, around) * (1 - 0.45 * cut - 0.02 * patch - heat)[..., None] + low[..., None] * np.array([22, 20, 17], np.float32)
     save("pod_color", color)
     save("pod_surface", np.stack([255 * (1 - 0.5 * cut), 255 * (0.20 + 0.05 * patch + 0.3 * cut + 0.35 * low), 0 * cut], -1))
     normal = relief(-0.0014 * cut, long / n, around / n)
@@ -498,9 +541,10 @@ def spinner_picture():
 
 if __name__ == "__main__":
     import concurrent.futures as cf
-    jobs = [body_pictures, tail_pictures, pod_pictures, wing_pictures, spinner_picture]
-    if len(sys.argv) > 2:
-        jobs = [j for j in jobs if j.__name__.split("_")[0] in sys.argv[2:]]
+    jobs = [body_pictures, tail_pictures, pod_pictures] + ([wing_pictures, spinner_picture] if NAME == OWN else [])
+    wanted = [word for word in sys.argv[2:] if word not in LIVERIES]
+    if wanted:
+        jobs = [j for j in jobs if j.__name__.split("_")[0] in wanted]
     with cf.ProcessPoolExecutor(3) as pool:
         for job in [pool.submit(j) for j in jobs]:
             job.result()
