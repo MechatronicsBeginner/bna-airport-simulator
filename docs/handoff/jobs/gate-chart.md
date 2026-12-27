@@ -1,6 +1,6 @@
 # Job: Gate chart, crews, saves and skip buttons (Version 5 screens)
 
-Holder: gemini
+Holder: nobody
 Branch: job/gate-chart
 
 ## Goal
