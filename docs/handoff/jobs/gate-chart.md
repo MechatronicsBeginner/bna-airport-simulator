@@ -11,7 +11,7 @@ Only `ui/` and `tests/`. The simulation is finished: `ops/`, `core/`, `flight/` 
 
 ## Right now
 
-Steps 1 (gate chart) and 2 (crews panel) are done. Next: Step 3 (skip menu and reset flow). Everything below exists in `ops/` and `core/` and is tested there (`tests/test_pools.gd`, `test_skip.gd`, `test_saves.gd` show how it is used).
+Steps 1 (gate chart), 2 (crews panel) and 3 (skip menu and reset flow) are done. Next: Step 4 (saves panel and autosave). Everything below exists in `ops/` and `core/` and is tested there (`tests/test_pools.gd`, `test_skip.gd`, `test_saves.gd` show how it is used).
 
 ## Next steps, one commit each
 

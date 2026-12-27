@@ -22,6 +22,14 @@ func _init(pose: GroundPose, turnaround: Turnaround) -> void:
 	_turnaround = turnaround
 
 
+## Forgets cached gate work and taxi ways after skipping time or loading a save.
+func clear() -> void:
+	_works.clear()
+	_known.clear()
+	_ways.clear()
+	_trips.clear()
+
+
 ## `moment` is in milliseconds of game time.
 func everybody(before: Snapshot, after: Snapshot, moment: float) -> Array[AircraftState]:
 	var out: Array[AircraftState] = []

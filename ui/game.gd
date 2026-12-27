@@ -24,6 +24,8 @@ const AIM_POINT: float = 420.0
 const TOWER: Vector3 = Vector3(265.5, 48.8, -889.7)
 ## Seconds the list of controls stays open after the start.
 const HELP_TIME: float = 25.0
+## Real-time milliseconds granted to SkipAhead per frame.
+const SKIP_SLICE_MS: int = 30
 ## Pictures drawn behind the loading screen, because the first ones take the graphics chip longest.
 const WARM_UP: int = 12
 ## The loudspeakers never get more than this, in dB below full scale.
@@ -63,6 +65,8 @@ var _replay_bar: ReplayBar
 var _list: FlightList
 var _chart: GateChart
 var _crews: CrewPanel
+var _skip_overlay: SkipOverlay
+var _skip: SkipAhead = null
 var _flights_button: Button
 var _gates_button: Button
 var _crews_button: Button
@@ -126,6 +130,12 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _ready_to_play:
 		return
+	if _skip != null:
+		_skip.work(SKIP_SLICE_MS)
+		_skip_overlay.set_progress(_skip.share())
+		if _skip.is_over():
+			_finish_skip()
+		return
 	var began: int = Time.get_ticks_usec()
 	if replay.active:
 		show_now(0.0 if _replay_bar.held() else replay.advance(delta), delta)
@@ -158,7 +168,7 @@ func show_now(passed: float, delta: float) -> void:
 	if replay.active:
 		_replay_bar.show_moment()
 	else:
-		_time_bar.show_clock(clock.paused, clock.speed)
+		_time_bar.show_clock(clock.paused, clock.speed, moment)
 	puffs.show_time(moment, _flight(clock.after).weather)
 	var speed: float = replay.speed if replay.active else float(clock.speed)
 	sounds.play_moment(tape, everybody, moment, passed, speed, rig.position, RIDING.get(rig.view, 0.0))
@@ -218,12 +228,16 @@ func seconds_on_screen() -> float:
 
 ## Follows an aircraft with the camera.
 func follow(wanted: int) -> void:
+	if _skip != null:
+		return
 	if aircraft.view_of(wanted) != null:
 		controls.select(aircraft.view_of(wanted))
 
 
 ## Follows whoever lands next after the one that is followed now. If nobody is on approach, the camera waits until somebody is.
 func follow_next_landing() -> void:
+	if _skip != null:
+		return
 	stop_replay()
 	var next: int = _next_to_land()
 	if next != 0:
@@ -279,10 +293,16 @@ func _begin() -> void:
 
 ## Makes the weather what the panel says.
 func _change_weather() -> void:
+	if _skip != null:
+		return
 	picture_test.stop()
 	var refusal: String = sim.submit(FlightModule.WEATHER, weather.weather())
 	assert(refusal == "", refusal)
 	clock.refresh()
+	_apply_weather()
+
+
+func _apply_weather() -> void:
 	var light: Array = weather.light()
 	var now: Weather = _flight(clock.after).weather
 	airport.set_wind(now.wind_from, now.wind_speed)
@@ -290,6 +310,8 @@ func _change_weather() -> void:
 
 
 func toggle_pause() -> void:
+	if _skip != null:
+		return
 	if replay.active:
 		replay.paused = not replay.paused
 	else:
@@ -298,12 +320,15 @@ func toggle_pause() -> void:
 
 ## Shows the landing of the followed aircraft again from shortly before the touchdown, or the last landing of all.
 func start_replay() -> void:
+	if _skip != null:
+		return
 	if tape.touchdown_of(number) < 0.0 and tape.last_landed() > 0:
 		number = tape.last_landed()
 	var touchdown: float = tape.touchdown_of(number)
 	replay.start(touchdown)
 	if not replay.active:
 		return
+	_set_live_screens_enabled(false)
 	_replay_bar.begin(touchdown)
 	_replay_bar.visible = true
 	_time_bar.visible = false
@@ -311,13 +336,74 @@ func start_replay() -> void:
 
 func stop_replay() -> void:
 	replay.stop()
+	_set_live_screens_enabled(true)
 	_replay_bar.visible = false
 	_time_bar.visible = true
 
 
+func _set_live_screens_enabled(enabled: bool) -> void:
+	if not enabled:
+		for button: Button in [_gates_button, _crews_button]:
+			button.button_pressed = false
+	_gates_button.disabled = not enabled
+	_crews_button.disabled = not enabled
+	_time_bar.set_skip_enabled(enabled)
+
+
+func _start_skip(goal: SkipAhead.Goal) -> void:
+	if _skip != null or replay.active:
+		return
+	_time_bar.close_skip_menu()
+	for button: Button in [_flights_button, _gates_button, _crews_button, _weather_button, _help_button]:
+		button.button_pressed = false
+	_skip = SkipAhead.new(sim, ops, goal)
+	_skip_overlay.begin(goal)
+
+
+func _finish_skip() -> void:
+	var goal: SkipAhead.Goal = _skip.goal
+	var found: bool = _skip.found
+	_skip = null
+	_skip_overlay.visible = false
+	_restart_view()
+	if goal == SkipAhead.Goal.PROBLEM:
+		_gates_button.button_pressed = true
+		if not found:
+			_chart.show_notice("No problems this season")
+		elif not ops.problems.is_empty():
+			_chart.focus_problem(ops.problems[-1])
+	else:
+		_chart.show_notice("")
+
+
+## Resets every view/cache that remembers the old moment after skipping time or loading a save.
+func _restart_view() -> void:
+	clock.restart()
+	tape.clear()
+	stop_replay()
+	stage.clear()
+	puffs.clear(clock.moment())
+	if clock.ticked.is_connected(sounds.record):
+		clock.ticked.disconnect(sounds.record)
+	sounds.queue_free()
+	sounds = FlightSounds.new()
+	add_child(sounds)
+	clock.ticked.connect(sounds.record)
+	_notes.clear()
+	_waits_for_landing = false
+	_told_ways = -INF
+	_edge = ""
+	controls.select(null)
+	_chart.look_again()
+	_crews.look_again()
+	_list.look_again()
+	_show_everybody()
+	show_now(0.0, 0.0)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
-	if not _ready_to_play or not key.pressed or key.echo:
+	if not _ready_to_play or _skip != null or not key.pressed or key.echo:
 		return
 	match key.keycode:
 		KEY_SPACE:
@@ -327,7 +413,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_L:
 			_flights_button.button_pressed = not _flights_button.button_pressed
 		KEY_G:
-			_gates_button.button_pressed = not _gates_button.button_pressed
+			if not _gates_button.disabled:
+				_gates_button.button_pressed = not _gates_button.button_pressed
 		KEY_F11:
 			var full: bool = get_window().mode == Window.MODE_FULLSCREEN
 			get_window().mode = Window.MODE_MAXIMIZED if full else Window.MODE_FULLSCREEN
@@ -439,7 +526,9 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_weather_button = UiStyle.button("Weather", k, true)
 	row.add_child(_weather_button)
 	_around_button = UiStyle.button("Go around", k)
-	_around_button.pressed.connect(func() -> void: sim.submit(FlightModule.GO_AROUND, {"number": number}))
+	_around_button.pressed.connect(func() -> void:
+		if _skip == null:
+			sim.submit(FlightModule.GO_AROUND, {"number": number}))
 	row.add_child(_around_button)
 	_sound_button = UiStyle.button("Sound", k, true)
 	_sound_button.button_pressed = true
@@ -485,8 +574,14 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_panels.add_child(_time_bar)
 	_time_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, roundi(UiStyle.EDGE * k))
 	_time_bar.pause_asked.connect(toggle_pause)
-	_time_bar.speed_asked.connect(func(speed: int) -> void: clock.speed = speed; clock.paused = false)
+	_time_bar.speed_asked.connect(func(speed: int) -> void:
+		if _skip == null:
+			clock.speed = speed
+			clock.paused = false)
 	_time_bar.next_asked.connect(follow_next_landing)
+	_time_bar.skip_asked.connect(_start_skip)
+	_skip_overlay = SkipOverlay.new(k)
+	_panels.add_child(_skip_overlay)
 	_strip = FlightStrip.new(k)
 	_panels.add_child(_strip)
 	_card = LandingCard.new(k)
