@@ -65,11 +65,14 @@ var _replay_bar: ReplayBar
 var _list: FlightList
 var _chart: GateChart
 var _crews: CrewPanel
+var _saves: SavePanel
 var _skip_overlay: SkipOverlay
 var _skip: SkipAhead = null
+var _last_autosave_day: int = 0
 var _flights_button: Button
 var _gates_button: Button
 var _crews_button: Button
+var _saves_button: Button
 var _weather_button: Button
 var _around_button: Button
 var _sound_button: Button
@@ -141,6 +144,7 @@ func _process(delta: float) -> void:
 		show_now(0.0 if _replay_bar.held() else replay.advance(delta), delta)
 	else:
 		show_now(clock.advance(delta), delta)
+		_check_autosave()
 	_spent = Time.get_ticks_usec() - began
 
 
@@ -343,10 +347,12 @@ func stop_replay() -> void:
 
 func _set_live_screens_enabled(enabled: bool) -> void:
 	if not enabled:
-		for button: Button in [_gates_button, _crews_button]:
+		for button: Button in [_gates_button, _crews_button, _saves_button]:
 			button.button_pressed = false
+		_saves.release_inputs()
 	_gates_button.disabled = not enabled
 	_crews_button.disabled = not enabled
+	_saves_button.disabled = not enabled
 	_time_bar.set_skip_enabled(enabled)
 
 
@@ -354,8 +360,9 @@ func _start_skip(goal: SkipAhead.Goal) -> void:
 	if _skip != null or replay.active:
 		return
 	_time_bar.close_skip_menu()
-	for button: Button in [_flights_button, _gates_button, _crews_button, _weather_button, _help_button]:
+	for button: Button in [_flights_button, _gates_button, _crews_button, _saves_button, _weather_button, _help_button]:
 		button.button_pressed = false
+	_saves.release_inputs()
 	_skip = SkipAhead.new(sim, ops, goal)
 	_skip_overlay.begin(goal)
 
@@ -366,6 +373,7 @@ func _finish_skip() -> void:
 	_skip = null
 	_skip_overlay.visible = false
 	_restart_view()
+	_sync_autosave_day()
 	if goal == SkipAhead.Goal.PROBLEM:
 		_gates_button.button_pressed = true
 		if not found:
@@ -374,6 +382,29 @@ func _finish_skip() -> void:
 			_chart.focus_problem(ops.problems[-1])
 	else:
 		_chart.show_notice("")
+
+
+func _on_game_loaded() -> void:
+	_saves_button.button_pressed = false
+	_saves.release_inputs()
+	_restart_view()
+	weather.show_weather(_flight(clock.after).weather)
+	_apply_weather()
+	_sync_autosave_day()
+
+
+func _check_autosave() -> void:
+	var day: int = SimTime.day_of(sim.now)
+	var time_of_day: int = SimTime.time_of_day(sim.now)
+	if day > _last_autosave_day and time_of_day >= SavePanel.AUTOSAVE_HOUR * SimTime.HOUR:
+		_last_autosave_day = day
+		_saves.write_autosave()
+
+
+func _sync_autosave_day() -> void:
+	var day: int = SimTime.day_of(sim.now)
+	var time_of_day: int = SimTime.time_of_day(sim.now)
+	_last_autosave_day = day if time_of_day >= SavePanel.AUTOSAVE_HOUR * SimTime.HOUR else day - 1
 
 
 ## Resets every view/cache that remembers the old moment after skipping time or loading a save.
@@ -453,6 +484,7 @@ func _start_simulation() -> void:
 	sim.run_until(int(FIRST_HOUR * SimTime.HOUR))
 	sim.start()
 	ops.warm_up()
+	_sync_autosave_day()
 	clock = PlayClock.new(sim)
 	clock.ticked.connect(tape.add)
 	for error: String in errors:
@@ -523,6 +555,8 @@ func _build_panels(layer: CanvasLayer) -> void:
 	row.add_child(_gates_button)
 	_crews_button = UiStyle.button("Crews", k, true)
 	row.add_child(_crews_button)
+	_saves_button = UiStyle.button("Saves", k, true)
+	row.add_child(_saves_button)
 	_weather_button = UiStyle.button("Weather", k, true)
 	row.add_child(_weather_button)
 	_around_button = UiStyle.button("Go around", k)
@@ -559,6 +593,17 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_crews.changed.connect(func() -> void: clock.refresh(); _chart.look_again())
 	left.add_child(_crews)
 	_crews_button.toggled.connect(func(on: bool) -> void: _crews.visible = on; _crews.look_again())
+	_saves = SavePanel.new(k, sim)
+	_saves.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_saves.visible = false
+	_saves.loaded.connect(_on_game_loaded)
+	left.add_child(_saves)
+	_saves_button.toggled.connect(func(on: bool) -> void:
+		_saves.visible = on
+		if on:
+			_saves.refresh()
+		else:
+			_saves.release_inputs())
 	weather = WeatherPanel.new(k)
 	weather.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	weather.visible = false
@@ -568,7 +613,7 @@ func _build_panels(layer: CanvasLayer) -> void:
 	# all open below the buttons, so only one at a time
 	var one_of: ButtonGroup = ButtonGroup.new()
 	one_of.allow_unpress = true
-	for button: Button in [_flights_button, _gates_button, _crews_button, _weather_button, _help_button]:
+	for button: Button in [_flights_button, _gates_button, _crews_button, _saves_button, _weather_button, _help_button]:
 		button.button_group = one_of
 	_time_bar = TimeBar.new(k)
 	_panels.add_child(_time_bar)
@@ -596,7 +641,7 @@ func _build_panels(layer: CanvasLayer) -> void:
 	_panels.add_child(picture_test)
 	for each: Control in [_panels, _strip, tops, _time_bar, _card, _replay_bar, picture_test]:
 		each.resized.connect(_arrange.bind(tops))
-	for each: Control in [_list, _chart, _crews, weather, help]:
+	for each: Control in [_list, _chart, _crews, _saves, weather, help]:
 		each.visibility_changed.connect(_arrange.bind(tops))
 	_arrange(tops)
 
@@ -609,7 +654,8 @@ func _arrange(tops: Control) -> void:
 	_strip.position = Vector2((_panels.size.x - _strip.size.x) / 2.0, edge + row).round()
 	# in the lower row an open panel would lie under it
 	var any_panel: bool = _flights_button.button_pressed or _gates_button.button_pressed \
-			or _crews_button.button_pressed or _weather_button.button_pressed or _help_button.button_pressed
+			or _crews_button.button_pressed or _saves_button.button_pressed \
+			or _weather_button.button_pressed or _help_button.button_pressed
 	_strip.visible = row == 0.0 or not any_panel
 	var below: float = _time_bar.size.y + edge * 1.6 + (0.0 if row == 0.0 else _strip.size.y + edge * 0.6)
 	_card.position = Vector2(_panels.size.x - _card.size.x - edge, below).round()
@@ -619,6 +665,7 @@ func _arrange(tops: Control) -> void:
 	var panel_room: float = bar_top - edge - tops.get_combined_minimum_size().y - sep - edge * 0.6
 	_list.room = panel_room
 	_chart.room = panel_room
+	_saves.room = panel_room
 	_replay_bar.position = Vector2((_panels.size.x - _replay_bar.size.x) / 2.0, bar_top - _replay_bar.size.y - edge * 0.6).round()
 	picture_test.position = Vector2((_panels.size.x - picture_test.size.x) / 2.0, _replay_bar.position.y - picture_test.size.y - edge * 0.6).round()
 
@@ -629,7 +676,8 @@ func _read_choices() -> void:
 		if _options.has(option):
 			weather.choose(rows[option], _options[option])
 	var panels: Dictionary[String, Button] = {
-		"flights": _flights_button, "gates": _gates_button, "crews": _crews_button, "weather": _weather_button, "help": _help_button,
+		"flights": _flights_button, "gates": _gates_button, "crews": _crews_button, "saves": _saves_button,
+		"weather": _weather_button, "help": _help_button,
 	}
 	for panel: String in panels:
 		panels[panel].button_pressed = _options.get("panel", "") == panel

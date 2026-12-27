@@ -63,6 +63,26 @@ func choose(row: String, words: String) -> void:
 			button.set_pressed_no_signal(true)
 
 
+## Matches the buttons to a loaded game's weather without emitting changed.
+func show_weather(current: Weather) -> void:
+	if current == null:
+		return
+	var step: float = TAU / FROM.size()
+	var from_index: int = posmod(roundi(current.wind_from / step), FROM.size())
+	choose("Wind from", FROM[from_index])
+	var speed_kt: float = current.wind_speed / Units.KNOT
+	var gust_kt: float = current.wind_gust / Units.KNOT
+	var best_wind: String = WINDS[0][0] as String
+	var best_gap: float = INF
+	for wind: Array in WINDS:
+		var gap: float = absf(float(wind[1]) - speed_kt) + absf(float(wind[2]) - gust_kt)
+		if gap < best_gap:
+			best_gap = gap
+			best_wind = wind[0] as String
+	choose("Wind", best_wind)
+	choose("Runway surface", "Wet" if current.surface != "dry" else "Dry")
+
+
 func _chosen(row: String) -> String:
 	return (_groups[row].get_pressed_button() as Button).text
 
