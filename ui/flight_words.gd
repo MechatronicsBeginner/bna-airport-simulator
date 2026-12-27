@@ -47,3 +47,36 @@ static func until(visit: Visit, state: AircraftState, to_go: float, time: float)
 static func span(seconds: float) -> String:
 	var whole: int = maxi(roundi(seconds), 0)
 	return "%d:%02d min" % [whole / 60, whole % 60] if whole < 300 else "%d min" % roundi(whole / 60.0)
+
+
+## Clock time in hours and minutes, never seconds or milliseconds.
+static func clock(time_ms: float) -> String:
+	var minutes: int = maxi(int(floor(time_ms / SimTime.MINUTE)), 0)
+	return "%02d:%02d" % [(minutes / 60) % 24, minutes % 60]
+
+
+## Day and clock time in hours and minutes.
+static func day_clock(time_ms: float) -> String:
+	return "Day %d, %s" % [SimTime.day_of(maxi(int(floor(time_ms)), 0)), clock(time_ms)]
+
+
+## One plain sentence explaining the result of Services.cause().
+static func delay_sentence(cause: String) -> String:
+	match cause:
+		"":
+			return "On time."
+		Services.ARRIVAL:
+			return "Late because it arrived behind schedule."
+		Services.WAY:
+			return "Late waiting for a free taxiway."
+		GateJobs.PUSH:
+			return "Late waiting for a push tug."
+		"passengers":
+			return "Late because boarding takes the longest."
+		"bags":
+			return "Late waiting for bag crews."
+		"fuel":
+			return "Late waiting for a fuel truck."
+		"catering":
+			return "Late waiting for a catering truck."
+	return "Late because of %s." % cause

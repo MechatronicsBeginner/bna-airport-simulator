@@ -11,7 +11,7 @@ Only `ui/` and `tests/`. The simulation is finished: `ops/`, `core/`, `flight/` 
 
 ## Right now
 
-Nothing is begun. Everything below exists in `ops/` and `core/` and is tested there (`tests/test_pools.gd`, `test_skip.gd`, `test_saves.gd` show how it is used).
+Step 1 (gate chart) is done. Next: Step 2 (crews panel). Everything below exists in `ops/` and `core/` and is tested there (`tests/test_pools.gd`, `test_skip.gd`, `test_saves.gd` show how it is used).
 
 ## Next steps, one commit each
 
