@@ -137,6 +137,33 @@ the bus; the two agree within 3 cm. Built by `tools/workshop/models/cobus.py`. M
 - Colours: white and black, gold (228, 172, 62) and navy (36, 74, 128) for the airport's name.
 - Not in any picture, so designed by us: the tail, the underside, nearly all of the inside, and that the leaves of the doors turn into the bus.
 
+## Bus stop at Concourse C
+
+Not built yet: the present hall (`tools/workshop/models/bus_station.py`, `hall()` in `tools/ground/place_stations.py`) follows an article and looks different. Measured in
+Peter's picture 3 (bus 09, its left side to the building) and in the aerial picture 5. The camera of picture 3 can be worked out in two ways that differ by up to
+10 %, so take these numbers as good to about 10 %. Metres from the middle line of the bus towards the building / above the pavement:
+
+- The pavement is flush: a white stripe 0.2 wide at 1.6 to 1.8 between two dark bands, then the walkway without a kerb. No yellow strip.
+- Yellow posts at 2.05, 1.04 high, 1.3 apart. Behind them, in front of the window bay ahead of the door, a steel railing at 2.45, 1.0 high, posts 1.05 apart, five
+  thin wires.
+- The wall stands at 4.0 to 4.5. Along it in turn: pillar of metal panels 0.5 wide, door bay 4.0, pillar 0.5, window bay 4.05 to 4.4. So 4.6 fits as the distance
+  between pillars.
+- Door bay: opening 2.1 high in its middle, about 2.0 wide, two leaves that slide behind side panes of 1.05. Wide grey aluminium frames, glass from 0.3 to 1.95 with a
+  rail at 1.05 to 1.2. Above the opening a small black sensor, a ribbed housing up to 2.45 to 2.6, then large panels up to the canopy.
+- Window bay: two panes wide, on a concrete base 0.2 high. Rails at 0.3, 1.0, 1.72, 2.43 and so on every 0.71 up to the canopy. Pale yellow light and a pale yellow
+  wall behind the glass, people walking along it.
+- A black loudspeaker on every second pillar, 0.45 high, 0.36 wide, foot at 2.2 to 2.4. A small white box with a blue plate on the pillar beside each door, at 2.15 to 2.5.
+- Canopy without columns: underside about 3.7, a metal edge in two steps 0.45 high with joints, its front about above the bus's side (1.0, give or take 0.5). On top a
+  pale, stained membrane that meets the wall at 4.2 to 4.4 under a flashing 0.2 high. Two roof drains near its front end. Grey panels below.
+- Above the canopy an upper wall of large pale panels: upright joints every 2.45, a level joint 0.7 to 0.9 above the flashing.
+- On the road a white line close to the bus on its other side, at 1.35 to 1.6, and a double white line at 4.6 to 5.0, both with dark edges.
+
+From the aerial picture, in the hall's axes (`data/airport/bus_stations.tsv`: x to the right, y out), after its camera was set right on the concourse's roof edges in the
+laser scan, good to about 1 m: canopy, walkway bridge and ground plan are where they stand now. The hall itself is higher than the canopy: x -14.8 to about 11, y -7 to 7,
+roof at 6.0 with machines at (-8.3, 5.8) and (-2.4, 5.8). The tower begins at x 11.3, not at 6.9, and ends at 23.8, roof 9.4 to 9.8.
+
+Our ground rises along the hall by 1 %, from -0.2 at x -17 to +0.27 at x 24 against the hall's zero height. A flush walkway has to follow it.
+
 ## Concourse D
 
 - Scan of 2022, heights above its ramp: main band over the gates 13.4; strip behind it 10.4 with a raised edge at 11.5; block right across at 16.8 with the corners
